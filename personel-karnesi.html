@@ -2903,7 +2903,7 @@ async function prVeriHazirla(sicil, A, B, onProgress){
   if (onProgress) onProgress('Takım lideri ve çağrı kalitesi verisi okunuyor…');
   const [TD, KD, tpl] = await Promise.all([
     tlsYukle().then(x => x, e => ({ hata: e.message || String(e) })),
-    kqVeriAl().then(x => x, e => ({ hata: e.message || String(e) })),
+    kqVeriAl(kqYilAraligi(A, B)).then(x => x, e => ({ hata: e.message || String(e) })),
     loadSablonFromSheet(PR_SABLON_TAB),
   ]);
   return { D, aylar, TD, KD, tpl };
@@ -10782,12 +10782,64 @@ function kqTarihAy(t){ // "31.08.2026 15:" / "31.08.2026" → abs ay
   const m = String(t || '').match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/); return m ? asAbs(+m[3], +m[2] - 1) : null;
 }
 
-async function kqVeriAl(){
-  if (KQ.D) return KQ.D;
+// Okuma yıla göre yapılır: açılışta yalnız AY sütunu (dizin) + seçili yılın satırları okunur;
+// başka yıl seçilince o yılın satırları eklenir. Eşleştirme ve Rapor Yükle tüm yılları ister ('TUM').
+async function kqVeriAl(yillar){
+  const D = await kqTemelAl();
+  let Y;
+  if (yillar === 'TUM' || (yillar === undefined && KQ.yil === 'TUM')) Y = D.yillar.slice();
+  else if (Array.isArray(yillar)) Y = yillar.filter(y => D.yillar.includes(y));
+  else Y = [D.yillar.includes(KQ.yil) ? KQ.yil : D.sonYil];
+  await kqYillariYukle(D, Y);
+  return D;
+}
+function kqYilAraligi(A, B){ const r = []; for (let y = Math.floor(A / 12); y <= Math.floor(B / 12); y++) r.push(y); return r; }
+async function kqYillariYukle(D, Y){
+  const eksik = Y.filter(y => y !== undefined && !D.yuklu.has(y));
+  if (!eksik.length) return;
+  await Promise.all(eksik.map(y => {
+    if (!D.yilBekleyen.has(y)) D.yilBekleyen.set(y, kqYilOku(D, y).finally(() => D.yilBekleyen.delete(y)));
+    return D.yilBekleyen.get(y);
+  }));
+  await kqTuret(D);
+}
+async function kqYilOku(D, y){
+  if (D.yuklu.has(y)) return;
+  const parcalar = await Promise.all((D.yilSatir.get(y) || []).map(([s, e]) => asFetchValues(KQ_SHEET_ID, `'${KQ_TAB.deg}'!A${s}:AR${e}`).then(v => ({ s, v: v || [] }))));
+  if (D.yuklu.has(y)) return;
+  parcalar.forEach(({ s, v }) => v.forEach((r, i) => kqKayitEkle(D, r, s + i)));
+  D.yuklu.add(y);
+}
+function kqKayitEkle(D, r, row){
+  const c = D.c;
+  const a = asParseKey(r[c.ay]); const skor = kqSayi(r[c.skor]); if (a === null || skor === null) return;
+  const evAd = asUp(r[c.ev]);
+  const v = []; for (let i = 0; i < 33; i++) v.push(kqSayi(r[c.m1 + i]));
+  const k = { row, ay: a, tar: String(r[c.tar] || ''), cz: String(r[c.cz] || ''), id: String(r[c.id] || ''), sicil: String(r[c.sic] == null ? '' : r[c.sic]).trim(), ad: asUp(r[c.ad]), ev: evAd, tl: D.evTip.get(evAd) === 'TL', form: kqMetin(r[c.form]), grup: kqMetin(r[c.grup]), skor, not: String(r[c.not] || ''), v };
+  k.dl = D.evDiger.has(evAd); k.onceki = D.basAy.has(k.sicil) && a < D.basAy.get(k.sicil);
+  k.biz = !!k.sicil && !k.dl && !k.onceki; // ekip istatistiklerine (Genel Bakış, Değerlendirici, takım) giren kayıt
+  k.ded = kqDed(D, k);
+  D.kayit.push(k); D.callIds.add(k.id);
+}
+async function kqTuret(D){ // yüklü kayıtlardan aylar, VARDİYA (yalnız yüklü aylar) ve takım
+  D.aylar = [...new Set(D.kayit.map(k => k.ay))].sort((x, y) => x - y);
+  await Promise.all(D.aylar.filter(a => !D.vardiyaOkunan.has(a)).map(async a => {
+    D.vardiyaOkunan.add(a);
+    if (!(D.vTitles || []).includes(asKeyOf(a))) return;
+    try { D.vardiya.set(a, asParseVardiya(await asFetchValues(VARDIYA_SHEET_ID, `'${asKeyOf(a)}'!A1:D1000`))); } catch(e){}
+  }));
+  // Takım: o ay kişiyi en çok değerlendiren takım lideri
+  const say = new Map(); D.takim = new Map();
+  D.kayit.forEach(k => { if (!k.tl || !k.biz) return; const key = k.ay + '|' + k.sicil; const m = say.get(key) || new Map(); m.set(k.ev, (m.get(k.ev) || 0) + 1); say.set(key, m); });
+  say.forEach((m, key) => D.takim.set(key, [...m.entries()].sort((x, y) => y[1] - x[1])[0][0]));
+}
+function kqTemelAl(){
+  if (KQ.D) return Promise.resolve(KQ.D);
   if (!KQ.bekleyen){
     KQ.bekleyen = (async () => {
-      const [deg, soz, ev, isim, ayar, olc, vTitles] = await Promise.all([
-        asFetchValues(KQ_SHEET_ID, `'${KQ_TAB.deg}'!A1:AR60000`),
+      const [deg, dizin, soz, ev, isim, ayar, olc, vTitles] = await Promise.all([
+        asFetchValues(KQ_SHEET_ID, `'${KQ_TAB.deg}'!A1:AR1`),
+        asFetchValues(KQ_SHEET_ID, `'${KQ_TAB.deg}'!A2:A60000`),
         asFetchValues(KQ_SHEET_ID, `'${KQ_TAB.soz}'!A1:K1000`),
         asFetchValues(KQ_SHEET_ID, `'${KQ_TAB.ev}'!A1:D1000`),
         asFetchValues(KQ_SHEET_ID, `'${KQ_TAB.isim}'!A1:C5000`),
@@ -10797,7 +10849,7 @@ async function kqVeriAl(){
       ]);
       if (!deg || deg.length < 1) throw new Error(`ÇAĞRI KALİTE tablosunda "${KQ_TAB.deg}" sekmesi yok ya da okunamadı.`);
       if (!soz || soz.length < 2) throw new Error(`ÇAĞRI KALİTE tablosunda "${KQ_TAB.soz}" sekmesi yok ya da boş.`);
-      const D = { kayit: [], soz: new Map(), sozSatir: soz, evAd: new Map(), evTip: new Map(), isim: new Map(), isimAtla: new Set(), isimSatir: [], basAy: new Map(), evSatir: [], evDiger: new Set(), ayar: {}, olcek: null, vardiya: new Map(), takim: new Map(), aylar: [], callIds: new Set(), basliklar: deg[0] };
+      const D = { kayit: [], soz: new Map(), sozSatir: soz, evAd: new Map(), evTip: new Map(), isim: new Map(), isimAtla: new Set(), isimSatir: [], basAy: new Map(), evSatir: [], evDiger: new Set(), ayar: {}, olcek: null, vardiya: new Map(), takim: new Map(), aylar: [], callIds: new Set(), basliklar: deg[0], yuklu: new Set(), yilBekleyen: new Map(), vardiyaOkunan: new Set(), vTitles, yilSatir: new Map(), aylarTum: [], yillar: [], sonYil: null };
       // Madde sözlüğü
       const sh = soz[0].map(asUp), si = n => sh.indexOf(n);
       soz.slice(1).forEach(r => {
@@ -10820,26 +10872,20 @@ async function kqVeriAl(){
       const ay = (parca, vars) => { const k = Object.keys(D.ayar).find(x => x.includes(parca)); const v = k ? kqSayi(D.ayar[k]) : null; return v === null ? vars : v; };
       D.sisAy = ay('KAÇ AYDA', 2); D.sisN = ay('KAÇ KESİNTİ', 2); D.sapma = ay('SAPMA', 3); D.minDeg = ay('EN AZ DEĞERLENDİRME', 50);
             try { D.olcek = asParseOlcek(olc); } catch(e){ D.olcek = null; }
-      // Değerlendirmeler
+      // Değerlendirmeler: sütunlar + yıl dizini (AY sütunundan; her yılın satır aralıkları)
       const h = deg[0].map(asUp), hi = n => h.indexOf(n);
-      const c = { ay: hi('AY'), tar: hi('DEĞERLENDİRME TARİHİ'), cz: hi('ÇAĞRI ZAMANI'), id: hi('CALLID'), sic: hi('SİCİL'), ad: hi('PERSONEL (RAPORDAKİ)'), ev: hi('DEĞERLENDİREN'), form: hi('FORM'), grup: hi('ÇALIŞMA GRUBU'), skor: hi('SKOR'), not: hi('NOT'), m1: hi('M01') };
-      deg.slice(1).forEach((r, i) => {
-        const a = asParseKey(r[c.ay]); const skor = kqSayi(r[c.skor]); if (a === null || skor === null) return;
-        const evAd = asUp(r[c.ev]);
-        const v = []; for (let i = 0; i < 33; i++) v.push(kqSayi(r[c.m1 + i]));
-        const k = { row: i + 2, ay: a, tar: String(r[c.tar] || ''), cz: String(r[c.cz] || ''), id: String(r[c.id] || ''), sicil: String(r[c.sic] == null ? '' : r[c.sic]).trim(), ad: asUp(r[c.ad]), ev: evAd, tl: D.evTip.get(evAd) === 'TL', form: kqMetin(r[c.form]), grup: kqMetin(r[c.grup]), skor, not: String(r[c.not] || ''), v };
-        k.dl = D.evDiger.has(evAd); k.onceki = D.basAy.has(k.sicil) && a < D.basAy.get(k.sicil);
-        k.biz = !!k.sicil && !k.dl && !k.onceki; // ekip istatistiklerine (Genel Bakış, Değerlendirici, takım) giren kayıt
-        D.kayit.push(k); D.callIds.add(k.id);
+      D.c = { ay: hi('AY'), tar: hi('DEĞERLENDİRME TARİHİ'), cz: hi('ÇAĞRI ZAMANI'), id: hi('CALLID'), sic: hi('SİCİL'), ad: hi('PERSONEL (RAPORDAKİ)'), ev: hi('DEĞERLENDİREN'), form: hi('FORM'), grup: hi('ÇALIŞMA GRUBU'), skor: hi('SKOR'), not: hi('NOT'), m1: hi('M01') };
+      const aySet = new Set();
+      (dizin || []).forEach((r, i) => {
+        const a = asParseKey(r && r[0]); if (a === null) return;
+        const row = i + 2, y = Math.floor(a / 12); aySet.add(a);
+        if (!D.yilSatir.has(y)) D.yilSatir.set(y, []);
+        const L = D.yilSatir.get(y), son = L[L.length - 1];
+        if (son && son[1] === row - 1) son[1] = row; else L.push([row, row]);
       });
-      D.aylar = [...new Set(D.kayit.map(k => k.ay))].sort((x, y) => x - y);
-      // VARDİYA (yedek takım ve ad)
-      await Promise.all(D.aylar.map(async a => { if (!(vTitles || []).includes(asKeyOf(a))) return; try { D.vardiya.set(a, asParseVardiya(await asFetchValues(VARDIYA_SHEET_ID, `'${asKeyOf(a)}'!A1:D1000`))); } catch(e){} }));
-      // Takım: o ay kişiyi en çok değerlendiren takım lideri
-      const say = new Map();
-      D.kayit.forEach(k => { if (!k.tl || !k.biz) return; const key = k.ay + '|' + k.sicil; const m = say.get(key) || new Map(); m.set(k.ev, (m.get(k.ev) || 0) + 1); say.set(key, m); });
-      say.forEach((m, key) => D.takim.set(key, [...m.entries()].sort((x, y) => y[1] - x[1])[0][0]));
-      D.kayit.forEach(k => { k.ded = kqDed(D, k); });
+      D.aylarTum = [...aySet].sort((x, y) => x - y);
+      D.yillar = [...D.yilSatir.keys()].sort((x, y) => x - y);
+      D.sonYil = D.yillar.length ? D.yillar[D.yillar.length - 1] : null;
       KQ.D = D; return D;
     })().finally(() => { KQ.bekleyen = null; });
   }
@@ -10875,7 +10921,7 @@ function kqPuanRenk(D, puan, ay){
 const kqKesRenk = v => v >= 10 ? 'background:rgba(232,93,93,.26);' : v >= 5 ? 'background:rgba(245,158,11,.26);' : v > 0 ? 'background:rgba(245,196,81,.28);' : '';
 const kqOrt = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 function kqYilAylar(D){ // seçili yılın ayları (Tümü: hepsi)
-  const A0 = D.aylar; if (!A0.length) return [];
+  const A0 = D.aylarTum; if (!A0.length) return [];
   const son = Math.floor(A0[A0.length - 1] / 12);
   if (KQ.yil === null || KQ.yil === undefined) KQ.yil = son;
   if (KQ.yil === 'TUM') return A0;
@@ -10894,7 +10940,7 @@ function kqAralik(D){
 function kqSecici(D, ek){ // ek: aynı sayfadaki ikinci seçicinin id son eki (ikisi de KQ.bas/KQ.bit'i kullanır)
   ek = ek || '';
   const opt = sel => kqYilAylar(D).slice().reverse().map(a => `<option value="${a}" ${a === sel ? 'selected' : ''}>${asLabelOf(a)}</option>`).join('');
-  const yillar = [...new Set(D.aylar.map(a => Math.floor(a / 12)))].sort((x, y) => y - x);
+  const yillar = D.yillar.slice().reverse();
   const yOpt = yillar.map(y => `<option value="${y}" ${KQ.yil === y ? 'selected' : ''}>${y}</option>`).join('') + `<option value="TUM" ${KQ.yil === 'TUM' ? 'selected' : ''}>Tümü</option>`;
   return `<div><div class="search-label">Yıl</div><select class="search" id="kqYil${ek}" style="min-width:90px;">${yOpt}</select></div>
     <div><div class="search-label">Başlangıç ayı</div><select class="search" id="kqBas${ek}">${opt(KQ.bas)}</select></div>
@@ -10903,9 +10949,13 @@ function kqSecici(D, ek){ // ek: aynı sayfadaki ikinci seçicinin id son eki (i
 function kqSeciciBagla(D, ek, ciz, sabit){ // Yıl / Başlangıç / Bitiş seçicilerinin olayları
   ek = ek || '';
   const yen = () => { if (sabit){ const y = window.scrollY; ciz(); window.scrollTo(0, y); } else ciz(); };
-  document.getElementById('kqYil' + ek).onchange = e => {
-    const v = e.target.value; KQ.yil = v === 'TUM' ? 'TUM' : +v;
-    if (KQ.yil !== 'TUM'){ const A = D.aylar.filter(a => Math.floor(a / 12) === KQ.yil); if (A.length){ KQ.bas = A[0]; KQ.bit = A[A.length - 1]; } }
+  document.getElementById('kqYil' + ek).onchange = async e => {
+    const sel = e.target, v = sel.value; KQ.yil = v === 'TUM' ? 'TUM' : +v;
+    if (KQ.yil !== 'TUM'){ const A = D.aylarTum.filter(a => Math.floor(a / 12) === KQ.yil); if (A.length){ KQ.bas = A[0]; KQ.bit = A[A.length - 1]; } }
+    sel.disabled = true; const lb = sel.previousElementSibling, eski = lb ? lb.textContent : '';
+    if (lb && !D.yuklu.has(KQ.yil)) lb.textContent = 'Yıl · yükleniyor…';
+    try { await kqVeriAl(KQ.yil === 'TUM' ? 'TUM' : [KQ.yil]); } catch(err){ alert('Veri okunamadı: ' + (err.message || err)); }
+    sel.disabled = false; if (lb) lb.textContent = eski;
     yen();
   };
   ['Bas', 'Bit'].forEach(k => document.getElementById('kq' + k + ek).onchange = e => { KQ[k === 'Bas' ? 'bas' : 'bit'] = +e.target.value; yen(); });
@@ -11056,7 +11106,7 @@ function wireKaliteKisiTab(p){
   if (KQ.ayr && KQ.ayr.onceki !== selectedSicil) KQ.ayr = null;
   kqVeriAl().then(D => {
     if (selectedLeftTab !== 'kalite') return;
-    if (!D.aylar.length){ document.getElementById('kqIcerik').innerHTML = '<div class="anz-bos">ÇAĞRI KALİTE tablosunda değerlendirme yok.</div>'; return; }
+    if (!D.aylarTum.length){ document.getElementById('kqIcerik').innerHTML = '<div class="anz-bos">ÇAĞRI KALİTE tablosunda değerlendirme yok.</div>'; return; }
     const ayr = kqAyrilanlar(D), sel = document.getElementById('kqAyrSec');
     sel.innerHTML = `<option value="">— ${ayr.length} kişi —</option>` + ayr.map(x => `<option value="${kqEsc(x.sicil)}" ${KQ.ayr && KQ.ayr.sicil === x.sicil ? 'selected' : ''}>${kqEsc(x.ad)}${kqSicilGoster(x.sicil) ? ' (' + kqEsc(x.sicil) + ')' : ''}</option>`).join('');
     sel.onchange = () => { KQ.ayr = sel.value ? { sicil: sel.value, onceki: selectedSicil } : null; ciz(); };
@@ -11417,7 +11467,7 @@ function renderKaliteEsleTab(){
 function wireKaliteEsleTab(){
   const durumYaz = (t, hata) => { const el = document.getElementById('kqEsDurumYazi'); if (el){ el.textContent = t; el.style.color = hata ? 'var(--red,#dc2626)' : ''; } };
   const yenile = () => { KQ.D = null; KQ_SHEET_IDS = null; asHafizaTemizle(); if (selectedLeftTab === 'kaliteesle') wireKaliteEsleTab(); }; // okuma önbelleği de temizlenir, kayıt hemen görünür
-  kqVeriAl().then(D => {
+  kqVeriAl('TUM').then(D => {
     if (selectedLeftTab !== 'kaliteesle') return;
     KQ.esle = KQ.esle || { ara: '', durum: '' };
     const L = kqEsleListe(D);
@@ -11644,7 +11694,7 @@ function kqYuklemeBagla(){
 async function kqDosyaOku(file){
   KQ.yukleme = { dosya: file.name, durum: 'Dosya okunuyor…' }; kqYuklemeCiz();
   try {
-    const D = await kqVeriAl();
+    const D = await kqVeriAl('TUM');
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
     const ws = wb.worksheets[0]; if (!ws) throw new Error('Dosyada sayfa yok.');
     const T = uzmSayfaTablo(ws);
