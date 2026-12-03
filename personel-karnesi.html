@@ -1124,7 +1124,7 @@ function computeInsights(sicil){
     const cur = personYearlyValue(sicil, lastYear, m, m.paramAgg);
     const prv = personYearlyValue(sicil, prevYear, m, m.paramAgg);
     if (cur !== null && prv !== null && cur > prv){
-      insights.push({ icon:'📈', text:`${m.label} geçen yıla göre arttı (${fmtKarneVal(prv)} → ${fmtKarneVal(cur)})` });
+      insights.push({ icon:'📈', text:`${m.label} geçen yıla göre arttı (${fmtKarneVal(prv, m)} → ${fmtKarneVal(cur, m)})` });
     }
   });
 
@@ -3514,9 +3514,9 @@ function personelFindings(sicil, years, mode){
       if (!cls) return;
       const yon = kisiVal > lokVal ? 'üzerinde' : 'altında';
       if (cls === 'neg'){
-        findings.push({ positive: false, text: `${year} yılında ${metric.label}, lokasyon ortalamasının ${yon} (Kişi: ${fmtKarneVal(kisiVal)}, Lokasyon: ${fmtKarneVal(lokVal)})` });
+        findings.push({ positive: false, text: `${year} yılında ${metric.label}, lokasyon ortalamasının ${yon} (Kişi: ${fmtKarneVal(kisiVal, metric)}, Lokasyon: ${fmtKarneVal(lokVal, metric)})` });
       } else if (cls === 'pos'){
-        findings.push({ positive: true, text: `${year} yılında ${metric.label}, lokasyon ortalamasının ${yon} (Kişi: ${fmtKarneVal(kisiVal)}, Lokasyon: ${fmtKarneVal(lokVal)})` });
+        findings.push({ positive: true, text: `${year} yılında ${metric.label}, lokasyon ortalamasının ${yon} (Kişi: ${fmtKarneVal(kisiVal, metric)}, Lokasyon: ${fmtKarneVal(lokVal, metric)})` });
       }
     });
 
@@ -3607,7 +3607,7 @@ async function generatePresentation(selectedYears, findingsMode, bgColorHex, tex
       s.addShape('roundRect', { x, y, w: boxW, h: boxH, rectRadius: 0.06, fill: { color: K_KUTU2 }, line: { color: K_CIZGI, width: 0.75 } });
       s.addText(m.label, { x: x + 0.16, y: y + 0.08, w: boxW - 0.32, h: 0.3, fontFace: 'Georgia', fontSize: 12.5, color: ACCENT, bold: true });
       const yearLines = allYears.map(y2 => ({
-        text: `${y2}   ${fmtKarneVal(personYearlyValue(selectedSicil, y2, m))}\n`,
+        text: `${y2}   ${fmtKarneVal(personYearlyValue(selectedSicil, y2, m), m)}\n`,
         options: { fontFace: 'Consolas', fontSize: 11, color: WHITE }
       }));
       s.addText(yearLines, { x: x + 0.16, y: y + 0.42, w: boxW - 0.32, h: boxH - 0.5, valign: 'top', lineSpacingMultiple: 1.25 });
@@ -3638,7 +3638,7 @@ async function generatePresentation(selectedYears, findingsMode, bgColorHex, tex
         const textColor = { pos:K_IYI, neg:K_KOTU, warn:K_UYARI, '':K_SOLUK }[cls] || WHITE;
         const x = 0.4 + mi * (cardW + cardGap);
         s.addShape('roundRect', { x, y, w: cardW, h: cardH, rectRadius: 0.05, fill: { color: boxColor }, line: { color: K_CIZGI, width: 0.5 } });
-        s.addText(fmtKarneVal(v), { x, y: y + 0.06, w: cardW, h: 0.3, align: 'center', fontFace: 'Georgia', fontSize: 11, bold: true, color: textColor });
+        s.addText(fmtKarneVal(v, metric), { x, y: y + 0.06, w: cardW, h: 0.3, align: 'center', fontFace: 'Georgia', fontSize: 11, bold: true, color: textColor });
         s.addText(mLabel.slice(0, 3), { x, y: y + 0.36, w: cardW, h: 0.2, align: 'center', fontFace: 'Consolas', fontSize: 6.5, color: K_SOLUK });
       });
       y += cardH + 0.08;
@@ -3656,9 +3656,9 @@ async function generatePresentation(selectedYears, findingsMode, bgColorHex, tex
       [{ text:'Kişi', options:{ bold:true, color:WHITE, fontSize:9 } }, ...kisiVals.map((v,i) => {
         const cls = yearlySummaryColorClass(metric.category, v, lokVals[i]);
         const c = { pos:K_IYI, neg:K_KOTU, '':WHITE }[cls] || WHITE;
-        return { text: fmtKarneVal(v), options:{ align:'center', color:c, fontSize:9, bold: cls !== '' } };
+        return { text: fmtKarneVal(v, metric), options:{ align:'center', color:c, fontSize:9, bold: cls !== '' } };
       })],
-      [{ text:'Lokasyon', options:{ bold:true, color:WHITE, fontSize:9 } }, ...lokVals.map(v => ({ text: fmtKarneVal(v), options:{ align:'center', color:K_SOLUK, fontSize:9 } }))],
+      [{ text:'Lokasyon', options:{ bold:true, color:WHITE, fontSize:9 } }, ...lokVals.map(v => ({ text: fmtKarneVal(v, metric), options:{ align:'center', color:K_SOLUK, fontSize:9 } }))],
     ];
     s.addTable(tblRows, { x: 0.4, y, w: 5.3, border: { type:'solid', color:K_CIZGI, pt:0.5 }, fontFace:'Consolas', rowH:0.24, fill:{ color:K_KUTU } });
     const tableBottomY = y + 0.24 * 3;
@@ -3683,7 +3683,7 @@ async function generatePresentation(selectedYears, findingsMode, bgColorHex, tex
         const val = kisiVals[idx], lok = lokVals[idx];
         const gx = rowStartX + gi * (gaugeW + gaugeGap);
         pptGaugeArc(s, gx, gy, gaugeW, gaugeH, metric.category, val, lok);
-        s.addText(fmtKarneVal(val), { x: gx, y: gy + gaugeH*0.32, w: gaugeW, h: 0.24, align:'center', fontFace:'Georgia', fontSize:11, bold:true, color:WHITE });
+        s.addText(fmtKarneVal(val, metric), { x: gx, y: gy + gaugeH*0.32, w: gaugeW, h: 0.24, align:'center', fontFace:'Georgia', fontSize:11, bold:true, color:WHITE });
         s.addText(String(yr), { x: gx, y: gy + gaugeH + 0.02, w: gaugeW, h: 0.18, align:'center', fontFace:'Consolas', fontSize:7.5, color:K_SOLUK });
       });
       gaugeBottomY = gy + gaugeH + 0.25;
@@ -4049,6 +4049,11 @@ function asEk(abs, tip){
   if (tip === 'yonelme') return `${label}'${kaynastirma ? 'y' : ''}${v}`;
   return `${label}'${d !== 0 && sert[d] ? 't' : 'd'}${v}`; // bulunma
 }
+// 03.12.2026: Anket hiçbir ekranda tek ondalığa yuvarlanmaz; kaynaktaki değer en fazla 4 ondalıkla gösterilir.
+// (Puan hesabındaki yuvarlama — 4,75 → 4,8 — PUANLAMA ÖLÇEĞİ > YUVARLAMA'dan gelir, ona dokunulmaz.)
+const ANKET_ONDALIK = 4;
+function anketMi(x){ const k = x && typeof x === 'object' ? (x.key || x.label || '') : x; return String(k || '').toLocaleUpperCase('tr-TR').includes('ANKET'); }
+function asOnd(col, d){ return anketMi(col) ? ANKET_ONDALIK : (d === undefined ? 2 : d); }
 function asFmt(v, d){
   if (v === null || v === undefined || isNaN(v)) return '—';
   const dd = d === undefined ? 1 : d;
@@ -4542,7 +4547,7 @@ function asDeger(D, col, info, abs){
   if (info.deger === null) return '—';
   const p = D.olcek.params.find(x => x.col === col);
   if (p && p.tur === 'EK PUAN') return info.deger ? 'Evet' : 'Hayır';
-  return asFmt(info.deger, 2) + asUnit(D, col, abs);
+  return asFmt(info.deger, asOnd(col)) + asUnit(D, col, abs);
 }
 // Kişinin iki ay arasındaki puan farkını parametrelere böler.
 function asExplainChange(D, prev, cur){
@@ -4709,7 +4714,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         const u = asUnit(D, p.col, M);
         const a = kiy && kiy.n ? kiy.params[p.col] : null, b = cur && cur.n ? cur.params[p.col] : null;
         const d = a && b ? b.ortKayip - a.ortKayip : null;
-        rows.push([td(p.param, { align: 'left', bold: true }), td(a ? asFmt(a.ortDeger, 2) + u : '—'), td(b ? asFmt(b.ortDeger, 2) + u : '—', { bold: true }), td(a ? asFmt(a.ortKayip, 2) : '—'), td(b ? asFmt(b.ortKayip, 2) : '—', { bold: true, color: ACCENT }), td(b ? `${b.kayipKisi} / ${cur.n}` : '—'), td(asSigned(d, 2), { bold: true, color: d === null ? TX : d > 0.005 ? BAD : d < -0.005 ? OK : TX })]);
+        rows.push([td(p.param, { align: 'left', bold: true }), td(a ? asFmt(a.ortDeger, asOnd(p.col)) + u : '—'), td(b ? asFmt(b.ortDeger, asOnd(p.col)) + u : '—', { bold: true }), td(a ? asFmt(a.ortKayip, 2) : '—'), td(b ? asFmt(b.ortKayip, 2) : '—', { bold: true, color: ACCENT }), td(b ? `${b.kayipKisi} / ${cur.n}` : '—'), td(asSigned(d, 2), { bold: true, color: d === null ? TX : d > 0.005 ? BAD : d < -0.005 ? OK : TX })]);
       });
       s.addTable(rows, Object.assign({ x: 0.6, y: 2.7, w: 12.1, colW: [2.9, 1.5, 1.5, 1.55, 1.55, 1.6, 1.5], rowH: Math.min(0.42, 3.85 / rows.length), fontSize: rows.length > 10 ? 10 : 11 }, tblBase));
       if (cur && cur.n) s.addText(`${cur.n} personel değerlendirildi (${asLabelOf(M)}).`, { x: 0.6, y: 6.62, w: 8, h: 0.3, fontFace: 'Arial', fontSize: 9.5, color: DIM });
@@ -4735,12 +4740,12 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         const ilk = gecerliAylar[0], son = gecerliAylar[gecerliAylar.length - 1];
         let sonuc = 'Veri yok.';
         if (ilk !== undefined && son !== undefined && ilk !== son){
-          sonuc = `${p.param}: kişi başı ${etiket(p) === 'kesinti' ? 'kesinti' : 'kayıp'} ${asLabelOf(ilk)} ${asFmt(PS[ilk].params[p.col].ortKayip, 2)} → ${asLabelOf(son)} ${asFmt(PS[son].params[p.col].ortKayip, 2)}; ortalama değer ${asFmt(PS[ilk].params[p.col].ortDeger, 2)}${u} → ${asFmt(PS[son].params[p.col].ortDeger, 2)}${u}.`;
+          sonuc = `${p.param}: kişi başı ${etiket(p) === 'kesinti' ? 'kesinti' : 'kayıp'} ${asLabelOf(ilk)} ${asFmt(PS[ilk].params[p.col].ortKayip, 2)} → ${asLabelOf(son)} ${asFmt(PS[son].params[p.col].ortKayip, 2)}; ortalama değer ${asFmt(PS[ilk].params[p.col].ortDeger, asOnd(p.col))}${u} → ${asFmt(PS[son].params[p.col].ortDeger, asOnd(p.col))}${u}.`;
         }
         const s = slide(`${p.param} — ay ay gelişim`, sonuc, kaynak,
           'Basamak satırları: o ay o puanı alan kişi sayısı.' + (olcDeg.length ? ` Ölçek ${olcDeg.map(asLabelOf).join(', ')} itibarıyla değişti; her ay kendi ölçeğiyle sayıldı.` : ''));
         const rows = [[th('Gösterge', { align: 'left' })].concat(aylar.map(a => th(asShort(a))))];
-        rows.push([td('Ort. değer', { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? asFmt(PS[a].params[p.col].ortDeger, 2) : '—', { bold: true }))));
+        rows.push([td('Ort. değer', { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? asFmt(PS[a].params[p.col].ortDeger, asOnd(p.col)) : '—', { bold: true }))));
         rows.push([td(`Kişi başı ${etiket(p)}`, { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? asFmt(PS[a].params[p.col].ortKayip, 2) : '—', { bold: true, color: ACCENT }))));
         rows.push([td(`${etiket(p) === 'kesinti' ? 'Kesinti alan' : 'Kaybı olan'} kişi`, { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? `${PS[a].params[p.col].kayipKisi} / ${PS[a].n}` : '—'))));
         puanlar.forEach(pu => rows.push([td(basamakAd(pu), { align: 'left', fontSize: 9 })].concat(aylar.map(a => td(PS[a] && PS[a].n ? say(a, pu) : '—')))));
@@ -4792,9 +4797,9 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
           const sonuc = teams.length ? `Kişi başı ${p.param} ${etiket(p) === 'kesinti' ? 'kesintisi' : 'kaybı'} en yüksek ${teams[0].l} takımında (${asFmt(teams[0].st.params[p.col].ortKayip, 2)}), en düşük ${teams[teams.length - 1].l} takımında (${asFmt(teams[teams.length - 1].st.params[p.col].ortKayip, 2)}).` : 'Takım verisi yok.';
           const s = slide(`${p.param} — takımlar`, sonuc, kaynak, `Takım = ${asEk(M, 'bulunma')} VARDİYA'da yazan lider. Oran = kaybı olan kişi ÷ değerlendirilen kişi.`);
           const rows = [[th('Takım lideri', { align: 'left' }), th('Kişi'), th('Ort. değer'), th(`Kişi başı ${etiket(p)}`), th(`${p.tur === 'KESİNTİ' ? 'Kesinti alan' : 'Kaybı olan'}`), th('Oran')]];
-          teams.forEach(t => { const x = t.st.params[p.col]; rows.push([td(t.l, { align: 'left', bold: true }), td(t.st.n), td(asFmt(x.ortDeger, 2) + u), td(asFmt(x.ortKayip, 2), { bold: true, color: x.ortKayip > cur.params[p.col].ortKayip + 0.005 ? BAD : TX }), td(x.kayipKisi), td(`%${asFmt(x.kayipKisi / t.st.n * 100, 0)}`)]); });
+          teams.forEach(t => { const x = t.st.params[p.col]; rows.push([td(t.l, { align: 'left', bold: true }), td(t.st.n), td(asFmt(x.ortDeger, asOnd(p.col)) + u), td(asFmt(x.ortKayip, 2), { bold: true, color: x.ortKayip > cur.params[p.col].ortKayip + 0.005 ? BAD : TX }), td(x.kayipKisi), td(`%${asFmt(x.kayipKisi / t.st.n * 100, 0)}`)]); });
           const x = cur.params[p.col];
-          rows.push([td('Lokasyon', { align: 'left', bold: true, color: ACCENT }), td(cur.n), td(asFmt(x.ortDeger, 2) + u, { color: ACCENT }), td(asFmt(x.ortKayip, 2), { bold: true, color: ACCENT }), td(x.kayipKisi, { color: ACCENT }), td(`%${asFmt(x.kayipKisi / cur.n * 100, 0)}`, { color: ACCENT })]);
+          rows.push([td('Lokasyon', { align: 'left', bold: true, color: ACCENT }), td(cur.n), td(asFmt(x.ortDeger, asOnd(p.col)) + u, { color: ACCENT }), td(asFmt(x.ortKayip, 2), { bold: true, color: ACCENT }), td(x.kayipKisi, { color: ACCENT }), td(`%${asFmt(x.kayipKisi / cur.n * 100, 0)}`, { color: ACCENT })]);
           s.addTable(rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [3.6, 1.2, 2.0, 2.0, 1.9, 1.63], rowH: 0.45, fontSize: 11 }, tblBase));
         }
       } else {
@@ -4803,8 +4808,8 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         const sonuc = fm === null ? 'Veri yok.' : `${kapsam.lider} takımında kişi başı ${p.param} ${etiket(p) === 'kesinti' ? 'kesintisi' : 'kaybı'} ${asFmt(cur.params[p.col].ortKayip, 2)}, lokasyonda ${asFmt(PL[M].params[p.col].ortKayip, 2)} (${fm > 0.005 ? 'takım daha çok kaybediyor' : fm < -0.005 ? 'takım daha az kaybediyor' : 'eşit'}).`;
         const s = slide(`${p.param} — takım ve lokasyon`, sonuc, kaynak, `Her ay, o ayın VARDİYA sekmesinde ${kapsam.lider} altında yazanlar. Fark = takım − lokasyon (pozitif = takım daha çok kaybediyor).`);
         const rows = [[th('Gösterge', { align: 'left' })].concat(aylar.map(a => th(asShort(a))))];
-        rows.push([td('Takım ort. değer', { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? asFmt(PS[a].params[p.col].ortDeger, 2) + u : '—'))));
-        rows.push([td('Lokasyon ort. değer', { align: 'left', bold: true })].concat(aylar.map(a => td(PL[a] && PL[a].n ? asFmt(PL[a].params[p.col].ortDeger, 2) + u : '—'))));
+        rows.push([td('Takım ort. değer', { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? asFmt(PS[a].params[p.col].ortDeger, asOnd(p.col)) + u : '—'))));
+        rows.push([td('Lokasyon ort. değer', { align: 'left', bold: true })].concat(aylar.map(a => td(PL[a] && PL[a].n ? asFmt(PL[a].params[p.col].ortDeger, asOnd(p.col)) + u : '—'))));
         rows.push([td(`Takım kişi başı ${etiket(p)}`, { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? asFmt(PS[a].params[p.col].ortKayip, 2) : '—', { bold: true }))));
         rows.push([td(`Lokasyon kişi başı ${etiket(p)}`, { align: 'left', bold: true })].concat(aylar.map(a => td(PL[a] && PL[a].n ? asFmt(PL[a].params[p.col].ortKayip, 2) : '—'))));
         rows.push([td('Fark', { align: 'left', bold: true })].concat(aylar.map(a => { const f = fark(a); return td(asSigned(f, 2), { bold: true, color: f === null ? TX : f > 0.005 ? BAD : f < -0.005 ? OK : TX }); })));
@@ -5267,8 +5272,8 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       rows.push([
         td(p.param + notlar, { align: 'left', bold: true }),
         td(p.tur === 'PUAN' ? asMaxPuan(D.olcek, p.col, M) : (p.tur === 'KESİNTİ' ? 'kesinti' : '+' + asMaxPuan(D.olcek, p.col, M))),
-        td(isEk ? val(cur, p.col, x => `${x.ekKisi} kişi`) : val(cur, p.col, x => asFmt(x.ortDeger, 2) + u)),
-        td(isEk ? val(prev, p.col, x => `${x.ekKisi} kişi`) : val(prev, p.col, x => asFmt(x.ortDeger, 2) + u)),
+        td(isEk ? val(cur, p.col, x => `${x.ekKisi} kişi`) : val(cur, p.col, x => asFmt(x.ortDeger, asOnd(p.col)) + u)),
+        td(isEk ? val(prev, p.col, x => `${x.ekKisi} kişi`) : val(prev, p.col, x => asFmt(x.ortDeger, asOnd(p.col)) + u)),
         td(isEk ? '—' : val(cur, p.col, x => asFmt(x.ortKayip, 2)), { bold: true, color: ACCENT }),
         td(isEk ? '—' : val(prev, p.col, x => asFmt(x.ortKayip, 2))),
         td(isEk ? '—' : val(cur, p.col, x => x.kayipKisi)),
@@ -5414,7 +5419,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
     puanParams.forEach(p => {
       const u = asUnit(D, p.col, M);
       const d = cur.params[p.col].ortKayip - lok.params[p.col].ortKayip;
-      rows.push([td(p.param, { align: 'left', bold: true }), td(asFmt(cur.params[p.col].ortDeger, 2) + u), td(asFmt(lok.params[p.col].ortDeger, 2) + u), td(asFmt(cur.params[p.col].ortKayip, 2)), td(asFmt(lok.params[p.col].ortKayip, 2)), td(asSigned(d, 2), { bold: true, color: d > 0.005 ? BAD : d < -0.005 ? OK : TX })]);
+      rows.push([td(p.param, { align: 'left', bold: true }), td(asFmt(cur.params[p.col].ortDeger, asOnd(p.col)) + u), td(asFmt(lok.params[p.col].ortDeger, asOnd(p.col)) + u), td(asFmt(cur.params[p.col].ortKayip, 2)), td(asFmt(lok.params[p.col].ortKayip, 2)), td(asSigned(d, 2), { bold: true, color: d > 0.005 ? BAD : d < -0.005 ? OK : TX })]);
     });
     rows.push([td('Performans puanı', { align: 'left', bold: true, color: ACCENT }), td(asFmt(cur.ortPuan), { bold: true }), td(asFmt(lok.ortPuan)), td(''), td(''), td(asSigned(fark), { bold: true, color: fark >= 0 ? OK : BAD })]);
     rows.push([td('Kişi', { align: 'left', bold: true }), td(cur.n), td(lok.n), td(''), td(''), td('')]);
@@ -5596,6 +5601,7 @@ function createChartBuilderPanel(config){
     if (v === null || v === undefined || isNaN(v)) return '—';
     if (m.type === 'dur') return secToLabel(v);
     if (m.type === 'durmin') return v.toFixed(1) + ' sn';
+    if (anketMi(m) && !/\(PUAN\)/i.test(m.label || '')) return asFmt(v, ANKET_ONDALIK); // anket: yuvarlamasız, en fazla 4 ondalık
     if (m.type === 'pct') return v.toFixed(1) + (m.percentSymbol ? '%' : '');
     return Math.round(v).toLocaleString('tr-TR');
   }
@@ -5768,6 +5774,37 @@ async function fetchKarneMonth(monthInfo, activeSicilSet){
   return { records, headers: metricCols.map(mc => mc.key) };
 }
 
+// 03.12.2026: Karne alanlarındaki anket değeri Karne tablosunun ANKET sütunundan DEĞİL,
+// OSMANİYE-PERFORMANS > ayın sekmesi > "ANKET DEĞERLENDİRMESİ" sütunundan (biçimsiz, tam değer) alınır.
+// Eşleştirme ay sekmesi + Sicil ile. Performans'ta o ay/kişi yoksa ya da değer metin/0 ise anket boş (—) görünür.
+const KARNE_ANKET_KAYNAK_SUTUN = 'ANKET DEĞERLENDİRMESİ';
+async function karneAnketiPerformanstanAl(records, headers, hatalar){
+  const anketKey = headers.find(h => anketMi(h));
+  if (!anketKey) return;
+  const aylar = [...new Set(records.map(r => r.ay))];
+  let perfSekmeler = [];
+  try { perfSekmeler = await asFetchTabTitles(PERF_SHEET_ID); }
+  catch (e){ records.forEach(r => { r[anketKey] = null; }); hatalar.push('Anket (OSMANİYE-PERFORMANS) okunamadı: ' + e.message); return; }
+  const perfMap = new Map(); // ay sekmesi → Map(sicil → anket)
+  await Promise.all(aylar.map(async ay => {
+    const m = new Map(); perfMap.set(ay, m);
+    if (!perfSekmeler.includes(ay)) return; // ör. henüz girilmemiş ay → boş
+    try {
+      const rows = await asFetchValues(PERF_SHEET_ID, `'${ay}'!A1:Z1000`);
+      if (!rows || rows.length < 2) return;
+      const h = rows[0].map(asUp);
+      const sic = h.findIndex(x => x.includes('SİCİL')), an = h.indexOf(KARNE_ANKET_KAYNAK_SUTUN);
+      if (sic === -1 || an === -1) return;
+      rows.slice(1).forEach(r => {
+        const sicil = String(r[sic] === undefined ? '' : r[sic]).trim(); if (!sicil) return;
+        const v = asNum(r[an]);
+        m.set(sicil, v !== null && v > 0 ? v : null);
+      });
+    } catch (e){ hatalar.push(`${ay} anket (OSMANİYE-PERFORMANS): ${e.message}`); }
+  }));
+  records.forEach(r => { const m = perfMap.get(r.ay); r[anketKey] = m && m.has(r.sicil) ? m.get(r.sicil) : null; });
+}
+
 let PERSONNEL = [];
 let selectedSicil = null;
 let selectedLeftTab = 'bilgiler'; // 'bilgiler' | 'genel' | 'parametre'
@@ -5833,9 +5870,9 @@ function initials(name){
   if (parts.length === 1) return parts[0].slice(0,2).toUpperCase();
   return (parts[0][0] + parts[parts.length-1][0]).toUpperCase();
 }
-function fmtKarneVal(v){
+function fmtKarneVal(v, m){ // m: metrik (ya da anahtarı) — anket ise 4 ondalık, diğerleri 2
   if (v === null || v === undefined) return '—';
-  return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/\.?0+$/,'');
+  return Number.isInteger(v) ? String(v) : v.toFixed(anketMi(m) ? ANKET_ONDALIK : 2).replace(/\.?0+$/,'');
 }
 function avgOf(vals){
   const clean = vals.filter(v => v !== null && v !== undefined);
@@ -5933,6 +5970,7 @@ async function loadData(){
         }
       });
       KARNE_RECORDS = allKarne;
+      await karneAnketiPerformanstanAl(KARNE_RECORDS, headerOrder, karneErrors);
       KARNE_METRICS = headerOrder.map(h => ({ key: h, label: h, direction: inferDirection(h.toUpperCase()), agg: inferAgg(h.toUpperCase()), category: metricCategory(h.toUpperCase()), paramAgg: inferParamAggOverride(h.toUpperCase()) }));
       if (selectedParamMetrics === null){
         selectedParamMetrics = new Set(KARNE_METRICS.map(m => m.key)); // ilk açılışta HEPSİ seçili
@@ -6263,7 +6301,7 @@ function renderParamMetricBlock(metric, blockIndex){
       const r = KARNE_RECORDS.find(x => x.sicil === selectedSicil && x.yil === y && x.ayIndex === mi);
       const v = r ? r[metric.key] : null;
       const cls = v === null ? 'empty' : monthlyCardColorClass(metric.category, v);
-      return `<div class="month-card"><div class="mval ${cls}">${fmtKarneVal(v)}</div><div class="mname">${mLabel.slice(0,3)}</div></div>`;
+      return `<div class="month-card"><div class="mval ${cls}">${fmtKarneVal(v, metric)}</div><div class="mname">${mLabel.slice(0,3)}</div></div>`;
     }).join('');
     return `<div class="myear-label">${y}</div><div class="month-card-row">${cardsRow}</div>`;
   }).join('');
@@ -6277,7 +6315,7 @@ function renderParamMetricBlock(metric, blockIndex){
   const summaryRows = years.map((y, i) => {
     const kv = kisiVals[i], lv = lokVals[i];
     const cls = yearlySummaryColorClass(metric.category, kv, lv);
-    return `<tr><td>${y}</td><td class="${cls}">${fmtKarneVal(kv)}</td><td>${fmtKarneVal(lv)}</td></tr>`;
+    return `<tr><td>${y}</td><td class="${cls}">${fmtKarneVal(kv, metric)}</td><td>${fmtKarneVal(lv, metric)}</td></tr>`;
   }).join('');
 
   const paramYearIdx = years.indexOf(paramYear);
@@ -6340,7 +6378,7 @@ const valueLabelPlugin = {
         ctx.fillStyle = '#E8A53D';
         ctx.font = '10px IBM Plex Mono';
         ctx.textAlign = 'center';
-        ctx.fillText(fmtKarneVal(value), pos.x, pos.y - 6);
+        ctx.fillText(fmtKarneVal(value, dataset._metricKey), pos.x, pos.y - 6);
         ctx.restore();
       });
     });
@@ -6367,7 +6405,7 @@ function drawParamMetricChart(metric, year){
     data: {
       labels: TR_MONTHS.map(m => m.slice(0,3)),
       datasets: [
-        { type: 'bar', label: 'Kişi', data: kisiMonthly, backgroundColor: '#E8A53D99' },
+        { type: 'bar', label: 'Kişi', data: kisiMonthly, backgroundColor: '#E8A53D99', _metricKey: metric.key },
         { type: 'line', label: 'Lokasyon Ort.', data: lokMonthly, borderColor: '#5B9CF6', backgroundColor: '#5B9CF622', tension: 0.3, pointRadius: 3, borderWidth: 2 },
       ]
     },
@@ -6887,7 +6925,7 @@ function analizBuildSlotDatasets(slots, metrics, valueGetter){
         anchor: slot.type === 'bar' ? 'center' : 'end',
         align: slot.type === 'bar' ? 'center' : 'top',
         font: { size: 10, weight: 'bold' },
-        formatter: (v) => (v === null || v === undefined) ? '' : fmtKarneVal(v),
+        formatter: (v) => (v === null || v === undefined) ? '' : fmtKarneVal(v, metric),
       },
     });
     scales[axisId] = {
@@ -8412,7 +8450,7 @@ function renderAnalizContentHtml(){
     <div class="analiz-rankbar-row">
       <div class="analiz-rankbar-name">${i+1}. ${x.name}</div>
       <div class="analiz-rankbar-track"><div class="analiz-rankbar-fill" style="width:${rankMax ? (x.val/rankMax*100) : 0}%;"></div></div>
-      <div class="analiz-rankbar-val">${fmtKarneVal(x.val)}${x.share !== null ? ` <span style="color:var(--dim); font-weight:400;">(%${x.share.toFixed(1)})</span>` : ''}</div>
+      <div class="analiz-rankbar-val">${fmtKarneVal(x.val, activeRankMetric)}${x.share !== null ? ` <span style="color:var(--dim); font-weight:400;">(%${x.share.toFixed(1)})</span>` : ''}</div>
     </div>`).join('') : `<div style="color:var(--dim); font-size:13px;">Bu metrik için veri bulunamadı.</div>`;
 
   // --- Çağrı/İş Günü/Rapor ilişki notu ---
@@ -8929,7 +8967,7 @@ function anzGenelTek(D, M, kapsam){
       const ac = ek ? null : anzId('anzac');
       return { ac, detay: ek ? null : `<div class="anz-alt-baslik">${anzEsc(p.param)} — ${asLabelOf(M)}'de puan kaybedenler</div>` + anzKaybedenTablo(D, M, P1, anzKaybedenler(D, M, P1, kapsam, p.col), p.col),
         cells: [anzTd(`${ek ? '' : '<span class="anz-ok">▸</span> '}<b>${anzEsc(p.param)}</b>${sifir}`, { al: 'left' }), anzTd(p.tur === 'PUAN' ? asMaxPuan(D.olcek, p.col, M) : p.tur === 'KESİNTİ' ? 'kesinti' : '+' + asMaxPuan(D.olcek, p.col, M), { al: 'center' }),
-          anzTd(ek ? `${a.ekKisi} kişi` : asFmt(a.ortDeger, 2) + u), anzTd(!b ? '—' : ek ? `${b.ekKisi} kişi` : asFmt(b.ortDeger, 2) + u), anzTd(ek ? '—' : `<b style="color:var(--accent);">${asFmt(a.ortKayip, 2)}</b>`), anzTd(ek || !b ? '—' : asFmt(b.ortKayip, 2)), anzTd(ek ? '—' : `${a.kayipKisi}`), anzTd(ek || !b ? '—' : anzFark(a.ortKayip - b.ortKayip, false))] };
+          anzTd(ek ? `${a.ekKisi} kişi` : asFmt(a.ortDeger, asOnd(p.col)) + u), anzTd(!b ? '—' : ek ? `${b.ekKisi} kişi` : asFmt(b.ortDeger, asOnd(p.col)) + u), anzTd(ek ? '—' : `<b style="color:var(--accent);">${asFmt(a.ortKayip, 2)}</b>`), anzTd(ek || !b ? '—' : asFmt(b.ortKayip, 2)), anzTd(ek ? '—' : `${a.kayipKisi}`), anzTd(ek || !b ? '—' : anzFark(a.ortKayip - b.ortKayip, false))] };
     });
     html += anzCard('📋 Parametrelere göre durum', sonuc,
       anzTable([{ t: 'Parametre', al: 'left' }, { t: 'En yüksek', al: 'center' }, { t: `Ort. değer ${asShort(M)}` }, { t: `Ort. değer ${asShort(P1)}` }, { t: `Ort. kayıp ${asShort(M)}` }, { t: `Ort. kayıp ${asShort(P1)}` }, { t: 'Kaybı olan' }, { t: 'Kayıp değişimi' }], rows) + '<div class="hint" style="margin-top:6px;">▸ Satıra tıklayınca o parametreden puan kaybedenler açılır. * = bu ay herkes için 0 girilmiş.</div>',
@@ -8982,7 +9020,7 @@ function anzTakimKarti(D, M, K, kapsam, cur, puanP){
     const lok = asMonthStats(D, M, { tip: 'lokasyon' });
     const fark = cur.ortPuan - lok.ortPuan;
     const rows = puanP.concat(D.olcek.params.filter(p => p.tur === 'KESİNTİ')).map(p => { const d = cur.params[p.col].ortKayip - lok.params[p.col].ortKayip; const u = asUnit(D, p.col, M);
-      return { cells: [anzTd(`<b>${anzEsc(p.param)}</b>`, { al: 'left' }), anzTd(asFmt(cur.params[p.col].ortDeger, 2) + u), anzTd(asFmt(lok.params[p.col].ortDeger, 2) + u), anzTd(asFmt(cur.params[p.col].ortKayip, 2)), anzTd(asFmt(lok.params[p.col].ortKayip, 2)), anzTd(anzFark(d, false))] }; });
+      return { cells: [anzTd(`<b>${anzEsc(p.param)}</b>`, { al: 'left' }), anzTd(asFmt(cur.params[p.col].ortDeger, asOnd(p.col)) + u), anzTd(asFmt(lok.params[p.col].ortDeger, asOnd(p.col)) + u), anzTd(asFmt(cur.params[p.col].ortKayip, 2)), anzTd(asFmt(lok.params[p.col].ortKayip, 2)), anzTd(anzFark(d, false))] }; });
     rows.push({ cells: [anzTd('<b style="color:var(--accent);">Performans puanı</b>', { al: 'left' }), anzTd(`<b>${asFmt(cur.ortPuan)}</b>`), anzTd(asFmt(lok.ortPuan)), anzTd(''), anzTd(''), anzTd(anzFark(fark, true))] });
     rows.push({ cells: [anzTd('Kişi', { al: 'left' }), anzTd(cur.n), anzTd(lok.n), anzTd(''), anzTd(''), anzTd('')] });
     const uye = cur.gecerli.map(r => ({ sicil: r.sicil, cells: [anzTd(anzEsc(r.sicil), { al: 'left' }), anzTd(anzEsc(anzKisiAd(D, M, r.sicil, r.ad)), { al: 'left' }), anzTd(`<b>${asFmt(r.puan, 0)}</b>`, { v: r.puan }), anzTd(anzEnBuyukKayip(D, r), { al: 'left', st: 'font-size:12px;' })] })).sort((a, b) => b.cells[2].v - a.cells[2].v);
@@ -9140,7 +9178,7 @@ function anzParam(D, A, M, kapsam, cols){
   let html = '';
   {
     const rows = secili.map(p => { const u = asUnit(D, p.col, M); const a = kiy && kiy.n ? kiy.params[p.col] : null, b = cur.params[p.col];
-      return { cells: [anzTd(`<b>${anzEsc(p.param)}</b>`, { al: 'left' }), anzTd(a ? asFmt(a.ortDeger, 2) + u : '—'), anzTd(`<b>${asFmt(b.ortDeger, 2)}${u}</b>`), anzTd(a ? asFmt(a.ortKayip, 2) : '—'), anzTd(`<b style="color:var(--accent);">${asFmt(b.ortKayip, 2)}</b>`), anzTd(`${b.kayipKisi} / ${cur.n}`), anzTd(a ? anzFark(b.ortKayip - a.ortKayip, false) : '—')] }; });
+      return { cells: [anzTd(`<b>${anzEsc(p.param)}</b>`, { al: 'left' }), anzTd(a ? asFmt(a.ortDeger, asOnd(p.col)) + u : '—'), anzTd(`<b>${asFmt(b.ortDeger, asOnd(p.col))}${u}</b>`), anzTd(a ? asFmt(a.ortKayip, 2) : '—'), anzTd(`<b style="color:var(--accent);">${asFmt(b.ortKayip, 2)}</b>`), anzTd(`${b.kayipKisi} / ${cur.n}`), anzTd(a ? anzFark(b.ortKayip - a.ortKayip, false) : '—')] }; });
     const enCok = secili.map(p => ({ p, v: cur.params[p.col].ortKayip })).sort((a, b) => b.v - a.v)[0];
     html += anzCard('🎯 Seçilen parametreler', `Kişi başı en çok puan ${anzEsc(enCok.p.param)} parametresinden gidiyor (${asFmt(enCok.v, 2)}). Kıyas: ${kiyAd}${K !== undefined ? ` (${asLabelOf(K)})` : ''}.`,
       anzTable([{ t: 'Parametre', al: 'left' }, { t: `Ort. değer ${K !== undefined ? asShort(K) : ''}` }, { t: `Ort. değer ${asShort(M)}` }, { t: `Kayıp ${K !== undefined ? asShort(K) : ''}` }, { t: `Kayıp ${asShort(M)}` }, { t: 'Kaybı olan' }, { t: 'Değişim' }], rows) + `<div class="hint" style="font-size:12px; margin-top:8px;">${anzEsc(anzKapsamMetni(cur, kapsam))}</div>`,
@@ -9153,7 +9191,7 @@ function anzParam(D, A, M, kapsam, cols){
     const say = (a, pu) => S[a] && S[a].n ? S[a].gecerli.filter(r => r.params[p.col] && !r.params[p.col].olculmedi && r.params[p.col].kazanilan === pu).length : null;
     let ic = '';
     if (donem){
-      const rows = [{ cells: [anzTd('<b>Ort. değer</b>', { al: 'left' })].concat(aylar.map(a => anzTd(S[a] && S[a].n ? asFmt(S[a].params[p.col].ortDeger, 2) : '—'))) },
+      const rows = [{ cells: [anzTd('<b>Ort. değer</b>', { al: 'left' })].concat(aylar.map(a => anzTd(S[a] && S[a].n ? asFmt(S[a].params[p.col].ortDeger, asOnd(p.col)) : '—'))) },
         { cells: [anzTd('<b>Kişi başı kayıp</b>', { al: 'left' })].concat(aylar.map(a => anzTd(S[a] && S[a].n ? `<b style="color:var(--accent);">${asFmt(S[a].params[p.col].ortKayip, 2)}</b>` : '—'))) },
         { cells: [anzTd('<b>Kaybı olan kişi</b>', { al: 'left' })].concat(aylar.map(a => anzTd(S[a] && S[a].n ? `${S[a].params[p.col].kayipKisi} / ${S[a].n}` : '—'))) }]
         .concat(puanlar.map(pu => ({ cells: [anzTd(anzEsc(basamak(pu)), { al: 'left', st: 'font-size:12px;' })].concat(aylar.map(a => anzTd(say(a, pu) === null ? '—' : say(a, pu)))) })));
@@ -9168,7 +9206,7 @@ function anzParam(D, A, M, kapsam, cols){
     if (kapsam.tip === 'lokasyon'){
       const v = D.vardiya.get(M) || new Map();
       const teams = [...new Set([...v.values()].map(x => x.takim))].map(l => ({ l, st: asMonthStats(D, M, { tip: 'takim', lider: l }) })).filter(t => t.st && t.st.n).sort((a, b) => b.st.params[p.col].ortKayip - a.st.params[p.col].ortKayip);
-      const rows = teams.map(t => { const x = t.st.params[p.col]; return { cells: [anzTd(`<b>${anzEsc(t.l)}</b>`, { al: 'left' }), anzTd(t.st.n), anzTd(asFmt(x.ortDeger, 2) + u), anzTd(asFmt(x.ortKayip, 2), { st: x.ortKayip > cur.params[p.col].ortKayip + 0.005 ? anzRenkKayip(1) : '' }), anzTd(x.kayipKisi), anzTd(`%${asFmt(x.kayipKisi / t.st.n * 100, 0)}`)] }; });
+      const rows = teams.map(t => { const x = t.st.params[p.col]; return { cells: [anzTd(`<b>${anzEsc(t.l)}</b>`, { al: 'left' }), anzTd(t.st.n), anzTd(asFmt(x.ortDeger, asOnd(p.col)) + u), anzTd(asFmt(x.ortKayip, 2), { st: x.ortKayip > cur.params[p.col].ortKayip + 0.005 ? anzRenkKayip(1) : '' }), anzTd(x.kayipKisi), anzTd(`%${asFmt(x.kayipKisi / t.st.n * 100, 0)}`)] }; });
       ic += `<div class="anz-alt-baslik" style="margin-top:12px;">Takımlar (${asLabelOf(M)})</div>` + anzTable([{ t: 'Takım lideri', al: 'left' }, { t: 'Kişi' }, { t: 'Ort. değer' }, { t: 'Kişi başı kayıp' }, { t: 'Kaybı olan' }, { t: 'Oran' }], rows);
     }
     {
@@ -9900,7 +9938,7 @@ async function uzmDosyaOku(file){
       const ek = Object.assign({}, talep.get(k) || {}, dis.get(k) || {});
       Object.keys(ek).forEach(key => { if (ek[key] !== null && ek[key] !== undefined) o[key] = ['DIŞ ARAMA AHT'].includes(key) ? Math.round(ek[key]) : (key.startsWith('OLMASI GEREKEN TALEP') ? Number(ek[key].toFixed(1)) : ek[key]); });
       ['DIŞ ARAMA ORTALAMANIN ÜZERİNDE Mİ', 'TEŞEKKÜR ÇAĞRISI'].forEach(key => { const u = asUp(o[key]); if (u === 'EVET') o[key] = 'Evet'; else if (u === 'HAYIR' || u === 'HAYİR') o[key] = 'Hayır'; });
-      const an = asNum(o['ANKET DEĞERLENDİRMESİ']); if (an !== null) o['ANKET DEĞERLENDİRMESİ'] = Number(an.toFixed(1));
+      const an = asNum(o['ANKET DEĞERLENDİRMESİ']); if (an !== null) o['ANKET DEĞERLENDİRMESİ'] = an; // 03.12.2026: yuvarlanmadan, tam değer
       satirlar.push({ sicil: k, ad: String(r[ad] || '').trim(), o });
     });
     if (!satirlar.length) throw new Error('V2 sayfasında sicilli satır bulunamadı.');
@@ -11070,7 +11108,7 @@ function tleOrt(liste, key){
   return { n: v.length, ort: v.length ? asAvg(v) : null };
 }
 function tleBirim(D, g, abs){ return g.key === '__PUAN' ? '' : asUnit(D, g.key, abs); }
-function tleDegerMetni(D, g, v, abs){ if (v === null || v === undefined) return '—'; return asFmt(v, 2) + tleBirim(D, g, abs); }
+function tleDegerMetni(D, g, v, abs){ if (v === null || v === undefined) return '—'; return asFmt(v, asOnd(g.key)) + tleBirim(D, g, abs); }
 function tleHesapNotu(T){
   return `Fark = ${asLabelOf(T.B)} − ${asLabelOf(T.A)}. Takım = o ayın VARDİYA "Takım" sütunu (bugünkü lider değil). Ortalamalara yalnız iki ayda da değerlendirilen ve puanı ölçekle tutan kişiler girer. ` +
     `"Değişmeyenler" = iki ayda da aynı liderde kalan herkes (lokasyon); gelenlerin farkı bununla kıyaslanır ki genel dalgalanma TL etkisi sanılmasın. ` +
@@ -11586,7 +11624,7 @@ function tlsKisiHtml(D, k){
       rows.push({ cells: [anzTd(`<b>${anzEsc(g.label)}</b>`, { al: 'left' })].concat(k.aylar.map(x => {
         if (!x.gec) return hucre(x, `<span class="hint" style="font-size:11px;">${anzEsc(x.r ? (x.r.durum || 'tutmuyor') : 'kayıt yok')}</span>`);
         const v = tleDeger(x.r, g);
-        return hucre(x, g.key === '__PUAN' ? `<b>${asFmt(v, 0)}</b>` : asFmt(v, 2), v);
+        return hucre(x, g.key === '__PUAN' ? `<b>${asFmt(v, 0)}</b>` : asFmt(v, asOnd(g.key)), v);
       })) });
     });
     const id = anzId('tlsgr');
@@ -11787,7 +11825,7 @@ function tlsGrafikler(){
       const pr = k.aylar.map(x => TLS_RENKLER[segIdx(x) % TLS_RENKLER.length]);
       const cizgiler = k.segs.slice(1).map(s => ({ i: k.aylar.indexOf(s.aylar[0]), yarim: true, etiket: s.L, renk: TLS_RENKLER[s.i % TLS_RENKLER.length] }));
       cfg = { type: 'line', data: { labels: k.aylar.map(x => asShort(x.a)), datasets: [{ label: g.label, data, borderColor: dim, pointBackgroundColor: pr, pointBorderColor: pr, pointRadius: 5, tension: 0, spanGaps: true, segment: { borderColor: ctx => pr[ctx.p1DataIndex] } }] },
-        options: { maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { display: true, align: 'top', color: dim, font: { size: 10 }, formatter: v => v === null ? '' : asFmt(v, g.key === '__PUAN' ? 0 : 2) }, tlsCizgi: { cizgiler } },
+        options: { maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { display: true, align: 'top', color: dim, font: { size: 10 }, formatter: v => v === null ? '' : asFmt(v, g.key === '__PUAN' ? 0 : asOnd(g.key)) }, tlsCizgi: { cizgiler } },
           scales: { x: { ticks: { color: dim }, grid: { color: line } }, y: { reverse: !g.yuksekIyi, ticks: { color: dim }, grid: { color: line }, title: { display: !g.yuksekIyi, text: 'ters eksen: yukarı = iyi', color: dim } } } } };
     } else {
       const R = p.R, g = p.g, seri = R.net[g.key].seri;
