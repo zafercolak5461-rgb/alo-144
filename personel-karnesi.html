@@ -2818,7 +2818,13 @@ function prHucre(cell, spec, rolStil, S){
     if (t.yaziRengi) cell.font = Object.assign({}, cell.font, { color: { argb: 'FF' + t.yaziRengi.replace('#', '').toUpperCase() } });
   }
   if (o.kalin) cell.font = Object.assign({}, cell.font, { bold: true });
-  if (o.fmt) cell.numFmt = o.fmt;
+  if (o.fmt){
+    let fm = o.fmt; const v = typeof o.v === 'number' ? o.v : null;
+    // '0.##' Excel'de tam sayıyı "99," gösterir: tam sayıya 0, kesirliye 0.00
+    if (fm === '0.##') fm = v !== null && Number.isInteger(Number(v.toFixed(6))) ? '0' : '0.00';
+    else if (fm === '+0.##;-0.##;0') fm = v !== null && Number.isInteger(Number(v.toFixed(6))) ? '+0;-0;0' : '+0.00;-0.00;0';
+    cell.numFmt = fm;
+  }
   const al = Object.assign({}, cell.alignment || {}, { vertical: 'middle' });
   if (o.sol) al.horizontal = 'left';
   if (o.kaydir) al.wrapText = true;
@@ -3035,99 +3041,6 @@ async function prExcelOlustur(sicil, A, B, onProgress){
       Y.tablo(['Parametre', 'Kişi ort.', 'Takım ort.', 'Lokasyon ort.', 'Lokasyona göre', 'Kaybedilen puan', 'Kayıp olan ay', 'Eğilim', `Son ay (${prKisaAy(son)})`], pSat, { baslikYukseklik: 32 });
     }
 
-    // Bulgular
-    Y.bolum('BULGULAR');
-    const B_ = [];
-    if (gAy.length){
-      const puanlar = gAy.map(a => R[a].puan);
-      B_.push(`Puan seyri: ${gAy.map(a => `${prKisaAy(a)} ${asFmt(R[a].puan, 0)}`).join(', ')}. Dönem ortalaması ${asFmt(asAvg(puanlar), 2)}.`);
-      const guclu = puanP.filter(x => gAy.every(a => R[a].params[x.col] && !R[a].params[x.col].olculmedi && R[a].params[x.col].kayip === 0)).filter(x => !gAy.every(a => LOK[a] && LOK[a].params[x.col] && LOK[a].params[x.col].hepsiSifir));
-      B_.push(guclu.length ? `Güçlü yönler (her ay tam puan): ${guclu.map(x => x.param).join(', ')}.` : 'Her ay tam puan alınan parametre yok.');
-      const tekrar = puanP.concat(kesP).map(x => ({ x, n: gAy.filter(a => (kayip(a, x.col) || 0) > 0).length, v: asSum(gAy.map(a => kayip(a, x.col))) })).filter(o => o.n >= 2 && o.n > gAy.length / 2).sort((a, b) => b.n - a.n || b.v - a.v);
-      B_.push(tekrar.length ? `Tekrarlayan kayıplar (ayların yarısından fazlasında): ${tekrar.map(o => `${o.x.param} – ${o.n}/${gAy.length} ay, toplam ${asFmt(o.v, 0)} puan`).join('; ')}.` : 'Tekrarlayan puan kaybı yok.');
-      const kayipSira = puanP.concat(kesP).map(x => ({ x, v: asSum(gAy.map(a => kayip(a, x.col))) })).filter(o => o.v > 0).sort((a, b) => b.v - a.v);
-      if (kayipSira.length){ const top = asSum(kayipSira.map(o => o.v)); B_.push(`Kaybedilen ${asFmt(top, 0)} puanın dağılımı: ${kayipSira.map(o => `${o.x.param} ${asFmt(o.v, 0)} (%${asFmt(o.v / top * 100, 0)})`).join(', ')}.`); }
-      // Parametre eğilimleri (değer bazında, ilk yarı → son yarı)
-      const egl = puanP.concat(kesP).map(x => { const y = prYari(gAy.map(a => deger(a, x.col))); if (!y) return null; const iyi = yIyi(x.col); const yp = prYari(gAy.map(a => kazan(a, x.col)));
-        const pf = yp ? (x.tur === 'KESİNTİ' ? -yp.fark : yp.fark) : 0; return { x, y, iyi, pf, u: asUnit(D, x.col, B) }; }).filter(Boolean);
-      const duz = egl.filter(o => o.pf >= 0.5), kot = egl.filter(o => o.pf <= -0.5);
-      const ym = o => `${o.x.param} (${asFmt(o.y.ilk, asOnd(o.x.col))}${o.u} → ${asFmt(o.y.son, asOnd(o.x.col))}${o.u})`;
-      if (duz.length) B_.push(`Düzelme eğiliminde olanlar (dönemin ilk yarısından son yarısına): ${duz.map(ym).join(', ')}.`);
-      if (kot.length) B_.push(`Kötüleşme eğiliminde olanlar: ${kot.map(ym).join(', ')}.`);
-      if (!duz.length && !kot.length && gAy.length >= 2) B_.push('Parametrelerin puana etkisinde dönem boyunca belirgin bir değişim yok.');
-      // Lokasyona göre
-      const lokK = puanP.map(x => { const k = asAvg(gAy.map(a => deger(a, x.col))), l = lokOrt(x.col); if (k === null || l === null || Math.abs(k - l) < 1e-9) return null; return { x, k, l, iyi: (k > l) === yIyi(x.col) }; }).filter(Boolean);
-      const lokIyi = lokK.filter(o => o.iyi), lokKot = lokK.filter(o => !o.iyi);
-      const lm = o => `${o.x.param} (${asFmt(o.k, asOnd(o.x.col))} / lok. ${asFmt(o.l, asOnd(o.x.col))})`;
-      if (lokIyi.length) B_.push(`Lokasyon ortalamasından iyi olduğu parametreler: ${lokIyi.map(lm).join(', ')}.`);
-      if (lokKot.length) B_.push(`Lokasyon ortalamasının gerisinde kaldığı parametreler: ${lokKot.map(lm).join(', ')}.`);
-      // Ek puan / yazılı uyarı
-      ekP.forEach(x => { const n = gAy.filter(a => (kazan(a, x.col) || 0) > 0).length; if (n) B_.push(`${x.param}: dönemde ${n} ay ek puan aldı.`); });
-      // Karne çağrı sayısı
-      const cg = gAy.map(a => karneDeger(a, 'cagri')).filter(v => v !== null), cgL = gAy.map(a => LOK[a] && LOK[a].karneCagri).filter(v => v !== null && v !== undefined);
-      if (cg.length && cgL.length){ const k = asAvg(cg), l = asAvg(cgL); B_.push(`Aylık ortalama çağrı sayısı ${asFmt(k, 0)}; lokasyon ortalaması ${asFmt(l, 0)} (%${asFmt(Math.abs(k - l) / l * 100, 0)} ${k >= l ? 'üstünde' : 'altında'}).`); }
-    } else B_.push('Seçilen dönemde değerlendirilmiş performans kaydı olmadığından performans bulgusu çıkarılamadı.');
-    // Takım lideri
-    if (TLhata) B_.push(`Takım lideri seyri okunamadı: ${TLhata}`);
-    else if (TLseg.length){
-      B_.push(TLseg.length === 1 ? `Dönem boyunca ${TLseg[0].L} ekibinde (${tlsDonem(TLseg[0])}).` : `Dönemde ${TLseg.length} liderle çalıştı: ${TLseg.map(s => `${s.L} (${tlsDonem(s)}, ort. puan ${asFmt(s.ort.__PUAN, 1)})`).join(' → ')}.`);
-      const e = TD.ayar.esik;
-      TLgec.forEach(gc => {
-        const x = gc.d.__PUAN; const ort = a => { const v = (a || []).slice(1).filter(t => t !== null && t !== undefined); return v.length ? asAvg(v) : null; };
-        let t = `${asLabelOf(gc.ay)}: ${gc.P.L} → ${gc.Y.L} geçişi. `;
-        if (!gc.ilk || x.pOnce === null) t += 'Geçişin bir tarafında değerlendirilmiş ay olmadığı için karşılaştırılamadı.';
-        else {
-          t += `Geçiş ayında performans puanı önceki seviyeye göre ${tlsDegisim(x.seri[0], e)}`;
-          t += x.lokSeri[0] !== null && x.lokSeri[0] !== undefined ? ` (lokasyon aynı ay ${tlsDegisim(x.lokSeri[0], e)}). ` : '. ';
-          const gS = ort(x.seri); t += gS !== null ? `Sonraki ${gc.sonra.length} ayda ortalama ${tlsSeviye(gS, e)}. ` : 'Geçiş ayından sonrası henüz yok. ';
-          t += `Durum: ${x.durum.metin}.`;
-          const deg = TD.G.filter(g => g.key !== '__PUAN' && !gc.d[g.key].durum.sabit && !gc.d[g.key].durum.yok);
-          if (deg.length) t += ` En çok değişen: ${deg.slice(0, 4).map(g => `${g.label} (${gc.d[g.key].durum.metin.toLocaleLowerCase('tr')})`).join(', ')}.`;
-        }
-        B_.push(t);
-      });
-      if (!TLgec.length && TLseg.length > 0) B_.push('Seçili dönemde takım lideri değişimi yok.');
-    }
-    // Çağrı kalitesi
-    if (KQhata) B_.push(`Çağrı kalitesi verisi okunamadı: ${KQhata}`);
-    else if (!KQh) B_.push(KQay.length ? 'Seçili dönemde bu personel için çağrı değerlendirmesi yok.' : 'Çağrı kalitesi verisi seçili dönemi kapsamıyor (kayıtlar Mart 2026\'dan itibaren).');
-    else {
-      const T = KQh.R.filter(k => k.tl), K = KQh.R.filter(k => !k.tl);
-      const kkoAy = KQh.ay.filter(x => x.kko !== null);
-      B_.push(`Çağrı kalitesi (${prKisaAy(KQay[0])}${KQay.length > 1 ? '–' + prKisaAy(KQay[KQay.length - 1]) : ''}): ${KQh.R.length} değerlendirme (takım lideri ${T.length}, kalite ${K.length}). Aylık KKO: ${kkoAy.map(x => `${prKisaAy(x.a)} ${x.kko}`).join(', ')}.`);
-      if (T.length && K.length){ const t = kqOrt(T.map(k => k.skor)), k = kqOrt(K.map(k => k.skor)); B_.push(`Takım lideri ortalaması ${asFmt(t, 1)}, kalite ekibi ortalaması ${asFmt(k, 1)} (fark ${asFmt(Math.abs(t - k), 1)} puan, ${t > k ? 'takım lideri daha yüksek' : t < k ? 'kalite daha yüksek' : 'eşit'}).`); }
-      const yuz = L => L.length ? 100 * L.filter(k => k.skor === 100).length / L.length : null;
-      B_.push(`Tam puan (100) alan çağrı oranı %${asFmt(yuz(KQh.R), 0)}.`);
-      if (KQbas.length){ const top = asSum(KQbas.map(x => x.top)); B_.push(`Kesintilerin geldiği başlıklar: ${KQbas.slice(0, 5).map(x => `${x.b} −${asFmt(x.top, 0)} (%${asFmt(x.top / top * 100, 0)})`).join(', ')}${KQbas.length > 5 ? ` ve ${KQbas.length - 5} başlık daha` : ''}.`); }
-      else B_.push('Seçili dönemde puan kesintisi yok.');
-      const sis = []; KQbas.forEach(x => x.maddeler.forEach(m => { if (m.sis === 'Sistematik') sis.push(`${m.kisa} (${x.b}, −${asFmt(m.top, 0)})`); }));
-      B_.push(sis.length ? `Sistematik hatalar (en az ${kqF(KD.sisAy)} ayda ve en az ${kqF(KD.sisN)} kesintide): ${sis.join('; ')}.` : 'Sistematik hata yok.');
-      const egM = []; KQbas.forEach(x => x.maddeler.forEach(m => { if (m.eg) egM.push(Object.assign({ b: x.b, kisa: m.kisa }, m.eg)); }));
-      const duzK = egM.filter(m => m.m === 'Düzeldi' || m.m === 'Düzeliyor'), kotK = egM.filter(m => m.m === 'Kötüleşiyor' || m.m === 'Yeni çıktı');
-      if (duzK.length) B_.push(`Düzelme eğilimi (değerlendirme başına kesinti, ilk yarı → son yarı): ${duzK.map(m => `${m.kisa} – ${m.m.toLocaleLowerCase('tr')} (${asFmt(m.ilk, 2)} → ${asFmt(m.son, 2)})`).join('; ')}.`);
-      if (kotK.length) B_.push(`Kötüleşen ya da yeni çıkan hatalar: ${kotK.map(m => `${m.kisa} – ${m.m.toLocaleLowerCase('tr')} (${asFmt(m.ilk, 2)} → ${asFmt(m.son, 2)})`).join('; ')}.`);
-      if (KQh.sif.length){ const nd = new Map(); KQh.sif.forEach(k => { const n = kqSifNeden(k); nd.set(n, (nd.get(n) || 0) + 1); }); B_.push(`Sıfırlanan çağrı: ${KQh.sif.length} (takım lideri ${KQh.sif.filter(k => k.tl).length}, kalite ${KQh.sif.filter(k => !k.tl).length}). Nedenler: ${[...nd.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} (${c})`).join(', ')}.`); }
-      else B_.push('Sıfırlanan çağrı yok.');
-    }
-    // Rapor / izin
-    if (Z.vardiyaVar){ B_.push(`${asDesenCumle(Z.rapor)}.`); B_.push(`${asDesenCumle(Z.yillik)}.`);
-      if (Z.rapor.yogun.length || Z.yillik.yogun.length) B_.push(`Yoğun çağrı günlerine denk gelen: rapor ${Z.rapor.yogun.length} gün, yıllık izin ${Z.yillik.yogun.length} gün.`); }
-    B_.forEach((t, i) => Y.metin(`${i + 1}. ${t}`, { cerceve: true }));
-    Y.bosluk();
-
-    // Puanı artırmak için
-    if (son){
-      const adim = asGelisimAdimlari(D, R[son]);
-      Y.bolum(`PUANI ARTIRMAK İÇİN (${prAyBaslik(son)} DEĞERLERİNE GÖRE)`);
-      if (!adim.length) Y.metin('Tüm parametreler tam puanda.');
-      else {
-        const toplam = asSum(adim.map(x => x.tamKazanc));
-        const sat = adim.map(x => [{ v: x.p.param, sol: true, kalin: true }, x.deger, { v: x.birHedef, sol: true, kaydir: true }, { v: x.birKazanc, fmt: '+0', ton: 'iyi' }, { v: x.tamHedef, sol: true, kaydir: true }, { v: x.tamKazanc, fmt: '+0', ton: 'iyi' }]);
-        const ts = [{ v: 'Hepsi tam puana çıkarsa', sol: true }, { v: R[son].puan, fmt: '0' }, '', '', { v: R[son].puan + toplam, fmt: '0' }, { v: toplam, fmt: '+0' }]; ts.toplam = true;
-        sat.push(ts);
-        Y.tablo(['Parametre', 'Şimdiki', 'Bir üst basamak', 'Kazanç', 'Tam puan için', 'Kazanç'], sat, { baslikYukseklik: 20 });
-      }
-    }
   }
 
   // =================== 2) AYLIK VERİLER ===================
@@ -3198,9 +3111,6 @@ async function prExcelOlustur(sicil, A, B, onProgress){
     ekP.forEach(x => { const e = [{ v: x.param + ' (ek puan)', sol: true }].concat(aylar.map(a => gec(a) ? { v: kazan(a, x.col) || 0, fmt: '+0;-0;""', ton: kazan(a, x.col) > 0 ? 'iyi' : null } : '')).concat(['', '']); sat.push(e); });
     const pp = [{ v: 'Performans puanı', sol: true }].concat(aylar.map(a => gec(a) ? { v: R[a].puan, fmt: '0' } : '')).concat([{ f: `IFERROR(AVERAGE(${h1}${bas + sat.length + 1}:${hN}${bas + sat.length + 1}),"")`, fmt: '0.00' }, '']); pp.toplam = true; sat.push(pp);
     Y.tablo(['Parametre'].concat(aylar.map(prKisaAy)).concat(['Toplam', 'Kayıp olan ay']), sat, { baslikYukseklik: 22 });
-    // En yüksek puanlar ve ölçek
-    Y.bolum('PUANLAMA ÖLÇEĞİ (' + prAyBaslik(B) + ')');
-    Y.tablo(['Parametre', 'Dilimler (değer → puan)'].concat(new Array(Math.max(0, gen.length - 2)).fill(null)), params.map(x => { const s = [{ v: x.param, sol: true, kalin: true }, { v: asBandText(D.olcek, x.col, B), sol: true, kaydir: true }]; for (let i = 2; i < gen.length; i++) s.push(''); if (gen.length > 2) s.birlestir = [[2, gen.length]]; return s; }), { birlestir: gen.length > 2 ? [[2, gen.length]] : [], baslikYukseklik: 20 });
   }
 
   // =================== 4) TAKIM LİDERİ SEYRİ ===================
