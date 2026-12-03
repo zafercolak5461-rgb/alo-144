@@ -3267,6 +3267,53 @@ async function prExcelOlustur(sicil, A, B, onProgress){
     }
   }
 
+  // =================== 8) KARNE (standart Karne parametreleri, yalnız seçilen aylar) ===================
+  // Parametreler Karne tablosunun başlıklarından (anket OSMANİYE-PERFORMANS'tan). İkişer blok yan yana, arada bir boş sütun.
+  // Biçim şablondan; renk: kişinin değeri o ayın lokasyon ortalamasından iyiyse "iyi", kötüyse "kötü" (yön panelle aynı).
+  {
+    const N = AN, bw = N + 2; // etiket + aylar + Dönem
+    const gen = []; for (let b = 0; b < 2; b++){ if (b) gen.push(3); gen.push(16); for (let i = 0; i < N; i++) gen.push(10); gen.push(12); }
+    const Y = prSayfa(wb, 'KARNE', gen, S);
+    Y.baslik(`${ad} – KARNE – ${donemAd}`);
+    const metrikler = (KARNE_METRICS || []).filter(m => !/^(SİCİL|ADI)/.test(asUp(m.key)));
+    if (!metrikler.length) Y.metin('Karne verisi yüklenmemiş. Panelde "Yenile"ye basıp tekrar deneyin.');
+    const kRec = (a) => KARNE_RECORDS.find(x => x.sicil === String(sicil) && asAbs(x.yil, x.ayIndex) === a) || null;
+    const lokDeger = (a, key) => { const L = KARNE_RECORDS.filter(x => asAbs(x.yil, x.ayIndex) === a).map(x => x[key]).filter(v => v !== null && v !== undefined); return L.length ? L.reduce((x, y) => x + y, 0) / L.length : null; };
+    const blok = (m, c0, r0) => {
+      const ws = Y.ws, H = c => Y.harf(c), up = asUp(m.key), yon = inferDirection(up), topla = m.agg === 'sum';
+      const fmt = anketMi(m.key) ? '0.000' : '0.##';
+      // Başlık (bölüm biçimi, blok genişliğinde)
+      prHucre(ws.getCell(r0, c0), m.label, S.bolum, S); ws.mergeCells(r0, c0, r0, c0 + bw - 1);
+      // Tablo başlığı
+      ['Ay'].concat(aylar.map(prKisaAy)).concat([topla ? 'Dönem toplamı' : 'Dönem ort.']).forEach((t, i) => prHucre(ws.getCell(r0 + 1, c0 + i), { v: t, kaydir: true }, S.tablo, S));
+      ws.getRow(r0 + 1).height = 30;
+      const kisi = aylar.map(a => { const r = kRec(a); const v = r ? r[m.key] : null; return v === undefined ? null : v; });
+      const lok = aylar.map(a => lokDeger(a, m.key));
+      const ton = (k, l) => { if (k === null || l === null || yon === 'neutral' || Math.abs(k - l) < 1e-9) return null; return (k > l) === (yon === 'higherBetter') ? 'iyi' : 'kotu'; };
+      const rk = r0 + 2, rl = r0 + 3;
+      prHucre(ws.getCell(rk, c0), { v: 'Kişi', sol: true, kalin: true }, S.veri, S);
+      prHucre(ws.getCell(rl, c0), { v: 'Lokasyon ort.', sol: true }, S.veri2, S);
+      aylar.forEach((a, i) => {
+        prHucre(ws.getCell(rk, c0 + 1 + i), kisi[i] === null ? '—' : { v: exportRoundVal(kisi[i]) === null ? null : (anketMi(m.key) ? kisi[i] : exportRoundVal(kisi[i])), fmt, ton: ton(kisi[i], lok[i]) }, S.veri, S);
+        prHucre(ws.getCell(rl, c0 + 1 + i), lok[i] === null ? '—' : { v: anketMi(m.key) ? lok[i] : exportRoundVal(lok[i]), fmt }, S.veri2, S);
+      });
+      const cD = c0 + 1 + N, aralik = rr => `${H(c0 + 1)}${rr}:${H(c0 + N)}${rr}`;
+      const kv = kisi.filter(v => v !== null), lv = lok.filter(v => v !== null);
+      const kD = kv.length ? (topla ? kv.reduce((x, y) => x + y, 0) : kv.reduce((x, y) => x + y, 0) / kv.length) : null;
+      const lD = lv.length ? (topla ? lv.reduce((x, y) => x + y, 0) : lv.reduce((x, y) => x + y, 0) / lv.length) : null;
+      const dFmt = anketMi(m.key) ? '0.000' : '0.00';
+      prHucre(ws.getCell(rk, cD), { f: topla ? `SUM(${aralik(rk)})` : `IFERROR(AVERAGE(${aralik(rk)}),"")`, v: kD === null ? undefined : kD, fmt: topla ? '0' : dFmt, kalin: true, ton: ton(kD, lD) }, S.toplam, S);
+      prHucre(ws.getCell(rl, cD), { f: topla ? `SUM(${aralik(rl)})` : `IFERROR(AVERAGE(${aralik(rl)}),"")`, v: lD === null ? undefined : lD, fmt: topla ? '0.00' : dFmt }, S.toplam, S);
+    };
+    for (let i = 0; i < metrikler.length; i += 2){
+      const r0 = Y.r;
+      blok(metrikler[i], 1, r0);
+      if (metrikler[i + 1]) blok(metrikler[i + 1], bw + 2, r0);
+      Y.r = r0 + 5; // 4 satır blok + 1 boş satır
+    }
+    Y.ws.pageSetup = Object.assign({}, Y.ws.pageSetup, { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 });
+  }
+
   const buf = await wb.xlsx.writeBuffer();
   return { buf, dosyaAdi: `${ad} - Personel Raporu - ${aylar.length > 1 ? `${asLabelOf(A)} - ${asLabelOf(B)}` : asLabelOf(A)}.xlsx` };
 }
