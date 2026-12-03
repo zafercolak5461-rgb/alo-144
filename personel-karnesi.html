@@ -10772,7 +10772,7 @@ async function uzmYuklemeKaydet(){
 // (yoksa o ayın VARDİYA sekmesi). KKO renkleri OSMANİYE-PERFORMANS > PUANLAMA ÖLÇEĞİ "KKO" dilimlerinden.
 const KQ_SHEET_ID = '1-mvGMGLX8HZw04GpuH2pYsrsjX818B5eR5DPGiUzLrY';
 const KQ_TAB = { deg: 'DEĞERLENDİRMELER', soz: 'MADDE SÖZLÜĞÜ', ev: 'DEĞERLENDİRİCİLER', isim: 'İSİM EŞLEME', ayar: 'AYARLAR' };
-let KQ = { D: null, bekleyen: null, hata: null, bas: null, bit: null, ev: null, yukleme: null };
+let KQ = { D: null, bekleyen: null, hata: null, yil: null, bas: null, bit: null, ev: null, yukleme: null };
 const kqEsc = t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const kqNorm = s => asUp(s).replace(/Ç/g,'C').replace(/Ğ/g,'G').replace(/İ/g,'I').replace(/Ö/g,'O').replace(/Ş/g,'S').replace(/Ü/g,'U').replace(/[\t\r\n]+/g,' ').replace(/\s+/g,' ').trim();
 const kqMetin = s => String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -10874,8 +10874,17 @@ function kqPuanRenk(D, puan, ay){
 }
 const kqKesRenk = v => v >= 10 ? 'background:rgba(232,93,93,.26);' : v >= 5 ? 'background:rgba(245,158,11,.26);' : v > 0 ? 'background:rgba(245,196,81,.28);' : '';
 const kqOrt = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+function kqYilAylar(D){ // seçili yılın ayları (Tümü: hepsi)
+  const A0 = D.aylar; if (!A0.length) return [];
+  const son = Math.floor(A0[A0.length - 1] / 12);
+  if (KQ.yil === null || KQ.yil === undefined) KQ.yil = son;
+  if (KQ.yil === 'TUM') return A0;
+  let A = A0.filter(a => Math.floor(a / 12) === KQ.yil);
+  if (!A.length){ KQ.yil = son; A = A0.filter(a => Math.floor(a / 12) === son); }
+  return A;
+}
 function kqAralik(D){
-  const A = D.aylar; if (!A.length) return [];
+  const A = kqYilAylar(D); if (!A.length) return [];
   let bit = KQ.bit !== null && A.includes(KQ.bit) ? KQ.bit : A[A.length - 1];
   let bas = KQ.bas !== null && A.includes(KQ.bas) ? KQ.bas : A[Math.max(0, A.indexOf(bit) - 2)];
   if (bas > bit) [bas, bit] = [bit, bas];
@@ -10884,9 +10893,22 @@ function kqAralik(D){
 }
 function kqSecici(D, ek){ // ek: aynı sayfadaki ikinci seçicinin id son eki (ikisi de KQ.bas/KQ.bit'i kullanır)
   ek = ek || '';
-  const opt = sel => D.aylar.slice().reverse().map(a => `<option value="${a}" ${a === sel ? 'selected' : ''}>${asLabelOf(a)}</option>`).join('');
-  return `<div><div class="search-label">Başlangıç ayı</div><select class="search" id="kqBas${ek}">${opt(KQ.bas)}</select></div>
+  const opt = sel => kqYilAylar(D).slice().reverse().map(a => `<option value="${a}" ${a === sel ? 'selected' : ''}>${asLabelOf(a)}</option>`).join('');
+  const yillar = [...new Set(D.aylar.map(a => Math.floor(a / 12)))].sort((x, y) => y - x);
+  const yOpt = yillar.map(y => `<option value="${y}" ${KQ.yil === y ? 'selected' : ''}>${y}</option>`).join('') + `<option value="TUM" ${KQ.yil === 'TUM' ? 'selected' : ''}>Tümü</option>`;
+  return `<div><div class="search-label">Yıl</div><select class="search" id="kqYil${ek}" style="min-width:90px;">${yOpt}</select></div>
+    <div><div class="search-label">Başlangıç ayı</div><select class="search" id="kqBas${ek}">${opt(KQ.bas)}</select></div>
     <div><div class="search-label">Bitiş ayı</div><select class="search" id="kqBit${ek}">${opt(KQ.bit)}</select></div>`;
+}
+function kqSeciciBagla(D, ek, ciz, sabit){ // Yıl / Başlangıç / Bitiş seçicilerinin olayları
+  ek = ek || '';
+  const yen = () => { if (sabit){ const y = window.scrollY; ciz(); window.scrollTo(0, y); } else ciz(); };
+  document.getElementById('kqYil' + ek).onchange = e => {
+    const v = e.target.value; KQ.yil = v === 'TUM' ? 'TUM' : +v;
+    if (KQ.yil !== 'TUM'){ const A = D.aylar.filter(a => Math.floor(a / 12) === KQ.yil); if (A.length){ KQ.bas = A[0]; KQ.bit = A[A.length - 1]; } }
+    yen();
+  };
+  ['Bas', 'Bit'].forEach(k => document.getElementById('kq' + k + ek).onchange = e => { KQ[k === 'Bas' ? 'bas' : 'bit'] = +e.target.value; yen(); });
 }
 const KQ_CSS = `<style>
 .kq-tb{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12.5px;}
@@ -11042,7 +11064,7 @@ function wireKaliteKisiTab(p){
       const kisi = KQ.ayr ? { sicil: KQ.ayr.sicil, adSoyad: (ayr.find(x => x.sicil === KQ.ayr.sicil) || {}).ad || KQ.ayr.sicil, ayr: true } : p;
       const aylar = kqAralik(D);
       document.getElementById('kqSeciciAlan').innerHTML = `<span style="display:inline-flex;gap:10px;">${kqSecici(D)}</span>`;
-      ['kqBas', 'kqBit'].forEach(id => document.getElementById(id).onchange = e => { KQ[id === 'kqBas' ? 'bas' : 'bit'] = +e.target.value; ciz(); });
+      kqSeciciBagla(D, '', ciz);
       if (!kisi){ document.getElementById('kqKisiBaslik').innerHTML = ''; document.getElementById('kqTakimBilgi').textContent = ''; document.getElementById('kqLejant').innerHTML = '';
         document.getElementById('kqIcerik').innerHTML = '<div class="anz-bos">Sağ üstteki aramadan bir personel seçin ya da Çalışmayanlar listesinden birini seçin.</div>'; return; }
       document.getElementById('kqKisiBaslik').innerHTML = `${kqEsc(asUp(kisi.adSoyad))}${kqSicilGoster(kisi.sicil) ? ` <span style="font-weight:400;color:var(--dim);font-size:13px;">· ${kqEsc(kisi.sicil)}</span>` : ''}${kisi.ayr ? ' <span style="font-size:11px;font-weight:600;color:var(--orange,#d97706);">çalışmıyor</span>' : ''}`;
@@ -11122,7 +11144,7 @@ function wireKaliteDegTab(){
     const ciz = () => {
       const aylar = kqAralik(D);
       document.getElementById('kqSeciciAlan').innerHTML = `<span style="display:inline-flex;gap:10px;">${kqSecici(D)}</span>`;
-      ['kqBas', 'kqBit'].forEach(id => document.getElementById(id).onchange = e => { KQ[id === 'kqBas' ? 'bas' : 'bit'] = +e.target.value; ciz(); });
+      kqSeciciBagla(D, '', ciz);
       const say = new Map(); D.kayit.forEach(k => { if (k.biz && aylar.includes(k.ay)) say.set(k.ev, (say.get(k.ev) || 0) + 1); });
       const liste = [...say.entries()].filter(([, n]) => n >= D.minDeg).sort((x, y) => (D.evTip.get(x[0]) === 'TL' ? 0 : 1) - (D.evTip.get(y[0]) === 'TL' ? 0 : 1) || x[0].localeCompare(y[0], 'tr'));
       if (!liste.length){ document.getElementById('kqIcerik').innerHTML = '<div class="anz-bos">Seçilen aylarda yeterli değerlendirmesi olan değerlendirici yok.</div>'; return; }
@@ -11260,9 +11282,9 @@ function wireKaliteOzetTab(){
     const ciz = () => {
       const aylar = kqAralik(D);
       document.getElementById('kqSeciciAlan').innerHTML = `<span style="display:inline-flex;gap:10px;">${kqSecici(D)}</span>`;
-      ['kqBas', 'kqBit'].forEach(id => document.getElementById(id).onchange = e => { KQ[id === 'kqBas' ? 'bas' : 'bit'] = +e.target.value; ciz(); });
+      kqSeciciBagla(D, '', ciz);
       document.getElementById('kqSeciciAlan2').innerHTML = `<span style="display:inline-flex;gap:10px;">${kqSecici(D, '2')}</span>`;
-      ['kqBas2', 'kqBit2'].forEach(id => document.getElementById(id).onchange = e => { KQ[id === 'kqBas2' ? 'bas' : 'bit'] = +e.target.value; const y = window.scrollY; ciz(); window.scrollTo(0, y); });
+      kqSeciciBagla(D, '2', ciz, true);
       document.getElementById('kqOzet').innerHTML = kqOzetTablo(D, aylar);
       const g = document.getElementById('kqEgGrup'); g.value = KQ.egGrup; g.onchange = e => { KQ.egGrup = e.target.value; egCiz(aylar); };
       egCiz(aylar); sifCiz(aylar);
