@@ -11299,6 +11299,8 @@ function kqSifListe(D, aylar, filtre){
 function renderKaliteOzetTab(){
   return `<div class="topbar"><div class="topbar-left"><div><div class="eyebrow">ALO 144 · ÇAĞRI KALİTESİ</div><h1>Genel Bakış</h1></div></div></div>` + KQ_CSS +
     `<div class="analiz-card" style="padding:18px;"><div class="kq-ust"><span id="kqSeciciAlan"></span><span style="flex:1;"></span>
+      <select class="search" id="kqRapMod" style="max-width:170px;" title="Değerlendirme raporu düzeni"><option value="AY">Her ay ayrı sayfa</option><option value="OZET">Dönem özeti</option><option value="IKISI">İkisi birlikte</option></select>
+      <button class="refresh-btn" id="kqRapor" title="Üst yönetime giden aylık değerlendirme raporu: değerlendiren ve çalışan bazında sayı / ortalama + DATA">⇩ Değerlendirme Raporu</button>
       <button class="refresh-btn" id="kqExcel">⇩ Excel'e aktar</button>${kqYuklemeDugme()}</div>
     <div id="kqYuklemeAlan"></div>
     <div style="font-weight:700;margin:4px 0 8px;">1) Kalite ekibi ve takım liderleri</div><div id="kqOzet"><div class="anz-bos">Veriler yükleniyor…</div></div>
@@ -11339,9 +11341,87 @@ function wireKaliteOzetTab(){
       const g = document.getElementById('kqEgGrup'); g.value = KQ.egGrup; g.onchange = e => { KQ.egGrup = e.target.value; egCiz(aylar); };
       egCiz(aylar); sifCiz(aylar);
       document.getElementById('kqExcel').onclick = () => kqOzetExcel(D, aylar).catch(e => alert('Excel oluşturulamadı: ' + e.message));
+      const rm = document.getElementById('kqRapMod'); rm.value = KQ.rapMod || 'AY'; rm.onchange = e => { KQ.rapMod = e.target.value; };
+      document.getElementById('kqRapor').onclick = () => kqDegRaporExcel(D, aylar, rm.value).catch(e => alert('Excel oluşturulamadı: ' + e.message));
     };
     ciz();
   }).catch(e => { const el = document.getElementById('kqOzet'); if (el) el.innerHTML = `<div class="error-box">${kqEsc(e.message)}</div>`; });
+}
+// ---------- Değerlendirme Raporu (üst yönetime giden aylık dosyanın düzeni) ----------
+// Sayfa(lar): değerlendiren bazında ve çalışan bazında sayı + ortalama; Genel Toplam formülle (örnek dosyadaki gibi
+// sayıların toplamı ve değerlendirici ortalamalarının ortalaması). Kapsam: bizim personel (sicilli), diğer formlarda
+// dinlenenler dahil, bize geçmeden önceki lokasyon dönemi hariç. Çalışan adı: o dönemde raporda geçen en son ad (sicile göre tek satır).
+function kqDonemEtiket(aylar){
+  const a = aylar[0], b = aylar[aylar.length - 1], ya = Math.floor(a / 12), yb = Math.floor(b / 12);
+  if (a === b) return `${TR_MONTHS[a % 12]} ${ya}`;
+  return ya === yb ? `${TR_MONTHS[a % 12]}-${TR_MONTHS[b % 12]} ${ya}` : `${TR_MONTHS[a % 12]} ${ya}-${TR_MONTHS[b % 12]} ${yb}`;
+}
+async function kqDegRaporExcel(D, aylar, mod){
+  if (!aylar.length) throw new Error('Seçili dönemde değerlendirme yok.');
+  const tum = D.kayit.filter(k => k.sicil && !k.onceki && aylar.includes(k.ay));
+  if (!tum.length) throw new Error('Seçili dönemde değerlendirme yok.');
+  const etiket = kqDonemEtiket(aylar), cokYil = Math.floor(aylar[0] / 12) !== Math.floor(aylar[aylar.length - 1] / 12);
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
+  const ince = { style: 'thin' }, kalin = { style: 'medium' };
+  const stil = (c, o) => { o = o || {};
+    c.font = { name: 'Calibri', size: o.sz || 11, bold: !!o.bold };
+    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: !!o.wrap };
+    c.border = { top: o.ust ? kalin : ince, bottom: o.alt ? kalin : ince, left: o.sol ? kalin : ince, right: o.sag ? kalin : ince };
+    if (o.fmt) c.numFmt = o.fmt; };
+  const ort = L => L.length ? L.reduce((x, k) => x + k.skor, 0) / L.length : null;
+  const sayfa = (ad, R, donemMi, baslikEk) => {
+    const ws = wb.addWorksheet(ad);
+    ws.columns = [{ width: 36.18 }, { width: 29.54 }, { width: 31.27 }];
+    const kelime = donemMi ? 'Dönem' : 'Aylık';
+    const bas = (r, metin, o) => { ws.mergeCells(r, 1, r, 3); const c = ws.getCell(r, 1); c.value = metin; for (let j = 1; j <= 3; j++) stil(ws.getCell(r, j), Object.assign({ bold: true, sz: 12 }, o)); };
+    const hdr = ['ADI SOYADI', 'Toplam Değerlendirilen Sayı', 'Ortalama Değerlendirme Puanı '];
+    // 1) Değerlendiren
+    bas(1, `Osmaniye Alo 144 Değerlendiren Takım Liderine Göre ${kelime} Sayı ve Ortalama Puan Dağılımı ${baslikEk}`);
+    ws.getRow(1).height = 16;
+    hdr.forEach((t, j) => { ws.mergeCells(2, j + 1, 3, j + 1); const c = ws.getCell(2, j + 1); c.value = t;
+      [2, 3].forEach(r => stil(ws.getCell(r, j + 1), { bold: true, wrap: j > 0, ust: r === 2, sol: j === 0, sag: j === 2 })); });
+    const evGrup = ev => { const L = R.filter(k => k.ev === ev); return L.some(k => k.dl) ? 2 : (L[0].tl ? 0 : 1); };
+    const evler = [...new Set(R.map(k => k.ev))].sort((a, b) => evGrup(a) - evGrup(b) || a.localeCompare(b, 'tr'));
+    let r = 4;
+    evler.forEach(ev => { const L = R.filter(k => k.ev === ev);
+      ws.getCell(r, 1).value = ev; ws.getCell(r, 2).value = L.length; ws.getCell(r, 3).value = ort(L);
+      [1, 2, 3].forEach(j => stil(ws.getCell(r, j), { fmt: j === 3 ? '0.00' : undefined, sol: j === 1, sag: j === 3 })); r++; });
+    const ilk = 4, son = r - 1;
+    ws.getCell(r, 1).value = 'Genel Toplam';
+    ws.getCell(r, 2).value = { formula: `SUM(B${ilk}:B${son})` };
+    ws.getCell(r, 3).value = { formula: `AVERAGE(C${ilk}:C${son})` };
+    [1, 2, 3].forEach(j => stil(ws.getCell(r, j), { bold: true, sz: 12, fmt: j === 2 ? '#,##0' : j === 3 ? '0.00' : undefined, alt: true, sol: j === 1, sag: j === 3 }));
+    ws.getRow(r).height = 16;
+    // 2) Çalışan
+    r += 2; bas(r, `Çalışana Göre ${kelime} Sayı ve Ortalama Puan Dağılımı`, { ust: true, sol: true, sag: true }); r++;
+    hdr.forEach((t, j) => { const c = ws.getCell(r, j + 1); c.value = t; stil(c, { bold: true, wrap: j > 0, sol: j === 0, sag: j === 2 }); }); r++;
+    const kisi = new Map();
+    R.forEach(k => { const x = kisi.get(k.sicil) || { L: [], son: null }; x.L.push(k); if (!x.son || k.ay > x.son.ay || (k.ay === x.son.ay && k.row > x.son.row)) x.son = k; kisi.set(k.sicil, x); });
+    [...kisi.values()].map(x => ({ ad: asUp(x.son.ad), L: x.L })).sort((a, b) => a.ad.localeCompare(b.ad, 'tr')).forEach(x => {
+      ws.getCell(r, 1).value = x.ad; ws.getCell(r, 2).value = x.L.length; ws.getCell(r, 3).value = ort(x.L);
+      [1, 2, 3].forEach(j => stil(ws.getCell(r, j), { fmt: j === 3 ? '0.00' : undefined })); r++; });
+  };
+  const ayAd = a => TR_MONTHS_UPPER[a % 12] + (cokYil ? ' ' + Math.floor(a / 12) : '');
+  const ayVar = aylar.filter(a => tum.some(k => k.ay === a));
+  const tekAy = ayVar.length === 1;
+  if (!tekAy && (mod === 'OZET' || mod === 'IKISI')) sayfa('DÖNEM ÖZETİ', tum, true, etiket);
+  if (tekAy || mod === 'AY' || mod === 'IKISI') ayVar.forEach(a => sayfa(ayAd(a), tum.filter(k => k.ay === a), false, `${TR_MONTHS[a % 12]} ${Math.floor(a / 12)}`));
+  // DATA — seçilen aralığın tüm satırları
+  const dw = wb.addWorksheet(('DATA ' + etiket.toLocaleUpperCase('tr-TR')).slice(0, 31));
+  dw.columns = [{ width: 26 }, { width: 30 }, { width: 18 }, { width: 18 }, { width: 8 }, { width: 120 }];
+  const dh = ['Değerlendiren', 'Temsilci', 'Değerlendirme Tarihi', 'Arama Zamanı', 'Skor', 'Değerlendirici Notu'];
+  dh.forEach((t, j) => { const c = dw.getCell(1, j + 1); c.value = t; c.font = { name: 'Calibri', size: 11, bold: true }; c.border = { top: ince, bottom: ince, left: ince, right: ince }; });
+  const tarih = t => { const m = String(t || '').match(/(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/); return m ? +m[3] * 1e8 + +m[2] * 1e6 + +m[1] * 1e4 + (+m[4] || 0) * 100 + (+m[5] || 0) : 0; };
+  tum.slice().sort((x, y) => x.ay - y.ay || tarih(x.tar) - tarih(y.tar) || tarih(x.cz) - tarih(y.cz)).forEach((k, i) => {
+    [k.ev, asUp(k.ad), k.tar, k.cz, k.skor, k.not.replace(/[\r\n]+/g, ' ').trim()].forEach((v, j) => {
+      const c = dw.getCell(i + 2, j + 1); c.value = v; c.font = { name: 'Calibri', size: 11 }; c.border = { top: ince, bottom: ince, left: ince, right: ince };
+      if (j === 4) c.numFmt = '0.00'; });
+  });
+  dw.autoFilter = { from: 'A1', to: 'F1' }; dw.views = [{ state: 'frozen', ySplit: 1 }];
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `Osmaniye Alo 144 ${etiket} Yapılan Değerlendirmeler.xlsx`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 async function kqOzetExcel(D, aylar){
   const H = kqOzetHesap(D, aylar), AN = aylar.length;
