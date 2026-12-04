@@ -577,7 +577,7 @@ function bolumHtml(p, sab, q, ek) {
       ? `<td class="grup-btn${sec ? ' secili' : ''}" data-grup="${anahtar(b.no)}" role="button" tabindex="0" aria-pressed="${sec}" title="${sec ? 'Tüm grupları göster' : 'Sadece ' + b.no + '. grubu göster'}" style="background:#${orta};font-size:12px;padding:6px;border:1px solid #9fb0c2;text-align:center;white-space:nowrap;${soluk}${F}">${fc(koyu, (sec ? '✓ ' : '') + b.no + '. GRUP', 1)}<div class="grup-sayi">${b.kisiler.length} kişi</div></td>`
       : `<td style="background:#${orta};font-size:12px;padding:6px;border:1px solid #9fb0c2;text-align:center;white-space:nowrap;${F}">${fc(koyu, b.no + '. GRUP', 1)}</td>`;
     o += `<tr>` + grupHucre
-      + b.saat.map((t, j) => { const y = yemekMi(p.basliklar[j], t); return `<td style="${soluk}background:#${y ? '0C447C' : bg};${y ? 'color:#FEFEFE;' : ''}font-size:11px;padding:6px 3px;border:1px solid #9fb0c2;text-align:center;${F}" ${y ? 'bgcolor="#0C447C"' : ''}>${y && !p.basliklar[j].toLocaleUpperCase('tr').includes('YEMEK') ? fc('FEFEFE', 'YEMEK<br>', 1) : ''}${fc(y ? 'FEFEFE' : tx, esc(t).replace(' - ', '<br>'), y)}</td>`; }).join('') + `</tr>`;
+      + b.saat.map((t, j) => { const y = yemekMi(p.basliklar[j], t); return `<td style="${soluk}background:#${y ? 'D4E157' : bg};${y ? 'color:#000000;' : ''}font-size:11px;padding:6px 3px;border:1px solid #9fb0c2;text-align:center;${F}" ${y ? 'bgcolor="#D4E157"' : ''}>${y && !p.basliklar[j].toLocaleUpperCase('tr').includes('YEMEK') ? fc('000000', 'YEMEK<br>', 1) : ''}${fc(y ? '000000' : tx, esc(t).replace(' - ', '<br>'), y)}</td>`; }).join('') + `</tr>`;
   });
   o += `</table></td></tr>`;
   const buBolumSecili = secili && secili.split('|')[0] === sab;
@@ -594,7 +594,7 @@ function bolumHtml(p, sab, q, ek) {
       const z = hit ? '#FAC775' : (r % 2 ? '#' + bg : '#ffffff');
       o += `<tr>` + (r === 0 ? `<td rowspan="${b.kisiler.length}" style="background:#${orta};font-size:12px;border:1px solid #9fb0c2;text-align:center;width:62px;${F}">${fc(koyu, b.no + '.<br>GRUP', 1)}</td>` : '')
         + `<td ${hit ? 'data-hit="1"' : ''} style="background:${z};font-size:12px;padding:5px 6px;${kenar};white-space:nowrap;${F}">${fc('1d2733', esc(ad), 1)}${ekran && b.isaret && b.isaret[ad] ? ' <span class="k-uyari" title="Bugün grubundan farklı vardiyada (telafi vb.)">bugün ' + VS_KISA[sab] + '</span>' : ''}</td>`
-        + b.saat.map((t, j) => { const y = yemekMi(p.basliklar[j], t); return `<td style="background:${y ? '#0C447C' : z};${y ? 'color:#FEFEFE;' : ''}font-size:11px;padding:5px 3px;${kenar};text-align:center;white-space:nowrap;${F}" ${y ? 'bgcolor="#0C447C"' : ''}>${fc(y ? 'FEFEFE' : '3d4752', esc(t), y)}</td>`; }).join('') + `</tr>`;
+        + b.saat.map((t, j) => { const y = yemekMi(p.basliklar[j], t); return `<td style="background:${y ? '#D4E157' : z};${y ? 'color:#000000;' : ''}font-size:11px;padding:5px 3px;${kenar};text-align:center;white-space:nowrap;${F}" ${y ? 'bgcolor="#D4E157"' : ''}>${fc(y ? '000000' : '3d4752', esc(t), y)}</td>`; }).join('') + `</tr>`;
     });
     o += `<tr><td colspan="${kol}" style="background:#${d};height:6px;line-height:6px;font-size:1px">&nbsp;</td></tr>`;
   });
@@ -1083,7 +1083,7 @@ function saatEditorCiz() {
   const el = $('d_saatler'); if (!el) return;
   const tablo = (sab, v) => `<div style="margin-top:10px;font-weight:600">${sab === 'N' ? (YENI() ? 'Normal plan (vardiyasız hafta, 08–17)' : 'Plan saatleri') : 'Vardiya haftası · ' + VS_AD[sab]}</div>
     <table class="liste s-giris"><tr><th>Grup</th>${v.basliklar.map(b => `<th>${esc(b)}</th>`).join('')}</tr>
-    ${v.saatler.map((r, i) => `<tr><td>${i + 1}. grup</td>${v.basliklar.map((b, j) => `<td><input value="${esc(r[j] || '')}" style="${yemekMi(b, r[j]) ? 'background:#0C447C;color:#fff;font-weight:600' : ''}" onchange="saatDegis('${sab}',${i},${j},this.value)"></td>`).join('')}</tr>`).join('')}</table>`;
+    ${v.saatler.map((r, i) => `<tr><td>${i + 1}. grup</td>${v.basliklar.map((b, j) => `<td><input value="${esc(r[j] || '')}" style="${yemekMi(b, r[j]) ? 'background:#D4E157;color:#000;font-weight:600' : ''}" onchange="saatDegis('${sab}',${i},${j},this.value)"></td>`).join('')}</tr>`).join('')}</table>`;
   el.innerHTML = `<div class="not" style="margin-top:8px">Saatleri "09:10 - 09:20" biçiminde yaz. 30 dakika ve üstü aralık yemek sayılır. Değişiklik hemen kaydedilir; Sheet'te <b>Saatler</b> ve <b>Vardiya Saatleri</b> sayfalarından da düzenleyebilirsin.</div>`
     + tablo('N', vsSaat('N')) + (YENI() ? ['08-17', '10-19'].filter(vsSaat).map(s => tablo(s, vsSaat(s))).join('') : '');
 }
