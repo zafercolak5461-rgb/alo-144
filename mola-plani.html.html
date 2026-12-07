@@ -571,6 +571,19 @@ async function aksamKopyala() {
 /** Mola kontrol → 🌙 Akşam molaları görünümü: saat kartları, kişi listesi, CMS'e göre sonuç */
 let AK_SECILI = new Set();
 function aksamSaatSec(sa) { AK_SECILI.has(sa) ? AK_SECILI.delete(sa) : AK_SECILI.add(sa); kontrolCiz(); }
+/** "Mesaide ama CMS'te yok" kırmızı kutusu (Tüm salon ve Akşam molaları görünümünde) */
+function mesaideYokHtml(s) {
+  if (!s || !s.yokGecerli) return '';
+      const planGrubu = k => { const x = ST.kisiler.find(p => isimBenzer(normAd(p.ad), k.n)); return x ? gEtiket(gunPlani(x, s.ref)) : 'planda yok'; };
+      const kart = k => `<span class="k-kisi"><b>${esc(gorunurAd(k.ad))}</b><small>${saatYaz(k.vardiya[0])}–${saatYaz(k.vardiya[1])} · ${planGrubu(k)}${k.not ? ' · ' + esc(k.not) : ''}</small></span>`;
+      const dusen = s.mesaideYok.filter(k => k.girisVar), gelmemis = s.mesaideYok.filter(k => !k.girisVar);
+      if (!s.mesaideYok.length) return '';
+        return `<div class="k-alarm" role="alert">
+          <div class="k-alarm-bas"><span class="k-alarm-sayi">${s.mesaideYok.length}</span><div><b>Mesaide ama CMS'te yok</b><div class="k-alarm-alt">Vardiyası şu an devam ediyor, raporlu/izinli değil, ama CMS ekranında görünmüyor.</div></div></div>
+          ${dusen.length ? `<div class="k-alarm-grup">Giriş yapmış, CMS'te yok — hattan düşmüş olabilir (${dusen.length})</div><div class="k-alarm-liste">${dusen.map(kart).join('')}</div>` : ''}
+          ${gelmemis.length ? `<div class="k-alarm-grup">Vardiyası başladı, yoklamada giriş yok — geç kalmış / habersiz olabilir (${gelmemis.length})</div><div class="k-alarm-liste">${gelmemis.map(kart).join('')}</div>` : ''}
+        </div>`;
+}
 function aksamKontrolCiz(cms) {
   const ref = (cms && cms.zaman) || new Date(), simdi = ref.getHours() * 60 + ref.getMinutes(), sure = aksamSure();
   const yokG = YOK && YOK.tarih === iso(ref);
@@ -585,6 +598,7 @@ function aksamKontrolCiz(cms) {
     l.forEach(saat => satirlar.push({ k, saat, gelmedi }));
   });
   const s = cms ? karsilastir(cms) : null, sonuc = new Map();   // anahtar: sicil|saat
+  const alarm = mesaideYokHtml(s);
   const anahtar = (k, sa) => k.sicil + '|' + sa;
   if (s) {
     const isle = (l, r, y) => l.filter(x => x.dl && x.dl.aksam).forEach(x => { const k = ST.kisiler.find(p => p.ad === x.ad); if (k) sonuc.set(anahtar(k, saatYaz(x.dl.bas)), [r, y, x]); });
@@ -604,6 +618,7 @@ function aksamKontrolCiz(cms) {
   const kisiSay = new Set(satirlar.map(x => x.k.sicil)).size, eksik = satirlar.filter(x => !x.saat && !x.gelmedi);
   let h = `<div class="ek-bas"><div><b>🌙 Akşam molaları</b> · ${trTarih(ref)} · ${kisiSay} kişi · ${sure} dk${eksik.length ? ` · <b style="color:#A32D2D">${eksik.length} kişinin saati girilmemiş</b>` : ''}</div>
     <span class="satir"><button class="kucuk" onclick="kontrolKapat();aksamAc()">Listeyi aç</button><button class="kucuk" onclick="kontrolKapat();aksamAc(true)">Düzenle</button></span></div>`;
+  h += alarm;
   h += `<div class="k-not" style="margin-top:8px">${cms ? `CMS saati: <b>${pad(ref.getHours())}:${pad(ref.getMinutes())}</b> · ` : ''}Saatin kişilerini görmek için kartına bas (birden fazla seçebilirsin).</div>`;
   h += `<div class="e-ozet">${saatler.map(sa => {
     const bas = dk(sa), bit = bas + sure, simdiMi = simdi >= bas && simdi < bit, us = satirlar.filter(x => x.saat === sa);
@@ -2595,15 +2610,7 @@ function kontrolCiz() {
     h += `<div class="not" style="margin-top:8px">CMS saati: <b>${trTarih(s.ref)} ${pad(s.ref.getHours())}:${pad(s.ref.getMinutes())}</b> · CMS'te ${s.toplam} kişi · Planla eşleşen ${s.toplam - s.eslesmeyen.length}</div>`;
     h += durumKutulari(sonCms);
     if (s.yokGecerli) {
-      const planGrubu = k => { const x = ST.kisiler.find(p => isimBenzer(normAd(p.ad), k.n)); return x ? gEtiket(gunPlani(x, s.ref)) : 'planda yok'; };
-      const kart = k => `<span class="k-kisi"><b>${esc(gorunurAd(k.ad))}</b><small>${saatYaz(k.vardiya[0])}–${saatYaz(k.vardiya[1])} · ${planGrubu(k)}${k.not ? ' · ' + esc(k.not) : ''}</small></span>`;
-      const dusen = s.mesaideYok.filter(k => k.girisVar), gelmemis = s.mesaideYok.filter(k => !k.girisVar);
-      if (s.mesaideYok.length) {
-        h += `<div class="k-alarm" role="alert">
-          <div class="k-alarm-bas"><span class="k-alarm-sayi">${s.mesaideYok.length}</span><div><b>Mesaide ama CMS'te yok</b><div class="k-alarm-alt">Vardiyası şu an devam ediyor, raporlu/izinli değil, ama CMS ekranında görünmüyor.</div></div></div>
-          ${dusen.length ? `<div class="k-alarm-grup">Giriş yapmış, CMS'te yok — hattan düşmüş olabilir (${dusen.length})</div><div class="k-alarm-liste">${dusen.map(kart).join('')}</div>` : ''}
-          ${gelmemis.length ? `<div class="k-alarm-grup">Vardiyası başladı, yoklamada giriş yok — geç kalmış / habersiz olabilir (${gelmemis.length})</div><div class="k-alarm-liste">${gelmemis.map(kart).join('')}</div>` : ''}
-        </div>`;
+      if (s.mesaideYok.length) { h += mesaideYokHtml(s);
       } else {
         h += `<div class="k-tamam">✓ Mesaideki herkes CMS'te görünüyor.</div>`;
       }
