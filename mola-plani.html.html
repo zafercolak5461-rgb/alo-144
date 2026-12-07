@@ -634,11 +634,18 @@ function aksamYapistir(metin) {
     const ad = normAd(x.ad);
     let k = ST.kisiler.filter(p => normAd(p.ad) === ad);
     if (k.length !== 1) k = ST.kisiler.filter(p => isimBenzer(normAd(p.ad), ad));
+    if (k.length !== 1) k = ST.kisiler.filter(p => basHarfBenzer(normAd(p.ad), ad));
     if (k.length !== 1 || !k[0].sicil) { T.bulunamayan.push(guzelAd(x.ad)); return; }
     const s = k[0].sicil, h = x.saat.slice(0, 2);
     T.atama[s] = (T.atama[s] || []).filter(v => !v.startsWith(h + ':')).concat(x.saat).sort(); n++;
   });
   ciz(); toast(`${n} saat okundu${T.bulunamayan.length ? `, ${T.bulunamayan.length} isim eşleşmedi` : ''}. Kaydet'e basınca geçerli olur.`);
+}
+/** Baş harfle kısaltılmış isim: "O.Akif Mert" ↔ "Onur Akif Mert". Kelime sayısı aynı olmalı; tek harf o kelimenin baş harfi, diğer kelimeler aynı. */
+function basHarfBenzer(tam, kisa) {
+  const a = tam.split(' '), b = kisa.split(' ');
+  if (a.length !== b.length || !b.some(w => w.length === 1) || b.every(w => w.length === 1)) return false;
+  return b.every((w, i) => w.length === 1 ? a[i].startsWith(w) : (w === a[i] || kelimeBenzer(w, a[i])));
 }
 /** Eksik saatleri, her dilimde en az kişi olan saate dağıtır */
 function aksamDagit() {
@@ -1574,9 +1581,15 @@ function ekMolaCoz(metin) {
   // 1) Sekmeli tablo (Excel / Outlook tablosu)
   const bi = satirlar.findIndex(l => l.includes('\t') && l.split('\t').filter(saatMi).length >= 2);
   if (bi >= 0) {
-    const h = satirlar[bi].split('\t'), kol = h.map((x, i) => saatMi(x) ? i : -1).filter(i => i >= 0);
-    satirlar.slice(bi + 1).forEach(l => { const c = l.split('\t'); kol.forEach(i => { const ad = String(c[i] || '').trim(); if (ad && /[A-Za-zÇĞİIÖŞÜçğıöşü]{2}/.test(ad)) sonuc.push({ ad, saat: saatNorm(h[i]) }); }); });
-    return { saatler: kol.map(i => saatNorm(h[i])), kisiler: sonuc };
+    // Birden çok tablo alt alta olabilir (MOLA 1: 17'li saatler, MOLA 2: 18'li saatler): her saat satırı yeni başlıktır.
+    let h = null, kol = [];
+    const tum = [];
+    satirlar.slice(bi).forEach(l => {
+      const c = l.split('\t');
+      if (c.filter(saatMi).length >= 2) { h = c; kol = c.map((x, i) => saatMi(x) ? i : -1).filter(i => i >= 0); kol.forEach(i => tum.push(saatNorm(h[i]))); return; }
+      kol.forEach(i => { const ad = String(c[i] || '').trim(); if (ad && /[A-Za-zÇĞİIÖŞÜçğıöşü]{2}/.test(ad)) sonuc.push({ ad, saat: saatNorm(h[i]) }); });
+    });
+    return { saatler: [...new Set(tum)], kisiler: sonuc };
   }
   // 2) Alt alta düşmüş metin: önce saatler, sonra her sıra numarasının altında saat sayısı kadar hücre (boş hücre = boş satır)
   const saatler = satirlar.filter(saatMi).map(saatNorm);
