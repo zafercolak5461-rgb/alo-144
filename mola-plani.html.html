@@ -1018,12 +1018,79 @@ function excelYaz(p, monday, dosyaAdi) {
 }
 $('disariBtn').onclick = () => {
   if (!ST || !xlsxVar()) return;
-  if (yeniMi(goruntu)) { personelDisari(); return; }
+  if (yeniMi(goruntu)) { gunExcel(gunSec); return; }
   excelYaz(haftaPlani(ST, goruntu), goruntu, `Mola_Plani_${iso(goruntu).replace(/-/g, '')}.xlsx`);
   toast('İndirildi. Değiştirip İçeri aktar ile bu haftaya yükleyebilirsin.');
 };
 /* Yeni düzen: personel listesi (gruplar gösterilen haftaya göre) + seçili günün planı */
 const PER_BAS = ['AD SOYAD', 'SİCİL', 'CMS NO', 'GRUP (NORMAL PLAN)', 'VARDİYA GRUBU'];
+/** Seçili günün planı Excel'e: mail görünümüyle aynı (özet tablo + personel listesi, tek tablo, VARDİYA sütunu, yemek hücresi fıstık yeşili). */
+function gunExcel(gun) {
+  const bl = gunTablosu(gun), p = bl[0].p, bol = bl.length > 1 ? bl.flatMap(x => x.p.bol.map(b => ({ ...b, alt: b.alt || VS_KISA[x.sab] }))) : p.bol;
+  const B = p.basliklar, vk = bol.some(b => b.alt), K = 2 + (vk ? 1 : 0) + B.length;
+  const rows = [], st = [], merges = [];
+  const bos = () => new Array(K).fill('');
+  const ekle = (r, tur, i) => { rows.push(r.concat(new Array(Math.max(0, K - r.length)).fill(''))); st.push({ tur, i }); };
+  ekle([metin(ST, 'baslik')], 'baslik'); ekle([(metin(ST, 'anaBaslik') ? metin(ST, 'anaBaslik') + ' - ' : '') + gunYazi(gun)], 'tarih');
+  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: K - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: K - 1 } });
+  ekle([], 'ayir0');
+  ekle(['GRUP SAATLERİ ÖZETİ'], 'alt'); merges.push({ s: { r: rows.length - 1, c: 0 }, e: { r: rows.length - 1, c: K - 1 } });
+  // özet satırlarında saat sütunları personel listesiyle hizalı: vardiya varsa B–C birleşik (VARDİYA), yoksa A–B birleşik (GRUP)
+  const ozetBas = (a, v, saat) => vk ? [a, v, '', ...saat] : [a, '', ...saat];
+  const ozetBirles = r => merges.push(vk ? { s: { r, c: 1 }, e: { r, c: 2 } } : { s: { r, c: 0 }, e: { r, c: 1 } });
+  ekle(ozetBas('GRUP', 'VARDİYA', B), 'bas'); ozetBirles(rows.length - 1);
+  let bas = -1;
+  bol.forEach((b, i) => {
+    if (!(i && bol[i - 1].no === b.no)) bas = rows.length;
+    ekle(ozetBas(`${b.no}. GRUP`, b.alt || '', b.saat), 'ozet', i); ozetBirles(rows.length - 1);
+    if (vk && !(bol[i + 1] && bol[i + 1].no === b.no) && rows.length - 1 > bas) merges.push({ s: { r: bas, c: 0 }, e: { r: rows.length - 1, c: 0 } });
+  });
+  ekle([], 'ayir0');
+  ekle(['PERSONEL LİSTESİ'], 'alt'); merges.push({ s: { r: rows.length - 1, c: 0 }, e: { r: rows.length - 1, c: K - 1 } });
+  ekle(['GRUP', 'İSİM SOYİSİM', ...(vk ? ['VARDİYA'] : []), ...B], 'bas');
+  bas = -1;
+  bol.forEach((b, i) => {
+    const ilk = !(i && bol[i - 1].no === b.no), son = !(bol[i + 1] && bol[i + 1].no === b.no);
+    if (ilk) bas = rows.length;
+    b.kisiler.forEach((ad, r) => ekle([`${b.no}. GRUP`, ad, ...(vk ? [b.alt || ''] : []), ...b.saat], r % 2 ? 'kisi2' : 'kisi', i));
+    if (son) {
+      if (rows.length - 1 > bas) merges.push({ s: { r: bas, c: 0 }, e: { r: rows.length - 1, c: 0 } });
+      ekle([], 'ayir', i);
+    }
+  });
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!merges'] = merges;
+  ws['!cols'] = [{ wch: 10 }, { wch: 26 }, ...(vk ? [{ wch: 9 }] : []), ...B.map(() => ({ wch: 14 }))];
+  ws['!rows'] = st.map(x => x.tur === 'ayir' ? { hpt: 6 } : x.tur === 'ayir0' ? { hpt: 10 } : x.tur === 'baslik' ? { hpt: 24 } : { hpt: 18 });
+  const ince = { style: 'thin', color: { rgb: '9FB0C2' } }, border = { top: ince, bottom: ince, left: ince, right: ince };
+  const font = { name: 'Calibri', sz: 10, color: { rgb: '1D2733' } }, orta = { horizontal: 'center', vertical: 'center', wrapText: true };
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < K; c++) {
+    const a = XLSX.utils.encode_cell({ r, c }); if (!ws[a]) ws[a] = { t: 's', v: '' };
+    const { tur, i } = st[r], b = i == null ? null : bol[i];
+    const [d, bg, tx] = b ? renk(b.no - 1) : [], [or, ko] = b ? ORTA[(b.no - 1) % ORTA.length] : [];
+    let x = { font, alignment: orta, border };
+    if (tur === 'baslik') x = { font: { ...font, sz: 14, bold: true, color: { rgb: '185FA5' } }, alignment: { vertical: 'center' }, fill: { fgColor: { rgb: 'E6F1FB' } } };
+    else if (tur === 'tarih') x = { font: { ...font, sz: 12, color: { rgb: '0C447C' } }, fill: { fgColor: { rgb: 'E6F1FB' } } };
+    else if (tur === 'ayir0') x = {};
+    else if (tur === 'alt') x = { font: { ...font, sz: 11, bold: true } };
+    else if (tur === 'bas') x = { ...x, font: { ...font, bold: true }, fill: { fgColor: { rgb: 'D3DDE8' } } };
+    else if (tur === 'ayir') x = { fill: { fgColor: { rgb: d } } };
+    else {
+      const ozetMi = tur === 'ozet', saatBas = 2 + (vk ? 1 : 0), j = c - saatBas;
+      const yemek = j >= 0 && yemekMi(B[j], b.saat[j]);
+      if (c === 0) x = { ...x, font: { ...font, bold: true, color: { rgb: ko } }, fill: { fgColor: { rgb: or } } };
+      else if (yemek) x = { ...x, font: { ...font, bold: true, color: { rgb: '000000' } }, fill: { fgColor: { rgb: 'D4E157' } } };
+      else if (ozetMi) x = { ...x, font: { ...font, bold: c < saatBas, color: { rgb: tx } }, fill: { fgColor: { rgb: bg } } };
+      else if (c === 1) x = { ...x, font: { ...font, bold: true }, alignment: { ...orta, horizontal: 'left' }, fill: { fgColor: { rgb: tur === 'kisi2' ? bg : 'FFFFFF' } } };
+      else x = { ...x, fill: { fgColor: { rgb: tur === 'kisi2' ? bg : 'FFFFFF' } } };
+    }
+    ws[a].s = x;
+  }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Mola Planı');
+  XLSX.writeFile(wb, `Mola_Plani_${trTarih(gun)}.xlsx`);
+  toast(`${gunYazi(gun)} planı indirildi.`);
+}
 function personelDisari() {
   const kay = kayma(goruntu), N = ST.saatler.length, NV = vgSayisi();
   const rows = [PER_BAS].concat(ST.kisiler.slice().sort((a, b) => a.ad.localeCompare(b.ad, 'tr')).map(k => [k.ad, k.sicil || '', k.cms || '', grupHafta(k.g, kay, N), grupHafta(k.vg || 1, kay, NV)]));
@@ -1109,6 +1176,7 @@ function duzenleCiz() {
         <input id="d_ara" type="search" placeholder="Personel ara (ad veya soyad)" autocomplete="off">
         <select id="d_grup" aria-label="Grup filtresi"></select>
         <button onclick="kisiEkle()">+ Kişi ekle</button>
+        <button id="d_perIndir" onclick="xlsxVar() && personelDisari()" title="Grupları Excel'de düzenleyip İçeri aktar ile geri yüklemek için">Personel listesini indir</button>
       </div>
       <div id="d_sayac" class="not" style="margin:6px 2px 0"></div><div id="d_vgozet" class="not" style="margin:4px 2px 0"></div>
       <table class="liste"><thead id="d_bas2"></thead><tbody id="d_liste"></tbody></table>
