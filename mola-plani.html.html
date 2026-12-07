@@ -427,6 +427,15 @@ function gunBolumleri(gun) {
     return { sab: s, p: { N: bol.length, bol, basliklar: v.basliklar, toplam: sec[s].length, sab: s } };
   });
 }
+/** Vardiya gününde 08–17 ve 10–19 bölümlerini tek tabloda birleştirir: gruplar 1..5 sırayla, ortak grup iki alt satır (önce 08–17). */
+function gunTablosu(gun) {
+  const bl = gunBolumleri(gun);
+  if (!bl.some(x => x.sab !== 'N')) return bl;
+  const bol = [];
+  bl.forEach(x => x.p.bol.forEach(b => bol.push({ ...b, sab: x.sab, alt: VS_KISA[x.sab] })));
+  bol.sort((a, b) => a.no - b.no || (a.sab === '08-17' ? -1 : 1));
+  return [{ sab: 'V', p: { N: new Set(bol.map(b => b.no)).size, bol, basliklar: bl[0].p.basliklar, toplam: bl.reduce((t, x) => t + x.p.toplam, 0), sab: 'V' } }];
+}
 /** Bu haftada grubundan farklı vardiyada çalışanlar (telafi, tek gün değişiklik) */
 function haftaFarklilar(mon) {
   if (!yeniMi(mon) || haftaTipi(mon) !== 'vardiya') return [];
@@ -589,7 +598,7 @@ function mailHtml(p, monday, st, q, ek, gun) {
   if (metin(st, 'ustNot').trim()) o += `<tr><td style="padding:14px 22px 0;${F}"><div style="background:#FAEEDA;border:1px solid #EF9F27;padding:10px 12px;font-size:13px;color:#412402"><font color="#412402">${satirli(metin(st, 'ustNot'))}</font></div></td></tr>`;
   bolumler.forEach((b, i) => {
     if (i) o += `<tr><td style="padding:6px 22px"><div style="border-top:2px dashed #d5dde6;font-size:1px;line-height:1px">&nbsp;</div></td></tr>`;
-    if (bolumler.length > 1 || (b.sab && b.sab !== 'N')) o += `<tr><td style="padding:14px 22px 0;${F}"><div style="font-size:17px;font-weight:bold;color:#042C53;border-left:4px solid #185FA5;padding-left:8px"><font color="#042C53"><b>${VS_AD[b.sab] || ''}</b></font></div></td></tr>`;
+    if (bolumler.length > 1 || (b.sab && b.sab !== 'N' && b.sab !== 'V')) o += `<tr><td style="padding:14px 22px 0;${F}"><div style="font-size:17px;font-weight:bold;color:#042C53;border-left:4px solid #185FA5;padding-left:8px"><font color="#042C53"><b>${VS_AD[b.sab] || ''}</b></font></div></td></tr>`;
     o += bolumHtml(b.p, b.sab || '', q, ek);
   });
   o += `<tr><td style="padding:12px 22px;font-size:12px;color:#6b7785;${F}"><font color="#6b7785">${satirli(metin(st, 'altNot'))}</font></td></tr>`;
@@ -600,8 +609,14 @@ function bolumHtml(p, sab, q, ek) {
   const ekran = !!ek, secili = ek && ek.grup || '';   // ekran: dashboard görünümü (mail kopyasında yok)
   const F = 'font-family:Segoe UI,Arial,sans-serif';
   const qq = (q || '').trim().toLocaleLowerCase('tr');
-  const kol = p.basliklar.length + 2;
+  const vk = p.bol.some(b => b.alt);   // vardiya sütunu (birleşik tablo)
+  const kol = p.basliklar.length + 2 + (vk ? 1 : 0);
   const anahtar = no => `${sab}|${no}`;
+  const ayni = (i, d) => p.bol[i + d] && p.bol[i + d].no === p.bol[i].no;   // aynı grubun komşu alt satırı
+  const grupAlt = i => { let f = i; while (ayni(f, -1)) f--; const l = []; for (let j = f; p.bol[j] && p.bol[j].no === p.bol[i].no; j++) l.push(j); return l; };
+  const ilkDolu = i => grupAlt(i).find(j => p.bol[j].kisiler.length) === i;
+  const grupSatir = i => { const l = grupAlt(i); return l.reduce((t, j, x) => t + p.bol[j].kisiler.length + (x < l.length - 1 && p.bol[j].kisiler.length ? 1 : 0), 0); };
+  const grupTop = i => { let n = p.bol[i].kisiler.length; for (let j = i + 1; p.bol[j] && p.bol[j].no === p.bol[i].no; j++) n += p.bol[j].kisiler.length; return n; };
   let o = '';
   o += `<tr><td style="padding:16px 16px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="6"><tr>`;
   ozet(p).forEach(([l, v]) => { o += `<td width="25%" style="background:#f4f6f9;border:1px solid #e1e7ee;padding:10px 12px;${F}"><div style="font-size:11px;color:#6b7785">${l}</div><div style="font-size:20px;font-weight:bold;color:#1d2733;margin-top:2px">${esc(v)}</div></td>`; });
@@ -610,15 +625,17 @@ function bolumHtml(p, sab, q, ek) {
   o += `<tr><td style="padding:6px 22px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">`;
   const fc = (renk_, t, kalin) => `<font color="#${renk_}"><span style="color:#${renk_}">${kalin ? `<b style="color:#${renk_}">` + t + '</b>' : t}</span></font>`;   // Outlook yazı rengini korusun diye (font + span + b)
   const th = `background:#D3DDE8;font-size:11px;font-weight:bold;padding:7px 4px;border:1px solid #9fb0c2;text-align:center;${F}`;
-  o += `<tr><td style="${th}">${fc('1d2733', 'GRUP', 1)}</td>` + p.basliklar.map(h => `<td style="${th}">${fc('1d2733', esc(h), 1)}</td>`).join('') + `</tr>`;
+  o += `<tr><td style="${th}">${fc('1d2733', 'GRUP', 1)}</td>` + (vk ? `<td style="${th}">${fc('1d2733', 'VARDİYA', 1)}</td>` : '') + p.basliklar.map(h => `<td style="${th}">${fc('1d2733', esc(h), 1)}</td>`).join('') + `</tr>`;
   p.bol.forEach((b, i) => {
     const [, bg, tx] = renk(b.no - 1), [orta, koyu] = ORTA[(b.no - 1) % ORTA.length];
     const sec = secili === anahtar(b.no);
     const soluk = ekran && secili && !sec && secili.split('|')[0] === sab ? 'opacity:.4;' : '';
-    const grupHucre = ekran
-      ? `<td class="grup-btn${sec ? ' secili' : ''}" data-grup="${anahtar(b.no)}" role="button" tabindex="0" aria-pressed="${sec}" title="${sec ? 'Tüm grupları göster' : 'Sadece ' + b.no + '. grubu göster'}" style="background:#${orta};font-size:12px;padding:6px;border:1px solid #9fb0c2;text-align:center;white-space:nowrap;${soluk}${F}">${fc(koyu, (sec ? '✓ ' : '') + b.no + '. GRUP', 1)}<div class="grup-sayi">${b.kisiler.length} kişi</div></td>`
-      : `<td style="background:#${orta};font-size:12px;padding:6px;border:1px solid #9fb0c2;text-align:center;white-space:nowrap;${F}">${fc(koyu, b.no + '. GRUP', 1)}</td>`;
-    o += `<tr>` + grupHucre
+    const rs = ayni(i, 1) ? ` rowspan="${1 + (ayni(i + 1, 1) ? 2 : 1)}"` : '';
+    const grupHucre = ayni(i, -1) ? '' : ekran
+      ? `<td${rs} class="grup-btn${sec ? ' secili' : ''}" data-grup="${anahtar(b.no)}" role="button" tabindex="0" aria-pressed="${sec}" title="${sec ? 'Tüm grupları göster' : 'Sadece ' + b.no + '. grubu göster'}" style="background:#${orta};font-size:12px;padding:6px;border:1px solid #9fb0c2;text-align:center;white-space:nowrap;${soluk}${F}">${fc(koyu, (sec ? '✓ ' : '') + b.no + '. GRUP', 1)}<div class="grup-sayi">${grupTop(i)} kişi</div></td>`
+      : `<td${rs} style="background:#${orta};font-size:12px;padding:6px;border:1px solid #9fb0c2;text-align:center;white-space:nowrap;${F}">${fc(koyu, b.no + '. GRUP', 1)}</td>`;
+    const vHucre = vk ? `<td style="${soluk}background:#${bg};font-size:11px;font-weight:bold;padding:6px 4px;border:1px solid #9fb0c2;text-align:center;white-space:nowrap;${F}">${fc(tx, b.alt || '', 1)}</td>` : '';
+    o += `<tr>` + grupHucre + vHucre
       + b.saat.map((t, j) => { const y = yemekMi(p.basliklar[j], t); return `<td style="${soluk}background:#${y ? 'D4E157' : bg};${y ? 'color:#000000;' : ''}font-size:11px;padding:6px 3px;border:1px solid #9fb0c2;text-align:center;${F}" ${y ? 'bgcolor="#D4E157"' : ''}>${y && !p.basliklar[j].toLocaleUpperCase('tr').includes('YEMEK') ? fc('000000', 'YEMEK<br>', 1) : ''}${fc(y ? '000000' : tx, esc(t).replace(' - ', '<br>'), y)}</td>`; }).join('') + `</tr>`;
   });
   o += `</table></td></tr>`;
@@ -626,7 +643,7 @@ function bolumHtml(p, sab, q, ek) {
   o += `<tr><td style="padding:12px 22px 4px;${F}"><div style="font-size:15px;font-weight:bold;color:#1d2733">Personel listesi${buBolumSecili ? ` · ${secili.split('|')[1]}. grup <button class="tumu-btn" data-grup="">Tüm grupları göster</button>` : ''}</div></td></tr>`;
   o += `<tr><td style="padding:6px 22px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">`;
   const th2 = `background:#D3DDE8;font-size:11px;font-weight:bold;padding:7px 4px;border:1px solid #9fb0c2;text-align:center;${F}`;
-  o += `<tr><td style="${th2}">${fc('1d2733', 'GRUP', 1)}</td><td style="${th2};text-align:left">${fc('1d2733', 'İSİM SOYİSİM', 1)}</td>` + p.basliklar.map(h => `<td style="${th2}">${fc('1d2733', esc(h), 1)}</td>`).join('') + `</tr>`;
+  o += `<tr><td style="${th2}">${fc('1d2733', 'GRUP', 1)}</td><td style="${th2};text-align:left">${fc('1d2733', 'İSİM SOYİSİM', 1)}</td>` + (vk ? `<td style="${th2}">${fc('1d2733', 'VARDİYA', 1)}</td>` : '') + p.basliklar.map(h => `<td style="${th2}">${fc('1d2733', esc(h), 1)}</td>`).join('') + `</tr>`;
   const kenar = 'border-top:1px solid #9fb0c2;border-bottom:1px solid #9fb0c2;border-left:2px solid #8597aa;border-right:2px solid #8597aa';
   p.bol.forEach((b, i) => {
     if (buBolumSecili && secili !== anahtar(b.no)) return;
@@ -634,11 +651,13 @@ function bolumHtml(p, sab, q, ek) {
     b.kisiler.forEach((ad, r) => {
       const hit = qq && ad.toLocaleLowerCase('tr').includes(qq);
       const z = hit ? '#FAC775' : (r % 2 ? '#' + bg : '#ffffff');
-      o += `<tr>` + (r === 0 ? `<td rowspan="${b.kisiler.length}" style="background:#${orta};font-size:12px;border:1px solid #9fb0c2;text-align:center;width:62px;${F}">${fc(koyu, b.no + '.<br>GRUP', 1)}</td>` : '')
-        + `<td ${hit ? 'data-hit="1"' : ''} style="background:${z};font-size:12px;padding:5px 6px;${kenar};white-space:nowrap;${F}">${fc('1d2733', esc(ad), 1)}${ekran && b.isaret && b.isaret[ad] ? ' <span class="k-uyari" title="Bugün grubundan farklı vardiyada (telafi vb.)">bugün ' + VS_KISA[sab] + '</span>' : ''}</td>`
+      o += `<tr>` + (r === 0 && ilkDolu(i) ? `<td rowspan="${grupSatir(i)}" style="background:#${orta};font-size:12px;border:1px solid #9fb0c2;text-align:center;width:62px;${F}">${fc(koyu, b.no + '.<br>GRUP', 1)}</td>` : '')
+        + `<td ${hit ? 'data-hit="1"' : ''} style="background:${z};font-size:12px;padding:5px 6px;${kenar};white-space:nowrap;${F}">${fc('1d2733', esc(ad), 1)}${ekran && b.isaret && b.isaret[ad] ? ' <span class="k-uyari" title="Bugün grubundan farklı vardiyada (telafi vb.)">bugün ' + VS_KISA[b.sab || sab] + '</span>' : ''}</td>`
+        + (vk ? `<td style="background:${z};font-size:11px;padding:5px 3px;${kenar};text-align:center;white-space:nowrap;${F}">${fc('3d4752', b.alt || '', 0)}</td>` : '')
         + b.saat.map((t, j) => { const y = yemekMi(p.basliklar[j], t); return `<td style="background:${y ? '#D4E157' : z};${y ? 'color:#000000;' : ''}font-size:11px;padding:5px 3px;${kenar};text-align:center;white-space:nowrap;${F}" ${y ? 'bgcolor="#D4E157"' : ''}>${fc(y ? '000000' : '3d4752', esc(t), y)}</td>`; }).join('') + `</tr>`;
     });
-    o += `<tr><td colspan="${kol}" style="background:#${d};height:6px;line-height:6px;font-size:1px">&nbsp;</td></tr>`;
+    if (ayni(i, 1)) { if (b.kisiler.length) o += `<tr><td colspan="${kol - 1}" style="background:#${d};height:2px;line-height:2px;font-size:1px">&nbsp;</td></tr>`; }
+    else o += `<tr><td colspan="${kol}" style="background:#${d};height:6px;line-height:6px;font-size:1px">&nbsp;</td></tr>`;
   });
   o += `</table></td></tr>`;
   return o;
@@ -869,7 +888,7 @@ function ciz() {
       + (bel.filter(w => w < iso(goruntu)).length ? ` · <span style="color:#A32D2D">${bel.filter(w => w < iso(goruntu)).map(w => trTarih(isoTarih(w))).join(', ')} haftasında VARDİYA verisi yok, kayma sayılamadı</span>` : '')
       + (eksikSicil ? ` · <span style="color:#A32D2D">${eksikSicil} kişinin sicili yok (Düzenle)</span>` : '')
       + (VD_ZAMAN ? ` · <span class="k-not">VARDİYA ${pad(VD_ZAMAN.getHours())}:${pad(VD_ZAMAN.getMinutes())} okundu <a href="#" onclick="vdYukle(true);return false">yenile</a></span>` : '');
-    $('icerik').innerHTML = (besliHazir() ? '' : besliKarti()) + `<div class="mailview">${mailHtml(gunBolumleri(gunSec), goruntu, ST, $('ara').value, { grup: seciliGrup }, gunSec)}</div>`;
+    $('icerik').innerHTML = (besliHazir() ? '' : besliKarti()) + `<div class="mailview">${mailHtml(gunTablosu(gunSec), goruntu, ST, $('ara').value, { grup: seciliGrup }, gunSec)}</div>`;
   } else {
     const p = haftaPlani(ST, goruntu);
     const fark = haftaFark(goruntu, isoTarih(ST.temelHafta));
@@ -2269,9 +2288,9 @@ $('kopyalaBtn').onclick = async () => {
   if (!ST) return;
   let html, duz;
   if (yeniMi(goruntu)) {
-    const bl = gunBolumleri(gunSec);
+    const bl = gunTablosu(gunSec);
     html = mailHtml(bl, goruntu, ST, '', null, gunSec);
-    duz = `${metin(ST, 'anaBaslik')} - ${gunYazi(gunSec)}\n\n` + bl.map(x => (bl.length > 1 ? VS_AD[x.sab] + '\n' : '') + x.p.bol.map(b => `${b.no}. GRUP (${b.saat.join(' | ')})\n` + b.kisiler.join('\n')).join('\n\n')).join('\n\n');
+    duz = `${metin(ST, 'anaBaslik')} - ${gunYazi(gunSec)}\n\n` + bl.map(x => (bl.length > 1 ? VS_AD[x.sab] + '\n' : '') + x.p.bol.map(b => `${b.no}. GRUP${b.alt ? ' · ' + b.alt : ''} (${b.saat.join(' | ')})\n` + b.kisiler.join('\n')).join('\n\n')).join('\n\n');
   } else {
     const p = haftaPlani(ST, goruntu); html = mailHtml(p, goruntu, ST, '');
     duz = `${metin(ST, 'anaBaslik')} - ${haftaAralik(goruntu)}\n\n` + p.bol.map(b => `${b.no}. GRUP (${b.saat.join(' | ')})\n` + b.kisiler.join('\n')).join('\n\n');
