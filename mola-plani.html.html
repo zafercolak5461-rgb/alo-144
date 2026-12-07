@@ -520,13 +520,43 @@ function aksamKontrolSatiri() {
   if (!YENI()) return '';
   const ref = (sonCms && sonCms.zaman) || new Date(), L = aksamEksik(ref);
   if (!L.length) return '';
-  return `<div class="k-alarm" style="margin-top:8px">🌙 <b>${L.length} kişinin akşam molası saati girilmemiş</b> (${trTarih(ref)}); bu molalar kontrol edilemiyor: ${L.map(x => esc(gorunurAd(x.k.ad))).join(' · ')} <button class="kucuk" onclick="aksamAc()">Akşam molalarını gir</button></div>`;
+  return `<div class="k-alarm" style="margin-top:8px">🌙 <b>${L.length} kişinin akşam molası saati girilmemiş</b> (${trTarih(ref)}); bu molalar kontrol edilemiyor: ${L.map(x => esc(gorunurAd(x.k.ad))).join(' · ')} <button class="kucuk" onclick="aksamAc(true)">Akşam molalarını gir</button></div>`;
+}
+
+/* Akşam molaları görünümü: saat saat kimin çıktığı (mail görünümü), Mail için kopyala */
+let AK_GORUNUM = false;
+const aksamKayitli = () => !!(ST && ST.aksam && Array.isArray(ST.aksam.kisiler) && ST.aksam.kisiler.length);
+function aksamMailVeri() { const a = ST.aksam; return { ad: 'Akşam molaları', bas: a.bas, bit: a.bit, sure: aksamSure(), kisiler: a.kisiler, dipnot: `Akşam molaları ${trTarih(isoTarih(a.bas))} – ${trTarih(isoTarih(a.bit))} tarihleri arasında her gün belirtilen saatte ${aksamSure()} dakika olarak kullanılır.` }; }
+function aksamGorunum() {
+  const a = ST.aksam, eksik = aksamEksik(gunSec), kapsar = iso(gunSec) >= a.bas && iso(gunSec) <= a.bit;
+  return `<div class="ek-bas" style="max-width:760px;margin:0 auto 10px"><div>🌙 <b>Akşam molaları</b> · ${trTarih(isoTarih(a.bas))} – ${trTarih(isoTarih(a.bit))} · ${new Set(a.kisiler.map(k => k.sicil)).size} kişi${kapsar ? '' : ' · <b style="color:#A32D2D">seçili gün bu aralıkta değil</b>'}${eksik.length ? ` · <b style="color:#A32D2D">${eksik.length} kişinin saati eksik</b>` : ''}</div>
+    <span class="satir"><button class="kucuk ana" onclick="aksamKopyala()">Mail için kopyala</button><button class="kucuk" onclick="aksamDuzenle()">Düzenle</button><button class="kucuk" onclick="AK_GORUNUM=false;ciz()">✕ Plana dön</button></span></div>
+    <div class="mailview">${ekMolaMailHtml(aksamMailVeri())}</div>`;
+}
+function aksamDuzenle() { AK_GORUNUM = false; aksamAc(true); }
+async function aksamKopyala() {
+  if (!aksamKayitli()) return;
+  const e = aksamMailVeri(), html = ekMolaMailHtml(e);
+  const saatler = [...new Set(e.kisiler.map(k => k.saat))].sort();
+  const duz = `Akşam molaları (${trTarih(isoTarih(e.bas))} – ${trTarih(isoTarih(e.bit))})\n\n` + saatler.map(sa => `${sa}\n` + e.kisiler.filter(k => k.saat === sa).map(k => k.ad.toLocaleUpperCase('tr')).sort((x, y) => x.localeCompare(y, 'tr')).join('\n')).join('\n\n');
+  try {
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([duz], { type: 'text/plain' }) })]);
+      toast('Kopyalandı. Outlook\'ta yeni maile Ctrl+V ile yapıştır.'); return;
+    }
+  } catch (er) {}
+  const d = document.createElement('div'); d.contentEditable = 'true'; d.style.cssText = 'position:fixed;left:-99999px;top:0'; d.innerHTML = html; document.body.appendChild(d);
+  const r = document.createRange(); r.selectNodeContents(d); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r);
+  const ok = document.execCommand('copy'); sl.removeAllRanges(); d.remove();
+  toast(ok ? 'Kopyalandı. Outlook\'ta yeni maile Ctrl+V ile yapıştır.' : 'Kopyalanamadı. Tabloyu seçip elle kopyala.');
 }
 
 let AK_TASLAK = null;
-function aksamAc() {
+function aksamAc(duzenle) {
   if (!ST || !YENI()) return;
   if (bagli() && ST.aksam === undefined) { alert('Sunucu kodu (Apps Script) henüz güncellenmemiş. Önce yeni Code.gs\'i yapıştırıp yeni sürüm olarak dağıt, sonra tekrar dene.'); return; }
+  if (!duzenle && aksamKayitli()) { AK_TASLAK = null; AK_GORUNUM = true; if (!$('kontrol').hidden) $('kontrol').hidden = true; ciz(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  AK_GORUNUM = false;
   const a = ST.aksam, mon = pzt(gunSec), cuma = new Date(mon.getTime() + 4 * GUN);
   const ayni = a && a.bas === iso(mon);
   const atama = {};
@@ -558,7 +588,7 @@ function aksamHtml() {
     const sel = h => { const cur = sec.find(s => s.startsWith(h + ':')) || ''; return `<select ${k.sicil ? '' : 'disabled'} onchange="aksamAta('${k.sicil}','${h}',this.value)" style="${cur ? '' : 'border-color:#E24B4A'}"><option value="">—</option>${D[h].map(s => `<option ${s === cur ? 'selected' : ''}>${s}</option>`).join('')}</select>`; };
     return `<tr data-ad="${esc(normAd(k.ad))}" ${q && !normAd(k.ad).includes(q) ? 'hidden' : ''}><td><b>${esc(k.ad)}</b>${k.sicil ? '' : ' <span class="k-not" style="color:#A32D2D">sicil yok</span>'}</td><td class="k-not">${x.no ? x.no + '. grup' : '—'}</td><td class="k-not">${x.gunS}/${x.gunTop} gün</td>${saatlerDil.map(h => `<td>${sel(h)}</td>`).join('')}</tr>`;
   };
-  return `<div class="kart" id="akDuzen"><div class="k-bas" style="position:static"><h3>🌙 Akşam molaları (10–19)</h3><button onclick="AK_TASLAK=null;ciz()">✕ Kapat</button></div>
+  return `<div class="kart" id="akDuzen"><div class="k-bas" style="position:static"><h3>🌙 Akşam molaları (10–19)</h3><button onclick="AK_TASLAK=null;AK_GORUNUM=aksamKayitli();ciz()">✕ Kapat</button></div>
     <div class="not">Şablonda <b>MANUEL</b> yazan molalar için personelin seçtiği saatleri gir. Kaydedince tarih aralığı boyunca her gün geçerli olur; hafta içinde istediğin zaman değiştirebilirsin. Saati girilmeyenler planda MANUEL kalır ve Mola kontrol'de uyarı çıkar.</div>
     <div class="ek-ust" style="margin-top:8px">
       <label>Başlangıç <input type="date" value="${T.bas}" onchange="AK_TASLAK.bas=this.value;ciz()"></label>
@@ -572,7 +602,7 @@ function aksamHtml() {
     <div class="satir" style="margin-top:8px"><input type="search" placeholder="İsim ara…" value="${esc(T.ara)}" oninput="AK_TASLAK.ara=this.value;aksamSuz()" style="flex:1;min-width:180px"></div>
     <table class="liste" style="margin-top:6px"><tr><th>Ad soyad</th><th>Grup</th><th>10–19</th>${saatlerDil.map(h => `<th>${h}:00 – ${pad(+h + 1)}:00</th>`).join('')}</tr>${L.map(satir).join('')}</table>
     <div id="ak_hata" class="k-not" style="color:#A32D2D;margin-top:6px">${esc(T.hata || '')}</div>
-    <div class="satir" style="margin-top:10px"><button class="ana" onclick="aksamKaydet()">Kaydet</button><button onclick="AK_TASLAK=null;ciz()">Vazgeç</button>
+    <div class="satir" style="margin-top:10px"><button class="ana" onclick="aksamKaydet()">Kaydet</button><button onclick="AK_TASLAK=null;AK_GORUNUM=aksamKayitli();ciz()">Vazgeç</button>
       ${ST.aksam && ST.aksam.kisiler && ST.aksam.kisiler.length ? `<button class="sil" style="font-size:13px;margin-left:auto" onclick="aksamTemizle()">Tüm akşam saatlerini sil</button>` : ''}</div></div>`;
 }
 function aksamSuz() { const q = normAd(AK_TASLAK.ara || ''); document.querySelectorAll('#akDuzen tr[data-ad]').forEach(tr => { tr.hidden = !!q && !tr.dataset.ad.includes(q); }); }
@@ -623,13 +653,13 @@ function aksamKaydet() {
   Object.keys(T.atama).forEach(s => { const k = ST.kisiler.find(x => x.sicil === s); if (!k) return; T.atama[s].filter(Boolean).forEach(saat => kisiler.push({ ad: k.ad, sicil: s, saat })); });
   ST.aksam = { bas: T.bas, bit: T.bit, sure: aksamSure(), kisiler };
   ST.aksamSaat = T.saatler.join(', ');
-  AK_TASLAK = null; memoSifirla();
+  AK_TASLAK = null; AK_GORUNUM = true; memoSifirla();
   kaydet(`Akşam molaları kaydedildi (${new Set(kisiler.map(x => x.sicil)).size} kişi, ${trTarih(isoTarih(T.bas))}–${trTarih(isoTarih(T.bit))})`);
   ciz(); if (!$('kontrol').hidden) kontrolCiz(); toast('Akşam molaları kaydedildi');
 }
 function aksamTemizle() {
   if (!confirm('Tüm akşam molası saatleri silinsin mi? Plandaki bu molalar yeniden MANUEL görünür.')) return;
-  ST.aksam = { bas: '', bit: '', sure: aksamSure(), kisiler: [] }; AK_TASLAK = null;
+  ST.aksam = { bas: '', bit: '', sure: aksamSure(), kisiler: [] }; AK_TASLAK = null; AK_GORUNUM = false;
   kaydet('Akşam molası saatleri silindi'); ciz();
 }
 
@@ -1033,7 +1063,7 @@ function ciz() {
       + (bel.filter(w => w < iso(goruntu)).length ? ` · <span style="color:#A32D2D">${bel.filter(w => w < iso(goruntu)).map(w => trTarih(isoTarih(w))).join(', ')} haftasında VARDİYA verisi yok, kayma sayılamadı</span>` : '')
       + (eksikSicil ? ` · <span style="color:#A32D2D">${eksikSicil} kişinin sicili yok (Düzenle)</span>` : '')
       + (VD_ZAMAN ? ` · <span class="k-not">VARDİYA ${pad(VD_ZAMAN.getHours())}:${pad(VD_ZAMAN.getMinutes())} okundu <a href="#" onclick="vdYukle(true);return false">yenile</a></span>` : '');
-    $('icerik').innerHTML = AK_TASLAK ? aksamHtml() : (besliHazir() ? '' : besliKarti()) + `<div class="mailview">${mailHtml(gunTablosu(gunSec), goruntu, ST, $('ara').value, { grup: seciliGrup }, gunSec)}</div>`;
+    $('icerik').innerHTML = AK_TASLAK ? aksamHtml() : AK_GORUNUM && aksamKayitli() ? aksamGorunum() : (besliHazir() ? '' : besliKarti()) + `<div class="mailview">${mailHtml(gunTablosu(gunSec), goruntu, ST, $('ara').value, { grup: seciliGrup }, gunSec)}</div>`;
   } else {
     const p = haftaPlani(ST, goruntu);
     const fark = haftaFark(goruntu, isoTarih(ST.temelHafta));
@@ -1803,7 +1833,7 @@ function ekMolaMailHtml(e) {
   o += `<tr><td style="background:#185FA5;height:6px;line-height:6px;font-size:1px">&nbsp;</td></tr>`;
   o += `<tr><td style="background:#E6F1FB;padding:18px 24px;border-bottom:1px solid #B5D4F4;${F}"><div style="font-size:12px;letter-spacing:.5px;color:#185FA5"><font color="#185FA5"><b>${esc(metin(ST, 'baslik'))}</b></font></div><div style="font-size:22px;font-weight:bold;margin-top:2px;color:#042C53"><font color="#042C53"><b>${esc(String(e.ad || 'Akşam ek molası').toLocaleUpperCase('tr'))}</b></font></div><div style="font-size:14px;margin-top:2px;color:#0C447C"><font color="#0C447C">${tarih}</font></div></td></tr>`;
   o += `<tr><td style="padding:16px 16px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="6"><tr>`;
-  [['Toplam personel', e.kisiler.length], ['Mola saati', saatler.length], ['Saat aralığı', `${saatler[0]} – ${blok[blok.length - 1].bit}`], ['Mola süresi', sure + ' dk']].forEach(([l, v]) => {
+  [['Toplam personel', new Set(e.kisiler.map(k => k.sicil || k.ad)).size], ['Mola saati', saatler.length], ['Saat aralığı', `${saatler[0]} – ${blok[blok.length - 1].bit}`], ['Mola süresi', sure + ' dk']].forEach(([l, v]) => {
     o += `<td width="25%" style="background:#f4f6f9;border:1px solid #e1e7ee;padding:10px 12px;${F}"><div style="font-size:11px;color:#6b7785">${l}</div><div style="font-size:20px;font-weight:bold;color:#1d2733;margin-top:2px">${esc(v)}</div></td>`; });
   o += `</tr></table></td></tr>`;
   const th = `background:#D3DDE8;font-size:11px;font-weight:bold;padding:7px 4px;border:1px solid #9fb0c2;text-align:center;${F}`;
@@ -1822,7 +1852,7 @@ function ekMolaMailHtml(e) {
     o += `<tr><td colspan="3" style="background:#${d};height:6px;line-height:6px;font-size:1px">&nbsp;</td></tr>`;
   });
   o += `</table></td></tr>`;
-  o += `<tr><td style="padding:12px 22px;font-size:12px;color:#6b7785;${F}"><font color="#6b7785">Ek mola ${tarih} tarihleri arasında, belirtilen saatte ${sure} dakika olarak kullanılır.</font></td></tr>`;
+  o += `<tr><td style="padding:12px 22px;font-size:12px;color:#6b7785;${F}"><font color="#6b7785">${e.dipnot || `Ek mola ${tarih} tarihleri arasında, belirtilen saatte ${sure} dakika olarak kullanılır.`}</font></td></tr>`;
   return o + `</table></td></tr></table>`;
 }
 async function ekMolaKopyala() {
@@ -2501,6 +2531,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('kontro
 /* ---------- KOPYALA / YAZDIR / GEZİNME ---------- */
 $('kopyalaBtn').onclick = async () => {
   if (!ST) return;
+  if (AK_GORUNUM && !AK_TASLAK && aksamKayitli()) return aksamKopyala();
   let html, duz;
   if (yeniMi(goruntu)) {
     const bl = gunTablosu(gunSec);
