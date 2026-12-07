@@ -534,9 +534,11 @@ const aksamKayitli = () => !!(ST && ST.aksam && Array.isArray(ST.aksam.kisiler) 
 function aksamMailVeri() { const a = ST.aksam; return { ad: 'Akşam molaları', bas: a.bas, bit: a.bit, sure: aksamSure(), kisiler: a.kisiler, dipnot: `Akşam molaları ${trTarih(isoTarih(a.bas))} – ${trTarih(isoTarih(a.bit))} tarihleri arasında her gün belirtilen saatte ${aksamSure()} dakika olarak kullanılır.` }; }
 function aksamGorunum() {
   const a = ST.aksam, eksik = aksamEksik(gunSec), kapsar = iso(gunSec) >= a.bas && iso(gunSec) <= a.bit;
+  const q = normAd($('ara').value || ''), veri = aksamMailVeri();
+  if (q) veri.kisiler = veri.kisiler.filter(k => normAd(k.ad).includes(q));
   return `<div class="ek-bas" style="max-width:760px;margin:0 auto 10px"><div>🌙 <b>Akşam molaları</b> · ${trTarih(isoTarih(a.bas))} – ${trTarih(isoTarih(a.bit))} · ${new Set(a.kisiler.map(k => k.sicil)).size} kişi${kapsar ? '' : ' · <b style="color:#A32D2D">seçili gün bu aralıkta değil</b>'}${eksik.length ? ` · <b style="color:#A32D2D">${eksik.length} kişinin saati eksik</b>` : ''}</div>
     <span class="satir"><button class="kucuk ana" onclick="aksamKopyala()">Mail için kopyala</button><button class="kucuk" onclick="aksamDuzenle()">Düzenle</button><button class="kucuk" onclick="AK_GORUNUM=false;ciz()">✕ Plana dön</button></span></div>
-    <div class="mailview">${ekMolaMailHtml(aksamMailVeri())}</div>`;
+    ${q && !veri.kisiler.length ? `<div class="kart bos">"${esc($('ara').value)}" akşam molası listesinde bulunamadı.</div>` : `<div class="mailview">${ekMolaMailHtml(veri)}</div>`}`;
 }
 function aksamDuzenle() { AK_GORUNUM = false; aksamAc(true); }
 async function aksamKopyala() {
@@ -587,7 +589,7 @@ function aksamHtml() {
   const say = s => Object.values(T.atama).filter(l => l.includes(s)).length;
   const eksik = L.filter(x => x.k.sicil && (T.atama[x.k.sicil] || []).filter(Boolean).length < Math.min(x.n || saatlerDil.length, saatlerDil.length));
   const sicilsiz = L.filter(x => !x.k.sicil);
-  const q = normAd(T.ara || '');
+  const q = normAd(T.ara || $('ara').value || '');
   const satir = x => {
     const k = x.k, sec = T.atama[k.sicil] || [];
     const sel = h => { const cur = sec.find(s => s.startsWith(h + ':')) || ''; return `<select ${k.sicil ? '' : 'disabled'} onchange="aksamAta('${k.sicil}','${h}',this.value)" style="${cur ? '' : 'border-color:#E24B4A'}"><option value="">—</option>${D[h].map(s => `<option ${s === cur ? 'selected' : ''}>${s}</option>`).join('')}</select>`; };
