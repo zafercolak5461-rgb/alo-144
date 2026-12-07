@@ -307,7 +307,7 @@ function haftaPlani(st, monday) {
    Vardiyasız haftada: normal plan (Saatler, 5 grup), gruplar o hafta bir üste geçer.
    Vardiya haftasında: kişi o günkü VARDİYA hücresine göre 08-17 ya da 10-19 şablonuna girer; şablon içindeki grubu kişinin vardiya grubudur (vg).
    VARDİYA tablosu yalnız okunur, eşleştirme Sicil ile yapılır. */
-const VARS_SAAT = {"N": [["08:50 - 09:00", "10:10 - 10:20", "11:30 - 12:10", "13:10 - 13:20", "14:30 - 14:40", "15:40 - 15:50"], ["09:20 - 09:30", "10:50 - 11:00", "12:15 - 12:55", "13:55 - 14:05", "15:20 - 15:30", "16:30 - 16:40"], ["09:10 - 09:20", "10:35 - 10:45", "11:30 - 11:40", "13:00 - 13:40", "14:45 - 14:55", "15:50 - 16:00"], ["08:40 - 08:50", "09:40 - 09:50", "11:10 - 11:20", "12:25 - 12:35", "13:45 - 14:25", "15:30 - 15:40"], ["09:00 - 09:10", "10:25 - 10:35", "11:40 - 11:50", "13:00 - 13:10", "14:30 - 15:10", "16:20 - 16:30"]], "08-17": [["08:40 - 08:50", "10:05 - 10:15", "11:30 - 12:10", "13:20 - 13:30", "14:35 - 14:45", "16:00 - 16:10"], ["08:50 - 09:00", "09:55 - 10:05", "10:55 - 11:05", "12:15 - 12:55", "14:15 - 14:25", "15:40 - 15:50"], ["09:10 - 09:20", "10:35 - 10:45", "11:40 - 11:50", "13:00 - 13:40", "14:55 - 15:05", "16:15 - 16:25"]], "10-19": [["11:05 - 11:15", "12:30 - 12:40", "13:45 - 14:25", "15:50 - 16:00", "17:10 - 17:20", "18:35 - 18:45"], ["11:30 - 11:40", "13:05 - 13:15", "14:30 - 15:10", "16:40 - 16:50", "17:30 - 17:40", "18:25 - 18:35"], ["11:20 - 11:30", "12:45 - 12:55", "13:50 - 14:00", "15:15 - 15:55", "17:00 - 17:10", "18:05 - 18:15"]]};
+const VARS_SAAT = {"N": [["08:50 - 09:00", "10:10 - 10:20", "11:30 - 12:10", "13:10 - 13:20", "14:30 - 14:40", "15:40 - 15:50"], ["09:20 - 09:30", "10:50 - 11:00", "12:15 - 12:55", "13:55 - 14:05", "15:20 - 15:30", "16:30 - 16:40"], ["09:10 - 09:20", "10:35 - 10:45", "11:30 - 11:40", "13:00 - 13:40", "14:45 - 14:55", "15:50 - 16:00"], ["08:40 - 08:50", "09:40 - 09:50", "11:10 - 11:20", "12:25 - 12:35", "13:45 - 14:25", "15:30 - 15:40"], ["09:00 - 09:10", "10:25 - 10:35", "11:40 - 11:50", "13:00 - 13:10", "14:30 - 15:10", "16:20 - 16:30"]], "08-17": [["09:20 - 09:30", "10:30 - 10:40", "11:20 - 12:00", "13:20 - 13:30", "14:40 - 14:50", "16:00 - 16:10"], ["09:10 - 09:20", "10:40 - 10:50", "12:00 - 12:40", "13:40 - 13:50", "14:50 - 15:00", "16:10 - 16:20"], ["09:00 - 09:10", "10:20 - 10:30", "11:40 - 11:50", "12:40 - 13:20", "14:30 - 14:40", "15:50 - 16:00"]], "10-19": [["11:40 - 11:50", "12:40 - 13:20", "14:30 - 14:40", "15:50 - 16:00", "MANUEL", "MANUEL"], ["11:00 - 11:10", "12:20 - 12:30", "13:20 - 14:00", "15:30 - 15:40", "MANUEL", "MANUEL"], ["11:10 - 11:20", "12:50 - 13:00", "14:00 - 14:40", "15:40 - 15:50", "MANUEL", "MANUEL"]]};
 const VARS_BASLIK = ['1. MOLA', '2. MOLA', '3. MOLA', '4. MOLA', '5. MOLA', '6. MOLA'];
 const VS_AD = { 'N': '08:00 – 17:00', '08-17': '08:00 – 17:00 vardiyası', '10-19': '10:00 – 19:00 vardiyası' };
 const VS_KISA = { 'N': '', '08-17': '08–17', '10-19': '10–19' };
@@ -393,7 +393,14 @@ function vsSaat(sab) {
   const v = ST.vsaat && ST.vsaat[sab];
   return v && Array.isArray(v.saatler) && v.saatler.length ? v : null;
 }
-const vgSayisi = () => Math.max(1, ...['08-17', '10-19'].map(s => (vsSaat(s) || { saatler: [] }).saatler.length));
+/* Beşli vardiya planı: 08–17 şablonunun satırları 1..R. grup, 10–19 şablonunun satırları R..(2R-1). grup.
+   R. grup iki vardiyada ortaktır (yarısı sabahçı, yarısı 10'cu). Vardiya grubu (1..2R-1) her vardiyasız haftada bir üste kayar.
+   O haftaki vardiya grubu e: sabahçıysa 1-2 → 1. satır, 3-4 → 2. satır …, son (2R-1) → ortak grup; 10'cuysa son → ortak grup, 1-2 → ortak grubun bir altı … */
+const vsR = () => Math.max(1, Math.min(...['08-17', '10-19'].map(s => (vsSaat(s) || { saatler: [] }).saatler.length)));
+const vgSayisi = () => 2 * vsR() - 1;
+function vgSatir(e, sab) { const R = vsR(); if (e >= 2 * R - 1) return sab === '10-19' ? 1 : R; const r = Math.ceil(e / 2); return sab === '10-19' ? r + 1 : r; }
+const grupNo = (sab, satir) => sab === '10-19' ? satir + vsR() - 1 : satir;
+const besliHazir = () => !YENI() || vgSayisi() <= 3 || ST.kisiler.some(k => (k.vg || 1) > 3);
 /** Bir kişinin o günkü yeri: { sab: 'N' | '08-17' | '10-19', g, farkli (grubundan farklı vardiyada), onay, degisti } */
 function gunPlani(k, gun) {
   const mon = pzt(gun), t = iso(gun), N = ST.saatler.length;
@@ -402,19 +409,19 @@ function gunPlani(k, gun) {
   if (tip !== 'vardiya' || !vsSaat('08-17') || !vsSaat('10-19')) return { sab: 'N', g: grupHafta(k.g, kay, N), tip };
   const tr = vdTur(vdHucre(k, t)), bek = beklenen(k, mon), sab = tr || bek;
   const NV = vsSaat(sab).saatler.length;
-  let g = grupHafta(k.vg || 1, kay, NV), degisti = false;
+  let g = vgSatir(grupHafta(k.vg || 1, kay, vgSayisi()), sab), degisti = false;
   const o = k.sicil ? (ST.gunluk || []).find(x => x.t === t && x.s === k.sicil) : null;
   if (o && o.sab === sab && o.g >= 1 && o.g <= NV) { degisti = o.g !== g; g = o.g; }
-  return { sab, g, tip, bek, calisiyor: !!tr, farkli: !!tr && tr !== bek, onay: !!o, degisti };
+  return { sab, g, no: grupNo(sab, g), tip, bek, calisiyor: !!tr, farkli: !!tr && tr !== bek, onay: !!o, degisti };
 }
-const gEtiket = p => `${p.g}. grup${p.sab !== 'N' ? ' · ' + VS_KISA[p.sab] : ''}`;
+const gEtiket = p => `${p.no || p.g}. grup${p.sab !== 'N' ? ' · ' + VS_KISA[p.sab] : ''}`;
 /** Seçili günün planı: vardiya bölümleri (normal haftada tek bölüm) */
 function gunBolumleri(gun) {
   const sec = {};
   ST.kisiler.forEach(k => { const pl = gunPlani(k, gun); (sec[pl.sab] = sec[pl.sab] || []).push({ k, pl }); });
   return ['N', '08-17', '10-19'].filter(s => sec[s]).map(s => {
     const v = vsSaat(s) || { basliklar: ST.basliklar, saatler: ST.saatler };
-    const bol = v.saatler.map((saat, i) => ({ no: i + 1, saat, kisiler: [], isaret: {} }));
+    const bol = v.saatler.map((saat, i) => ({ no: s === 'N' ? i + 1 : grupNo(s, i + 1), saat, kisiler: [], isaret: {} }));
     sec[s].forEach(({ k, pl }) => { const b = bol[pl.g - 1]; if (b) { b.kisiler.push(k.ad); if (pl.farkli) b.isaret[k.ad] = 1; } });
     bol.forEach(b => b.kisiler.sort((x, y) => x.localeCompare(y, 'tr')));
     return { sab: s, p: { N: bol.length, bol, basliklar: v.basliklar, toplam: sec[s].length, sab: s } };
@@ -442,14 +449,14 @@ function telafiCiz() {
   const sat = L.sort((a, b) => a.t.localeCompare(b.t) || a.k.ad.localeCompare(b.k.ad, 'tr')).map(({ k, t, p: pl }) => {
     const v = vsSaat(pl.sab), NV = v.saatler.length;
     const saat = (v.saatler[pl.g - 1] || []).map((s, j) => yemekMi(v.basliklar[j], s) ? `<b>Y ${esc(s)}</b>` : esc(s)).join(', ');
-    const sec = Array.from({ length: NV }, (_, i) => `<option value="${i + 1}" ${pl.g === i + 1 ? 'selected' : ''}>${i + 1}. grup</option>`).join('');
-    const kg = grupHafta(k.vg || 1, kayma(goruntu), vsSaat(pl.bek).saatler.length);
+    const sec = Array.from({ length: NV }, (_, i) => `<option value="${i + 1}" ${pl.g === i + 1 ? 'selected' : ''}>${grupNo(pl.sab, i + 1)}. grup</option>`).join('');
+    const kg = grupNo(pl.bek, vgSatir(grupHafta(k.vg || 1, kayma(goruntu), vgSayisi()), pl.bek));
     return `<tr${pl.onay ? '' : ' style="background:#FFF8EC"'}><td><b>${esc(k.ad)}</b></td><td class="k-not">${VS_KISA[pl.bek]} · ${kg}. grup</td><td>${trTarih(isoTarih(t))} ${GUN_AD[isoTarih(t).getDay()].slice(0, 3)}</td>
       <td><b>${VS_KISA[pl.sab]}</b></td><td><select onchange="gunlukAyarla('${k.sicil}','${t}','${pl.sab}',+this.value,false)">${sec}</select> <span class="k-not">${saat}</span></td>
       <td style="white-space:nowrap">${pl.onay ? `<span class="e-rozet yesil">✓ ${pl.degisti ? 'değiştirildi' : 'uygun'}</span> <button class="kucuk" onclick="gunlukAyarla('${k.sicil}','${t}','${pl.sab}',null)">Geri al</button>` : `<button class="kucuk" onclick="gunlukAyarla('${k.sicil}','${t}','${pl.sab}',${pl.g},true)">Uygun</button>`}</td></tr>`;
   }).join('');
   p.innerHTML = `<div class="k-bas"><h3>Grubundan farklı vardiyada çalışanlar · ${haftaAralik(goruntu)}</h3><button onclick="$('telafi').hidden=true;ciz()">✕ Kapat</button></div>
-    <div class="not" style="margin-top:10px">Program bu kişileri o gün için diğer vardiyanın kendi grup numaralarına koydu. Grubu değiştirirsen ya da <b>Uygun</b> dersen o günün uyarısı kalkar. Değişiklik yalnız o güne özeldir; ertesi gün kişi kendi düzenine döner.</div>
+    <div class="not" style="margin-top:10px">Program bu kişileri o gün için diğer vardiyada kendi vardiya grubunun karşılığı olan gruba koydu. Grubu değiştirirsen ya da <b>Uygun</b> dersen o günün uyarısı kalkar. Değişiklik yalnız o güne özeldir; ertesi gün kişi kendi düzenine döner.</div>
     <table class="liste"><tr><th>Ad soyad</th><th>Grubu (bu hafta)</th><th>Gün</th><th>O gün</th><th>Program tarafından verilen grup</th><th></th></tr>${sat}</table>`;
 }
 
@@ -473,6 +480,41 @@ async function vdYukle(zorla) {
 }
 setInterval(() => { if (YENI() && !document.hidden) vdYukle(true); }, 10 * 60000);
 
+
+/* Beşli düzene geçiş (bir kez): vardiya grupları 1–5'e dengeli dağıtılır, vardiya şablonları beşli plan saatleriyle doldurulur. */
+function besliHafta() {
+  const m = pzt(new Date());
+  for (const d of [0, -7, 7, -14, 14]) { const w = new Date(m.getTime() + d * GUN); if (haftaTipi(w) === 'vardiya') return w; }
+  return null;
+}
+function besliKarti() {
+  const w = VD ? besliHafta() : null;
+  return `<div class="kart" style="border-left:4px solid #EF9F27">
+    <h3>Beşli vardiya planına geçiş</h3>
+    <div class="not">Geçişte şunlar yapılır, hepsini sonra Düzenle'den değiştirebilirsin:
+      <ul style="margin:6px 0;padding-left:18px">
+        <li>Vardiya haftası 5 grup olur: <b>1–2. grup sabahçı</b>, <b>3. grup yarı sabahçı yarı 10'cu</b>, <b>4–5. grup 10'cu</b>. Yemekler sırayla: 11:20, 12:00, 12:40, 13:20, 14:00.</li>
+        <li>Vardiya grupları <b>1–5</b> olur ve her vardiyasız haftada bir üste kayar.</li>
+        <li>Herkes ${w ? `<b>${haftaAralik(w)}</b> haftasındaki vardiyasına göre` : 'bu haftaki vardiyasına göre'} 5 gruba eşit dağıtılır: her grupta sabahçı ve 10'cu sayısı denk olur. Bugün aynı vardiya grubunda olanlar mümkün olduğunca yan yana kalır.</li>
+        <li>Vardiya haftası saatleri beşli plana göre doldurulur. 10'cuların 17–19 arasındaki iki molası <b>MANUEL</b> yazılır.</li>
+        <li>Günlük değişiklikler (telafi onayları) sıfırlanır.</li>
+      </ul></div>
+    <div class="satir"><button class="ana" onclick="besliyeGec()" ${w ? '' : 'disabled'}>Beşli plana geç</button>${w ? '' : '<span class="k-not">VARDİYA tablosu okunuyor ya da yakında vardiyalı hafta yok.</span>'}</div></div>`;
+}
+function besliyeGec() {
+  const w = besliHafta(); if (!w) { toast('Vardiyalı hafta bulunamadı'); return; }
+  if (!confirm('Beşli vardiya planına geçilsin mi? Vardiya grupları 1–5 olarak yeniden dağıtılacak, vardiya haftası saatleri değişecek.')) return;
+  const kay = kayma(w), eskiN = Math.max(3, ...ST.kisiler.map(k => k.vg || 1));
+  const S = [], A = [];
+  ST.kisiler.forEach(k => { const eski = grupHafta(k.vg || 1, kay, eskiN); (beklenen(k, w) === '10-19' ? A : S).push({ k, eski }); });
+  const sirala = l => l.sort((x, y) => x.eski - y.eski || x.k.ad.localeCompare(y.k.ad, 'tr'));
+  ST.vsaat = { '08-17': { basliklar: VARS_BASLIK.slice(), saatler: VARS_SAAT['08-17'].map(r => r.slice()) }, '10-19': { basliklar: VARS_BASLIK.slice(), saatler: VARS_SAAT['10-19'].map(r => r.slice()) } };
+  const NV = vgSayisi();
+  [S, A].forEach(l => { sirala(l); l.forEach((x, i) => { const e = Math.floor(i * NV / l.length) + 1; x.k.vg = grupTemel(e, kay, NV); }); });
+  ST.gunluk = []; memoSifirla();
+  kaydet(`Beşli vardiya planına geçildi (vardiya grupları 1–${NV}, ${haftaAralik(w)} haftasının vardiyasına göre dağıtıldı: ${S.length} sabahçı, ${A.length} 10'cu)`);
+  ciz(); toast('Beşli plana geçildi. Grupları Düzenle\'den kontrol edebilirsin.');
+}
 /* Yeni düzene geçiş: gruplar başlangıç haftasındaki hallerine çevrilir, saatler yeni şablonlarla, vardiya grupları rastgele */
 function yeniDuzenKarti() {
   return `<div class="kart" style="border-left:4px solid #EF9F27">
@@ -482,7 +524,7 @@ function yeniDuzenKarti() {
         <li>Yeni düzen <b>${haftaAralik(yeniBaslangic())}</b> haftasından başlar. Önceki haftalar eski haliyle görünür.</li>
         <li>Normal plan (vardiyasız hafta) saatleri ve vardiya haftası saatleri (08–17 ve 10–19, 3'er grup) önerilen saatlerle doldurulur.</li>
         <li>Herkes normal planda bugünkü grubunda kalır. Gruplar artık yalnız vardiyasız haftalarda bir üste geçer.</li>
-        <li>Vardiya grupları (1–3) <b>rastgele</b> dağıtılır.</li>
+        <li>Vardiya grupları (1–5) <b>rastgele</b> dağıtılır.</li>
         <li>Sicil numaraları VARDİYA tablosundaki isimlerden bir kez doldurulur; eşleşmeyenleri Düzenle'den sen yazarsın.</li>
       </ul></div>
     <div class="satir"><button class="ana" onclick="yeniDuzeneGec()" ${bagli() ? '' : 'disabled title="Önce ortak kayda bağlan"'}>Yeni düzene geç</button>${bagli() ? '' : '<span class="k-not">Önce ortak kayda bağlan (VARDİYA tablosu oradan okunur).</span>'}</div></div>`;
@@ -509,7 +551,7 @@ async function yeniDuzeneGec() {
     } else bulunan++;
   });
   const sira = ST.kisiler.map((k, i) => i).sort(() => Math.random() - 0.5);
-  sira.forEach((i, j) => { ST.kisiler[i].vg = (j % 3) + 1; });
+  sira.forEach((i, j) => { ST.kisiler[i].vg = (j % 5) + 1; });
   // eski 5 grup kalabalığı bozulmasın: grup sayısı aynıysa yalnız saatler değişir
   if (N0 !== VARS_SAAT.N.length) ST.kisiler.forEach(k => { k.g = ((k.g - 1) % VARS_SAAT.N.length) + 1; });
   ST.basliklar = VARS_BASLIK.slice(); ST.saatler = VARS_SAAT.N.map(r => r.slice());
@@ -570,7 +612,7 @@ function bolumHtml(p, sab, q, ek) {
   const th = `background:#D3DDE8;font-size:11px;font-weight:bold;padding:7px 4px;border:1px solid #9fb0c2;text-align:center;${F}`;
   o += `<tr><td style="${th}">${fc('1d2733', 'GRUP', 1)}</td>` + p.basliklar.map(h => `<td style="${th}">${fc('1d2733', esc(h), 1)}</td>`).join('') + `</tr>`;
   p.bol.forEach((b, i) => {
-    const [, bg, tx] = renk(i), [orta, koyu] = ORTA[i % ORTA.length];
+    const [, bg, tx] = renk(b.no - 1), [orta, koyu] = ORTA[(b.no - 1) % ORTA.length];
     const sec = secili === anahtar(b.no);
     const soluk = ekran && secili && !sec && secili.split('|')[0] === sab ? 'opacity:.4;' : '';
     const grupHucre = ekran
@@ -588,7 +630,7 @@ function bolumHtml(p, sab, q, ek) {
   const kenar = 'border-top:1px solid #9fb0c2;border-bottom:1px solid #9fb0c2;border-left:2px solid #8597aa;border-right:2px solid #8597aa';
   p.bol.forEach((b, i) => {
     if (buBolumSecili && secili !== anahtar(b.no)) return;
-    const [d, bg, tx] = renk(i), [orta, koyu] = ORTA[i % ORTA.length];
+    const [d, bg, tx] = renk(b.no - 1), [orta, koyu] = ORTA[(b.no - 1) % ORTA.length];
     b.kisiler.forEach((ad, r) => {
       const hit = qq && ad.toLocaleLowerCase('tr').includes(qq);
       const z = hit ? '#FAC775' : (r % 2 ? '#' + bg : '#ffffff');
@@ -827,7 +869,7 @@ function ciz() {
       + (bel.filter(w => w < iso(goruntu)).length ? ` · <span style="color:#A32D2D">${bel.filter(w => w < iso(goruntu)).map(w => trTarih(isoTarih(w))).join(', ')} haftasında VARDİYA verisi yok, kayma sayılamadı</span>` : '')
       + (eksikSicil ? ` · <span style="color:#A32D2D">${eksikSicil} kişinin sicili yok (Düzenle)</span>` : '')
       + (VD_ZAMAN ? ` · <span class="k-not">VARDİYA ${pad(VD_ZAMAN.getHours())}:${pad(VD_ZAMAN.getMinutes())} okundu <a href="#" onclick="vdYukle(true);return false">yenile</a></span>` : '');
-    $('icerik').innerHTML = `<div class="mailview">${mailHtml(gunBolumleri(gunSec), goruntu, ST, $('ara').value, { grup: seciliGrup }, gunSec)}</div>`;
+    $('icerik').innerHTML = (besliHazir() ? '' : besliKarti()) + `<div class="mailview">${mailHtml(gunBolumleri(gunSec), goruntu, ST, $('ara').value, { grup: seciliGrup }, gunSec)}</div>`;
   } else {
     const p = haftaPlani(ST, goruntu);
     const fark = haftaFark(goruntu, isoTarih(ST.temelHafta));
@@ -1049,7 +1091,7 @@ function duzenleCiz() {
         <select id="d_grup" aria-label="Grup filtresi"></select>
         <button onclick="kisiEkle()">+ Kişi ekle</button>
       </div>
-      <div id="d_sayac" class="not" style="margin:6px 2px 0"></div>
+      <div id="d_sayac" class="not" style="margin:6px 2px 0"></div><div id="d_vgozet" class="not" style="margin:4px 2px 0"></div>
       <table class="liste"><thead id="d_bas2"></thead><tbody id="d_liste"></tbody></table>
       <div class="not" style="margin-top:10px" id="d_alt"></div>
       <details class="d-metin" id="d_saat"><summary>Mola saatleri</summary><div id="d_saatler"></div></details>`;
@@ -1083,17 +1125,18 @@ function saatEditorCiz() {
   const el = $('d_saatler'); if (!el) return;
   const tablo = (sab, v) => `<div style="margin-top:10px;font-weight:600">${sab === 'N' ? (YENI() ? 'Normal plan (vardiyasız hafta, 08–17)' : 'Plan saatleri') : 'Vardiya haftası · ' + VS_AD[sab]}</div>
     <table class="liste s-giris"><tr><th>Grup</th>${v.basliklar.map(b => `<th>${esc(b)}</th>`).join('')}</tr>
-    ${v.saatler.map((r, i) => `<tr><td>${i + 1}. grup</td>${v.basliklar.map((b, j) => `<td><input value="${esc(r[j] || '')}" style="${yemekMi(b, r[j]) ? 'background:#D4E157;color:#000;font-weight:600' : ''}" onchange="saatDegis('${sab}',${i},${j},this.value)"></td>`).join('')}</tr>`).join('')}</table>`;
-  el.innerHTML = `<div class="not" style="margin-top:8px">Saatleri "09:10 - 09:20" biçiminde yaz. 30 dakika ve üstü aralık yemek sayılır. Değişiklik hemen kaydedilir; Sheet'te <b>Saatler</b> ve <b>Vardiya Saatleri</b> sayfalarından da düzenleyebilirsin.</div>`
+    ${v.saatler.map((r, i) => `<tr><td>${sab === 'N' ? i + 1 : grupNo(sab, i + 1)}. grup</td>${v.basliklar.map((b, j) => `<td><input value="${esc(r[j] || '')}" style="${yemekMi(b, r[j]) ? 'background:#D4E157;color:#000;font-weight:600' : ''}" onchange="saatDegis('${sab}',${i},${j},this.value)"></td>`).join('')}</tr>`).join('')}</table>`;
+  el.innerHTML = `<div class="not" style="margin-top:8px">Saatleri "09:10 - 09:20" biçiminde yaz. 30 dakika ve üstü aralık yemek sayılır. Saati personelin seçeceği molalar için <b>MANUEL</b> yaz. 3. grup iki vardiyada da görünür: 08–17'deki satırı sabahçı yarısının, 10–19'daki satırı 10'cu yarısının saatleridir. Değişiklik hemen kaydedilir; Sheet'te <b>Saatler</b> ve <b>Vardiya Saatleri</b> sayfalarından da düzenleyebilirsin.</div>`
     + tablo('N', vsSaat('N')) + (YENI() ? ['08-17', '10-19'].filter(vsSaat).map(s => tablo(s, vsSaat(s))).join('') : '');
 }
 function saatDegis(sab, i, j, deger) {
-  const v = String(deger).trim().replace(/\s*-\s*/, ' - ');
-  if (v && !/^\d{1,2}[:.]\d{2} - \d{1,2}[:.]\d{2}$/.test(v)) { toast('Saat "09:10 - 09:20" biçiminde olmalı'); saatEditorCiz(); return; }
+  let v = String(deger).trim().replace(/\s*-\s*/, ' - ');
+  if (/^manuel$/i.test(v)) v = 'MANUEL';
+  if (v && v !== 'MANUEL' && !/^\d{1,2}[:.]\d{2} - \d{1,2}[:.]\d{2}$/.test(v)) { toast('Saat "09:10 - 09:20" biçiminde ya da MANUEL olmalı'); saatEditorCiz(); return; }
   const hedef = sab === 'N' ? ST.saatler : ST.vsaat[sab].saatler;
   const eski = hedef[i][j]; if (eski === v) return;
   hedef[i][j] = v;
-  kaydet(`${sab === 'N' ? 'Normal plan' : VS_KISA[sab] + ' vardiyası'} ${i + 1}. grup saati: ${eski || '—'} → ${v || '—'}`); ciz(); saatEditorCiz();
+  kaydet(`${sab === 'N' ? 'Normal plan' : VS_KISA[sab] + ' vardiyası'} ${sab === 'N' ? i + 1 : grupNo(sab, i + 1)}. grup saati: ${eski || '—'} → ${v || '—'}`); ciz(); saatEditorCiz();
 }
 function listeCiz() {
   const N = ST.saatler.length, ofs = ofsNow(), yeni = YENI(), NV = vgSayisi();
@@ -1110,7 +1153,21 @@ function listeCiz() {
       ${yeni ? `<td><select onchange="vgDegis(${i},+this.value)">${sec(vg, NV)}</select></td>` : ''}
       <td><button class="sil" aria-label="${esc(k.ad)} sil" onclick="kisiSil(${i})">×</button></td></tr>`).join('')
     : `<tr><td colspan="${yeni ? 5 : 3}" class="not" style="padding:14px 4px">Eşleşen personel yok.${q ? ` <button onclick="kisiEkleIsimle()">“${esc(dAra.trim())}” olarak ekle</button>` : ''}</td></tr>`;
+  $('d_vgozet').innerHTML = vgOzet();
   $('d_sayac').textContent = (q || dGrup) ? `${satirlar.length} / ${ST.kisiler.length} personel gösteriliyor` : `${ST.kisiler.length} personel`;
+}
+
+/** Düzenle: gösterilen vardiya haftasında her vardiya grubunun sabahçı / 10'cu sayısı ve beşli plandaki grup büyüklükleri */
+function vgOzet() {
+  if (!YENI() || !VD || haftaTipi(goruntu) !== 'vardiya' || vgSayisi() < 3) return '';
+  const NV = vgSayisi(), kay = kayma(goruntu), say = Array.from({ length: NV }, () => [0, 0]), plan = {};
+  ST.kisiler.forEach(k => {
+    const e = grupHafta(k.vg || 1, kay, NV), sab = beklenen(k, goruntu);
+    say[e - 1][sab === '10-19' ? 1 : 0]++;
+    const no = grupNo(sab, vgSatir(e, sab)); plan[no] = (plan[no] || 0) + 1;
+  });
+  return `<b>${haftaAralik(goruntu)}</b> vardiya grupları (sabahçı / 10'cu): ` + say.map((x, i) => `${i + 1}: ${x[0]} / ${x[1]}`).join(' · ')
+    + `<br>Beşli plandaki grup büyüklükleri: ` + Object.keys(plan).sort((a, b) => a - b).map(n => `${n}. grup ${plan[n]}`).join(' · ');
 }
 function kisiEkleIsimle() { const ad = dAra.trim(); if (ad) kisiEkle(ad); }
 const METIN_AD = { baslik: 'Üst küçük başlık', anaBaslik: 'Ana başlık', ustNot: 'Üst not', altNot: 'Alt not' };
