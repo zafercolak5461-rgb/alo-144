@@ -539,7 +539,7 @@ function aksamGorunum() {
   return `<div class="ek-bas" style="max-width:760px;margin:0 auto 10px"><div>🌙 <b>Akşam molaları</b> · ${trTarih(isoTarih(a.bas))} – ${trTarih(isoTarih(a.bit))} · ${new Set(a.kisiler.map(k => k.sicil)).size} kişi${kapsar ? '' : ' · <b style="color:#A32D2D">seçili gün bu aralıkta değil</b>'}${eksik.length ? ` · <b style="color:#A32D2D">${eksik.length} kişinin saati eksik</b>` : ''}</div>
     ${aksamKaynakSatiri()}
     <span class="satir"><button class="kucuk ana" onclick="aksamKopyala()">Mail için kopyala</button><button class="kucuk" onclick="aksamDuzenle()">Düzenle</button><button class="kucuk" onclick="AK_GORUNUM=false;ciz()">✕ Plana dön</button></span></div>
-    ${q && !veri.kisiler.length ? `<div class="kart bos">"${esc($('ara').value)}" akşam molası listesinde bulunamadı.</div>` : `<div class="mailview">${ekMolaMailHtml(veri)}</div>`}`;
+    ${q && !veri.kisiler.length ? `<div class="kart bos">"${esc($('ara').value)}" akşam molası listesinde bulunamadı.</div>` : `<div class="mailview">${aksamMailHtml(veri)}</div>`}`;
 }
 function aksamDuzenle(ad) { AK_GORUNUM = false; aksamAc(true); if (ad && AK_TASLAK) { AK_TASLAK.ara = ad; ciz(); } }
 /** Görünümün üstünde: otomatik dağıtılan ve elle girilen kişiler (mail'e girmez) */
@@ -552,9 +552,10 @@ function aksamKaynakSatiri() {
 }
 async function aksamKopyala() {
   if (!aksamKayitli()) return;
-  const e = aksamMailVeri(), html = ekMolaMailHtml(e);
-  const saatler = [...new Set(e.kisiler.map(k => k.saat))].sort();
-  const duz = `Akşam molaları (${trTarih(isoTarih(e.bas))} – ${trTarih(isoTarih(e.bit))})\n\n` + saatler.map(sa => `${sa}\n` + e.kisiler.filter(k => k.saat === sa).map(k => k.ad.toLocaleUpperCase('tr')).sort((x, y) => x.localeCompare(y, 'tr')).join('\n')).join('\n\n');
+  const e = aksamMailVeri(), q = normAd($('ara').value || '');
+  if (q) e.kisiler = e.kisiler.filter(k => normAd(k.ad).includes(q));
+  const html = aksamMailHtml(e), { gruplar } = aksamSatirlar(e);
+  const duz = `Akşam molaları (${trTarih(isoTarih(e.bas))} – ${trTarih(isoTarih(e.bit))})\n\n` + gruplar.map(g => `${g.sa}\n` + g.kisiler.map(x => `${x.ad.toLocaleUpperCase('tr')}\t${x.saat.join(' / ')}`).join('\n')).join('\n\n');
   try {
     if (navigator.clipboard && window.ClipboardItem) {
       await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([duz], { type: 'text/plain' }) })]);
@@ -627,6 +628,91 @@ function aksamKontrolCiz(cms) {
   h += tablo('Saati dışında molada', renk.mor, grup('mor'), 'Saati dışında molaya çıkan yok.');
   h += tablo('Saatinde molada', renk.yesil, grup('yesil'), 'Şu an akşam molasında olan yok.');
   return h;
+}
+
+/** Akşam molaları tablosu: kişi başına tek satır, 1. molaya göre gruplu; 2. molası standart dışı (dakikası farklı) olan hücre koyu */
+function aksamSatirlar(e) {
+  const m = new Map();
+  e.kisiler.forEach(k => { const key = k.sicil || k.ad; if (!m.has(key)) m.set(key, { ad: k.ad, saat: [] }); m.get(key).saat.push(k.saat); });
+  const kisiler = [...m.values()].map(x => ({ ...x, saat: x.saat.filter(Boolean).sort() })).filter(x => x.saat.length);
+  const n = Math.max(1, ...kisiler.map(x => x.saat.length));
+  const gruplar = [...new Set(kisiler.map(x => x.saat[0]))].sort().map(sa => ({ sa, kisiler: kisiler.filter(x => x.saat[0] === sa).sort((a, b) => a.ad.localeCompare(b.ad, 'tr')) }));
+  const farkli = (x, j) => j > 0 && x.saat[j] && x.saat[j].slice(3) !== x.saat[0].slice(3);
+  return { kisiler, n, gruplar, farkli };
+}
+function aksamMailHtml(e) {
+  const F = 'font-family:Segoe UI,Arial,sans-serif', sure = Number(e.sure) || 10;
+  const fc = (r, t, k) => `<font color="#${r}">${k ? '<b>' + t + '</b>' : t}</font>`;
+  const { kisiler, n, gruplar, farkli } = aksamSatirlar(e);
+  const tum = [...new Set(e.kisiler.map(k => k.saat))].sort();
+  const tarih = `${trTarih(isoTarih(e.bas))} – ${trTarih(isoTarih(e.bit))}`;
+  let o = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f6"><tr><td align="center" style="padding:0">`;
+  o += `<table role="presentation" width="760" cellpadding="0" cellspacing="0" style="max-width:760px;width:100%;background:#ffffff;border:1px solid #d5dde6">`;
+  o += `<tr><td style="background:#185FA5;height:6px;line-height:6px;font-size:1px">&nbsp;</td></tr>`;
+  o += `<tr><td style="background:#E6F1FB;padding:18px 24px;border-bottom:1px solid #B5D4F4;${F}"><div style="font-size:12px;letter-spacing:.5px;color:#185FA5"><font color="#185FA5"><b>${esc(metin(ST, 'baslik'))}</b></font></div><div style="font-size:22px;font-weight:bold;margin-top:2px;color:#042C53"><font color="#042C53"><b>AKŞAM MOLALARI</b></font></div><div style="font-size:14px;margin-top:2px;color:#0C447C"><font color="#0C447C">${tarih}</font></div></td></tr>`;
+  o += `<tr><td style="padding:16px 16px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="6"><tr>`;
+  [['Toplam personel', kisiler.length], ['Mola saati', tum.length], ['Saat aralığı', tum.length ? `${tum[0]} – ${saatYaz(dk(tum[tum.length - 1]) + sure)}` : '—'], ['Mola süresi', sure + ' dk']].forEach(([l, v]) => {
+    o += `<td width="25%" style="background:#f4f6f9;border:1px solid #e1e7ee;padding:10px 12px;${F}"><div style="font-size:11px;color:#6b7785">${l}</div><div style="font-size:20px;font-weight:bold;color:#1d2733;margin-top:2px">${esc(v)}</div></td>`; });
+  o += `</tr></table></td></tr>`;
+  const th = `background:#D3DDE8;font-size:11px;font-weight:bold;padding:7px 4px;border:1px solid #9fb0c2;text-align:center;${F}`;
+  const kenar = 'border-top:1px solid #9fb0c2;border-bottom:1px solid #9fb0c2;border-left:2px solid #8597aa;border-right:2px solid #8597aa';
+  o += `<tr><td style="padding:12px 22px 4px;${F}"><div style="font-size:15px;font-weight:bold;color:#1d2733">Personel listesi</div></td></tr>`;
+  o += `<tr><td style="padding:6px 22px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">`;
+  o += `<tr><td style="${th}">${fc('1d2733', 'MOLA SAATİ', 1)}</td><td style="${th};text-align:left">${fc('1d2733', 'İSİM SOYİSİM', 1)}</td>${Array.from({ length: n }, (_, j) => `<td style="${th}">${fc('1d2733', (j + 1) + '. MOLA', 1)}</td>`).join('')}</tr>`;
+  gruplar.forEach((g, i) => {
+    const [d, bg] = renk(i), [orta, koyu] = ORTA[i % ORTA.length];
+    g.kisiler.forEach((x, r) => {
+      const z = r % 2 ? '#' + bg : '#ffffff';
+      o += `<tr>` + (r === 0 ? `<td rowspan="${g.kisiler.length}" style="background:#${orta};font-size:14px;border:1px solid #9fb0c2;text-align:center;width:90px;${F}">${fc(koyu, g.sa, 1)}<div style="font-size:11px;margin-top:2px">${fc(koyu, g.kisiler.length + ' kişi')}</div></td>` : '')
+        + `<td style="background:${z};font-size:12px;padding:5px 8px;${kenar};white-space:nowrap;${F}">${fc('1d2733', esc(x.ad.toLocaleUpperCase('tr')), 1)}</td>`
+        + Array.from({ length: n }, (_, j) => { const sa = x.saat[j], fk = farkli(x, j); return `<td style="background:${fk ? '#' + orta : z};font-size:12px;padding:5px 6px;${kenar};text-align:center;white-space:nowrap;${F}">${fc(fk ? koyu : '1d2733', sa ? sa + ' – ' + saatYaz(dk(sa) + sure) : '—', 1)}</td>`; }).join('') + `</tr>`;
+    });
+    o += `<tr><td colspan="${2 + n}" style="background:#${d};height:6px;line-height:6px;font-size:1px">&nbsp;</td></tr>`;
+  });
+  o += `</table></td></tr>`;
+  o += `<tr><td style="padding:12px 22px;font-size:12px;color:#6b7785;${F}"><font color="#6b7785">${esc(e.dipnot || '')}</font></td></tr>`;
+  return o + `</table></td></tr></table>`;
+}
+/** Akşam molaları Excel'i: görünümle aynı (kişi başına tek satır, 1. molaya göre gruplu) */
+function aksamExcel(e) {
+  const { kisiler, n, gruplar, farkli } = aksamSatirlar(e), sure = Number(e.sure) || 10, K = 2 + n;
+  const rows = [], st = [], merges = [];
+  const ekle = (r, tur, i, x) => { rows.push(r.concat(new Array(Math.max(0, K - r.length)).fill(''))); st.push({ tur, i, x }); };
+  ekle([metin(ST, 'baslik')], 'baslik'); ekle([`AKŞAM MOLALARI · ${trTarih(isoTarih(e.bas))} – ${trTarih(isoTarih(e.bit))} · ${kisiler.length} kişi · ${sure} dk`], 'tarih');
+  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: K - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: K - 1 } });
+  ekle([], 'ayir0');
+  ekle(['MOLA SAATİ', 'İSİM SOYİSİM', ...Array.from({ length: n }, (_, j) => (j + 1) + '. MOLA')], 'bas');
+  gruplar.forEach((g, i) => {
+    const bas = rows.length;
+    g.kisiler.forEach((x, r) => ekle([`${g.sa} (${g.kisiler.length} kişi)`, x.ad.toLocaleUpperCase('tr'), ...Array.from({ length: n }, (_, j) => x.saat[j] ? x.saat[j] + ' - ' + saatYaz(dk(x.saat[j]) + sure) : '—')], r % 2 ? 'kisi2' : 'kisi', i, x));
+    if (rows.length - 1 > bas) merges.push({ s: { r: bas, c: 0 }, e: { r: rows.length - 1, c: 0 } });
+    ekle([], 'ayir', i);
+  });
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!merges'] = merges;
+  ws['!cols'] = [{ wch: 16 }, { wch: 28 }, ...Array.from({ length: n }, () => ({ wch: 15 }))];
+  ws['!rows'] = st.map(x => x.tur === 'ayir' ? { hpt: 6 } : x.tur === 'ayir0' ? { hpt: 10 } : x.tur === 'baslik' ? { hpt: 24 } : { hpt: 18 });
+  const ince = { style: 'thin', color: { rgb: '9FB0C2' } }, border = { top: ince, bottom: ince, left: ince, right: ince };
+  const font = { name: 'Calibri', sz: 10, color: { rgb: '1D2733' } }, orta = { horizontal: 'center', vertical: 'center', wrapText: true };
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < K; c++) {
+    const a = XLSX.utils.encode_cell({ r, c }); if (!ws[a]) ws[a] = { t: 's', v: '' };
+    const { tur, i, x } = st[r];
+    const [d, bg] = i == null ? [] : renk(i), [or, ko] = i == null ? [] : ORTA[i % ORTA.length];
+    let y = { font, alignment: orta, border };
+    if (tur === 'baslik') y = { font: { ...font, sz: 14, bold: true, color: { rgb: '185FA5' } }, alignment: { vertical: 'center' }, fill: { fgColor: { rgb: 'E6F1FB' } } };
+    else if (tur === 'tarih') y = { font: { ...font, sz: 12, color: { rgb: '0C447C' } }, fill: { fgColor: { rgb: 'E6F1FB' } } };
+    else if (tur === 'ayir0') y = {};
+    else if (tur === 'bas') y = { ...y, font: { ...font, bold: true }, fill: { fgColor: { rgb: 'D3DDE8' } } };
+    else if (tur === 'ayir') y = { fill: { fgColor: { rgb: d } } };
+    else if (c === 0) y = { ...y, font: { ...font, bold: true, color: { rgb: ko } }, fill: { fgColor: { rgb: or } } };
+    else if (c === 1) y = { ...y, font: { ...font, bold: true }, alignment: { ...orta, horizontal: 'left' }, fill: { fgColor: { rgb: tur === 'kisi2' ? bg : 'FFFFFF' } } };
+    else { const fk = farkli(x, c - 2); y = { ...y, font: { ...font, bold: true, color: { rgb: fk ? ko : '1D2733' } }, fill: { fgColor: { rgb: fk ? or : tur === 'kisi2' ? bg : 'FFFFFF' } } }; }
+    ws[a].s = y;
+  }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Akşam Molaları');
+  XLSX.writeFile(wb, `Aksam_Molalari_${trTarih(isoTarih(e.bas))}.xlsx`);
+  toast('Akşam molaları indirildi.');
 }
 
 let AK_TASLAK = null;
@@ -1288,6 +1374,7 @@ function excelYaz(p, monday, dosyaAdi) {
 }
 $('disariBtn').onclick = () => {
   if (!ST || !xlsxVar()) return;
+  if (AK_GORUNUM && !AK_TASLAK && aksamKayitli()) { const e = aksamMailVeri(), q = normAd($('ara').value || ''); if (q) e.kisiler = e.kisiler.filter(k => normAd(k.ad).includes(q)); aksamExcel(e); return; }
   if (yeniMi(goruntu)) { gunExcel(gunSec); return; }
   excelYaz(haftaPlani(ST, goruntu), goruntu, `Mola_Plani_${iso(goruntu).replace(/-/g, '')}.xlsx`);
   toast('İndirildi. Değiştirip İçeri aktar ile bu haftaya yükleyebilirsin.');
