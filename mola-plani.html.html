@@ -567,6 +567,68 @@ async function aksamKopyala() {
   toast(ok ? 'Kopyalandı. Outlook\'ta yeni maile Ctrl+V ile yapıştır.' : 'Kopyalanamadı. Tabloyu seçip elle kopyala.');
 }
 
+/** Mola kontrol → 🌙 Akşam molaları görünümü: saat kartları, kişi listesi, CMS'e göre sonuç */
+let AK_SECILI = new Set();
+function aksamSaatSec(sa) { AK_SECILI.has(sa) ? AK_SECILI.delete(sa) : AK_SECILI.add(sa); kontrolCiz(); }
+function aksamKontrolCiz(cms) {
+  const ref = (cms && cms.zaman) || new Date(), simdi = ref.getHours() * 60 + ref.getMinutes(), sure = aksamSure();
+  const yokG = YOK && YOK.tarih === iso(ref);
+  // Bugün akşam molası olan kişi-saatler (o gün 10–19 çalışan ve MANUEL hücresi olanlar)
+  const satirlar = [];
+  ST.kisiler.forEach(k => {
+    const p = gunPlani(k, ref), v = vsSaat(p.sab), sat = v && v.saatler[p.g - 1];
+    if (!sat || !sat.includes('MANUEL')) return;
+    const l = aksamKisi(k, ref), y = yokG ? yoklamaBul(k.ad) : null;
+    const gelmedi = !!(y && y.gelmedi) || !p.calisiyor;
+    if (!l.length) satirlar.push({ k, saat: null, gelmedi });
+    l.forEach(saat => satirlar.push({ k, saat, gelmedi }));
+  });
+  const s = cms ? karsilastir(cms) : null, sonuc = new Map();   // anahtar: sicil|saat
+  const anahtar = (k, sa) => k.sicil + '|' + sa;
+  if (s) {
+    const isle = (l, r, y) => l.filter(x => x.dl && x.dl.aksam).forEach(x => { const k = ST.kisiler.find(p => p.ad === x.ad); if (k) sonuc.set(anahtar(k, saatYaz(x.dl.bas)), [r, y, x]); });
+    isle(s.cikmayan, 'kirmizi', 'Molaya çıkmamış'); isle(s.asim, 'turuncu', 'Süresini aşmış'); isle(s.dogru, 'yesil', 'Saatinde molada');
+    // Saati dışında molada: akşam molası olan biri 17:00'den sonra planlı olmayan bir zamanda molada
+    s.planDisi.forEach(x => {
+      const k = ST.kisiler.find(p => p.ad === x.ad); if (!k) return;
+      const l = aksamKisi(k, ref); if (!l.length) return;
+      const cik = simdi - Math.round(x.sure / 60); if (cik < dk(l[0]) - 40) return;
+      const yakin = l.slice().sort((a, b) => Math.abs(dk(a) - cik) - Math.abs(dk(b) - cik))[0];
+      sonuc.set(anahtar(k, yakin), ['mor', 'Saati dışında molada', x]);
+    });
+  }
+  const ajan = k => { if (!cms) return null; return (k.cms && cms.ajanlar.find(a => a.no === String(k.cms))) || cms.ajanlar.find(a => adSoyadBenzer(normAd(a.ad), normAd(k.ad))) || null; };
+  satirlar.forEach(x => { x.a = ajan(x.k); x.r = x.saat ? sonuc.get(anahtar(x.k, x.saat)) || null : null; });
+  const saatler = [...new Set(satirlar.filter(x => x.saat).map(x => x.saat))].sort();
+  const kisiSay = new Set(satirlar.map(x => x.k.sicil)).size, eksik = satirlar.filter(x => !x.saat && !x.gelmedi);
+  let h = `<div class="ek-bas"><div><b>🌙 Akşam molaları</b> · ${trTarih(ref)} · ${kisiSay} kişi · ${sure} dk${eksik.length ? ` · <b style="color:#A32D2D">${eksik.length} kişinin saati girilmemiş</b>` : ''}</div>
+    <span class="satir"><button class="kucuk" onclick="kontrolKapat();aksamAc()">Listeyi aç</button><button class="kucuk" onclick="kontrolKapat();aksamAc(true)">Düzenle</button></span></div>`;
+  h += `<div class="k-not" style="margin-top:8px">${cms ? `CMS saati: <b>${pad(ref.getHours())}:${pad(ref.getMinutes())}</b> · ` : ''}Saatin kişilerini görmek için kartına bas (birden fazla seçebilirsin).</div>`;
+  h += `<div class="e-ozet">${saatler.map(sa => {
+    const bas = dk(sa), bit = bas + sure, simdiMi = simdi >= bas && simdi < bit, us = satirlar.filter(x => x.saat === sa);
+    const molada = us.filter(x => x.r && (x.r[0] === 'yesil' || x.r[0] === 'turuncu')).length, sorun = us.filter(x => x.r && x.r[0] !== 'yesil').length, yok = us.filter(x => x.gelmedi).length;
+    return `<button class="e-ozet-k${simdiMi ? ' simdi' : ''}${AK_SECILI.has(sa) ? ' secili' : ''}" onclick="aksamSaatSec('${sa}')"><b>${sa} – ${saatYaz(bit)} ${AK_SECILI.has(sa) ? '▾' : '▸'}</b><span>${simdiMi ? '<b>şu an</b> · ' : simdi >= bit ? 'bitti · ' : ''}${us.length} kişi${yok ? ` · ${yok} bugün yok` : ''}${cms ? ` · ${molada} molada${sorun ? ` · <b style="color:#A32D2D">${sorun} sorun</b>` : ''}` : ''}</span></button>`;
+  }).join('')}</div>`;
+  const durumH = x => x.gelmedi ? '<span class="k-not">bugün yok</span>' : x.a ? `<span class="etiket ${x.a.tur}">${esc(x.a.durum)}</span> <span class="k-not">${x.a.sure ? Math.round(x.a.sure / 60) + ' dk' : ''}</span>` : cms ? '<span class="k-not">CMS\'te yok</span>' : '';
+  const renk = { kirmizi: '#E24B4A', turuncu: '#EF9F27', yesil: '#639922', mor: '#7F77DD' };
+  const sonucH = x => x.r ? `<span style="color:${renk[x.r[0]]};font-weight:600">${x.r[1]}</span>` : '';
+  saatler.filter(sa => AK_SECILI.has(sa)).forEach(sa => {
+    const us = satirlar.filter(x => x.saat === sa).sort((a, b) => a.k.ad.localeCompare(b.k.ad, 'tr'));
+    h += `<div class="e-plan"><div class="e-plan-bas"><b>${sa} – ${saatYaz(dk(sa) + sure)}</b> · ${us.length} kişi</div>
+      <table class="d-tablo" style="max-width:none"><tr><th>#</th><th>Personel</th><th>Grup</th>${cms ? '<th>CMS durumu</th><th>Sonuç</th>' : ''}</tr>
+      ${us.map((x, i) => `<tr><td class="k-not">${i + 1}</td><td><b>${esc(gorunurAd(x.k.ad))}</b></td><td class="k-not">${esc(gEtiket(gunPlani(x.k, ref)))}</td>${cms ? `<td>${durumH(x)}</td><td>${sonucH(x)}</td>` : ''}</tr>`).join('')}</table></div>`;
+  });
+  if (eksik.length) h += `<div class="k-not" style="margin-top:8px;color:#A32D2D">Saati girilmemiş: ${eksik.map(x => esc(gorunurAd(x.k.ad))).join(' · ')}</div>`;
+  if (!cms) return h + `<div class="k-not" style="margin-top:8px">Kontrol için CMS ekranını yukarıdaki kutuya yapıştır.</div>`;
+  const grup = r => satirlar.filter(x => x.r && x.r[0] === r);
+  const tablo = (bas, rk, l, bos) => `<div class="k-bolum"><h4><i style="background:${rk}"></i>${bas} (${l.length})</h4>${l.length ? `<table class="k-tablo"><tr><th>Personel</th><th>Akşam molası</th><th>CMS durumu</th><th>Açıklama</th></tr>${l.sort((a, b) => a.saat.localeCompare(b.saat) || a.k.ad.localeCompare(b.k.ad, 'tr')).map(x => `<tr><td><b>${esc(gorunurAd(x.k.ad))}</b></td><td>${x.saat} – ${saatYaz(dk(x.saat) + sure)}</td><td>${durumH(x)}</td><td class="k-not">${esc(x.r[2].aciklama || '')}</td></tr>`).join('')}</table>` : `<div class="k-not">${bos}</div>`}</div>`;
+  h += tablo('Molaya çıkmamış', renk.kirmizi, grup('kirmizi'), 'Saati gelip de çıkmayan yok.');
+  h += tablo('Süresini aşmış', renk.turuncu, grup('turuncu'), 'Süresini aşan yok.');
+  h += tablo('Saati dışında molada', renk.mor, grup('mor'), 'Saati dışında molaya çıkan yok.');
+  h += tablo('Saatinde molada', renk.yesil, grup('yesil'), 'Şu an akşam molasında olan yok.');
+  return h;
+}
+
 let AK_TASLAK = null;
 function aksamAc(duzenle) {
   if (!ST || !YENI()) return;
@@ -1912,12 +1974,12 @@ async function ekMolaKopyala() {
 /** Bir kişinin o günkü planlı molaları: [{bas, bit, tur, ad}] (dakika). Yeni düzende o günkü vardiyasına göre. */
 function kisiDilimleri(k, gun) {
   const p = gunPlani(k, gun), v = vsSaat(p.sab) || { basliklar: ST.basliklar, saatler: ST.saatler };
-  const satir = kisiSatir(k, gun, v.saatler[p.g - 1] || []);
+  const orj = v.saatler[p.g - 1] || [], satir = kisiSatir(k, gun, orj);
   return { g: gEtiket(p), dilimler: v.basliklar.map((b, j) => {
     const parca = String(satir[j] || '').split('-');
     const bas = dk(parca[0]), bit = dk(parca[1] || '');
     const y = yemekMi(b, satir[j]);
-    return bas == null || bit == null ? null : { bas, bit, ad: y ? 'YEMEK' : b, tur: y ? 'yemek' : 'mola' };
+    return bas == null || bit == null ? null : { bas, bit, ad: y ? 'YEMEK' : b, tur: y ? 'yemek' : 'mola', aksam: orj[j] === 'MANUEL' };
   }).filter(Boolean) };
 }
 
@@ -1974,12 +2036,13 @@ function karsilastir(cms) {
       }
       const hak = (d.bit - d.bas) * 60;
       if (d.herTur) satir.ek = d;
+      satir.dl = d;
       if (a.sure > hak + TOLERANS_DK * 60) asim.push({ ...satir, aciklama: `${d.ad} ${saatYaz(d.bas)}–${saatYaz(d.bit)} · hakkı ${d.bit - d.bas} dk, ${Math.round((a.sure - hak) / 60)} dk fazla` });
       else dogru.push({ ...satir, aciklama: `${d.ad} ${saatYaz(d.bas)}–${saatYaz(d.bit)}` });
       return;
     }
     const simdiki = dilimler.find(d => simdi >= d.bas + TOLERANS_DK && simdi < d.bit);
-    if (simdiki) cikmayan.push({ ...satir, kTur: simdiki.tur, ek: simdiki.herTur ? simdiki : null, aciklama: `${simdiki.ad} ${saatYaz(simdiki.bas)}–${saatYaz(simdiki.bit)} · ${simdi - simdiki.bas} dk geçti` });
+    if (simdiki) cikmayan.push({ ...satir, dl: simdiki, kTur: simdiki.tur, ek: simdiki.herTur ? simdiki : null, aciklama: `${simdiki.ad} ${saatYaz(simdiki.bas)}–${saatYaz(simdiki.bit)} · ${simdi - simdiki.bas} dk geçti` });
     else if (a.tur === 'diger') digerDurum.push({ ...satir, aciklama: '' });
   });
   const vdN = vardiyaDisi.map(k => k.n);
@@ -2305,9 +2368,10 @@ function ekipSil() {
 function gorunumSatiri() {
   if (EKIP_TASLAK) return ekipDuzenHtml();
   if (kGorunum === 'ek') kGorunum = 'salon';
+  if (kGorunum === 'aksam' && !(YENI() && ST.aksam)) kGorunum = 'salon';
   if (kGorunum === 'ekip' && !ekipVar()) kGorunum = 'salon';
   const b = (g, y) => `<button class="${kGorunum === g ? 'aktif' : ''}" onclick="gorunumSec('${g}')">${y}</button>`;
-  let h = `<div class="satir e-gorunum"><span class="k-not">Görünüm:</span>${b('salon', 'Tüm salon (mola planı)')}`;
+  let h = `<div class="satir e-gorunum"><span class="k-not">Görünüm:</span>${b('salon', 'Tüm salon (mola planı)')}${YENI() && ST.aksam ? b('aksam', '🌙 Akşam molaları') : ''}`;
   if (ekipVar()) h += b('ekip', `Ekibim (${ST.ekip.length})`) + `<button class="kucuk" onclick="ekipDuzenAc()">Ekibi düzenle</button><button class="kucuk" title="Liste silinmez; ana plan herkes için normal çalışır" onclick="if(confirm('Ekip takibi bitirilsin mi? Liste saklanır, istediğinde Takibi tekrar başlat ile açarsın.'))ekipAcKapa(false)">Takibi bitir</button>`;
   else if (ekipTanimli()) h += `<span class="k-not">Ekip takibi kapalı (${ST.ekip.length} kişi)</span><button class="kucuk" onclick="ekipAcKapa(true)">Takibi tekrar başlat</button><button class="kucuk" onclick="ekipDuzenAc()">Düzenle</button>`;
   else h += `<button class="kucuk" onclick="ekipDuzenAc()">+ Ekibimi tanımla</button>`;
@@ -2429,7 +2493,8 @@ function kontrolCiz() {
     <textarea id="k_kutu" rows="2" placeholder="CMS ekranını buraya yapıştır" style="width:100%;margin-top:10px;font:inherit;font-size:13px;padding:8px;border:1px solid var(--br);border-radius:6px"></textarea>`;
   h += aksamKontrolSatiri();
   h += gorunumSatiri();
-  if (kGorunum === 'ekip' && ekipVar() && !EKIP_TASLAK) h += ekipCiz(sonCms);
+  if (kGorunum === 'aksam' && YENI() && !EKIP_TASLAK) h += aksamKontrolCiz(sonCms);
+  else if (kGorunum === 'ekip' && ekipVar() && !EKIP_TASLAK) h += ekipCiz(sonCms);
   else if (sonCms) {
     const s0 = karsilastir(sonCms);
     const ekAyri = ekMolaGecerli(s0.ref), ekS = l => ekAyri ? l.filter(x => !x.ek) : l;
