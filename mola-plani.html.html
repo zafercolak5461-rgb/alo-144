@@ -514,7 +514,12 @@ function kisiSatir(k, gun, satir) {
 function aksamEksik(gun) {
   if (!YENI() || !yeniMi(gun)) return [];
   return ST.kisiler.map(k => { const p = gunPlani(k, gun), v = vsSaat(p.sab); const s = v && v.saatler[p.g - 1]; const n = s ? s.filter(c => c === 'MANUEL').length : 0; return { k, p, n, var: aksamKisi(k, gun).length }; })
-    .filter(x => x.n && x.var < x.n);
+    .filter(x => x.n && x.var < x.n && x.p.calisiyor && !aksamGelmedi(x.k, gun));
+}
+/** O günün yoklamasında "bugün yok" (rapor, izin vb.) görünen kişi akşam uyarısına girmez */
+function aksamGelmedi(k, gun) {
+  if (!YOK || YOK.tarih !== iso(gun)) return false;
+  const y = yoklamaBul(k.ad); return !!(y && y.gelmedi);
 }
 function aksamKontrolSatiri() {
   if (!YENI()) return '';
