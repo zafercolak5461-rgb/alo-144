@@ -11100,6 +11100,14 @@ const KOPUK_SHEET_ID = "1c_UbNhrzunhYFkGfXEyMTvvfDhT3a1hkoLdJXy9tl1w";
 const KOPUK_REGIONS = ['OSMANİYE', 'AYDIN', 'AFYON', 'GAZİANTEP'];
 
 const HEATMAP_COLORS = ['#1F2A3D', '#3a3320', '#6b4a1f', '#a56b1f', '#e8a53d'];
+// Isı haritası yazı rengi: zemine göre en yüksek kontrastı veren renk (beyaz ya da siyah)
+function heatTextColor(hex){
+  const h = String(hex || '').replace('#','');
+  if (h.length !== 6) return null;
+  const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  const L = 0.2126 * lin(parseInt(h.slice(0,2),16)) + 0.7152 * lin(parseInt(h.slice(2,4),16)) + 0.0722 * lin(parseInt(h.slice(4,6),16));
+  return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#FFFFFF' : '#1A1A1A';
+}
 
 let CALLS_ROWS = [];     // {date, cevap, gelen, kacan, talep}
 let GTD_ROWS = [];       // {date, il, values:[...], toplam}
@@ -11813,8 +11821,8 @@ function renderHeatmap(series, wrapId){
     html += `<tr><td style="font-size:12px; font-weight:700; color:var(--text); padding:4px 8px;">${y}</td>`;
     matrix[y].forEach((v, mIdx) => {
       const bg = colorFor(v);
-      const strong = maxVal && (v / maxVal) > 0.55;
-      html += `<td style="text-align:center; padding:8px 4px; border-radius:4px; background:${bg}; font-size:11px; font-family:'IBM Plex Mono',monospace; color:${strong ? '#1a1a1a' : 'var(--text-dim)'};" title="${DATE_FILTER_MONTH_NAMES[mIdx]} ${y}: ${Math.round(v).toLocaleString('tr-TR')}">${v ? Math.round(v).toLocaleString('tr-TR') : '—'}</td>`;
+      const fg = (bg !== 'transparent' && heatTextColor(bg)) || 'var(--text-dim)';
+      html += `<td style="text-align:center; padding:8px 4px; border-radius:4px; background:${bg}; font-size:11px; font-weight:700; font-family:'IBM Plex Mono',monospace; color:${fg};" title="${DATE_FILTER_MONTH_NAMES[mIdx]} ${y}: ${Math.round(v).toLocaleString('tr-TR')}">${v ? Math.round(v).toLocaleString('tr-TR') : '—'}</td>`;
     });
     html += '</tr>';
   });
@@ -12420,13 +12428,13 @@ async function presAnalizGenerate(from, to){
     const { years, matrix, maxVal } = computeHeatmapMatrix(gtdSeries);
     const heatColorsHex = ['1F2A3D','3A3320','6B4A1F','A56B1F','E8A53D']; // HEATMAP_COLORS ile aynı, # olmadan
     function colorFor(v){ if (!v || !maxVal) return 'FFFFFF'; return heatColorsHex[Math.min(4, Math.floor((v/maxVal)*5))]; }
-    function textColorFor(v){ return (maxVal && (v/maxVal) > 0.55) ? '1A1A1A' : '5D6572'; }
+    function textColorFor(v){ const bg = colorFor(v); return bg === 'FFFFFF' ? '5D6572' : heatTextColor(bg).replace('#',''); }
 
     if (years.length){
       const header = ['Yıl', ...DATE_FILTER_MONTH_NAMES.map(m => m.slice(0,3))].map(t => ({ text: t, options: { bold:true, fill:{color:'4FC3F7'}, color:NAVY, align:'center', fontSize:8 } }));
       const bodyRows = years.slice(0, 6).map(y => [
         { text: String(y), options: { bold: true, fontSize: 9, color: NAVY } },
-        ...matrix[y].map(v => ({ text: v ? Math.round(v).toLocaleString('tr-TR') : '—', options: { align:'center', fontSize: 8, fill: { color: colorFor(v) }, color: textColorFor(v) } }))
+        ...matrix[y].map(v => ({ text: v ? Math.round(v).toLocaleString('tr-TR') : '—', options: { align:'center', fontSize: 8, bold: true, fill: { color: colorFor(v) }, color: textColorFor(v) } }))
       ]);
       s.addTable([header, ...bodyRows], { x: 0.3, y: 0.9, w: 12.7, border: { type:'solid', color: LINE, pt: 0.4 }, fontFace: 'Consolas', rowH: 0.45 });
     } else {
