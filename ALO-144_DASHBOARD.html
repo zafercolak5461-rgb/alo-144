@@ -11099,7 +11099,7 @@ const GTD_RANGE = "Sayfa1!A1:Z20000";
 const KOPUK_SHEET_ID = "1c_UbNhrzunhYFkGfXEyMTvvfDhT3a1hkoLdJXy9tl1w";
 const KOPUK_REGIONS = ['OSMANİYE', 'AYDIN', 'AFYON', 'GAZİANTEP'];
 
-const HEATMAP_COLORS = ['#1F2A3D', '#3a3320', '#6b4a1f', '#a56b1f', '#e8a53d'];
+const HEATMAP_COLORS = ['#FFFFFF', '#FFF7E6', '#FDE7C2', '#F9C97A', '#F0A83C']; // açık (pastel) skala: beyaz → krem → turuncu
 // Isı haritası yazı rengi: zemine göre en yüksek kontrastı veren renk (beyaz ya da siyah)
 function heatTextColor(hex){
   const h = String(hex || '').replace('#','');
@@ -11822,7 +11822,7 @@ function renderHeatmap(series, wrapId){
     matrix[y].forEach((v, mIdx) => {
       const bg = colorFor(v);
       const fg = (bg !== 'transparent' && heatTextColor(bg)) || 'var(--text-dim)';
-      html += `<td style="text-align:center; padding:8px 4px; border-radius:4px; background:${bg}; font-size:11px; font-weight:700; font-family:'IBM Plex Mono',monospace; color:${fg};" title="${DATE_FILTER_MONTH_NAMES[mIdx]} ${y}: ${Math.round(v).toLocaleString('tr-TR')}">${v ? Math.round(v).toLocaleString('tr-TR') : '—'}</td>`;
+      html += `<td style="text-align:center; padding:8px 4px; border-radius:4px; background:${bg}; border:1px solid ${bg !== 'transparent' ? '#E5E7EB' : 'transparent'}; font-size:11px; font-weight:700; font-family:'IBM Plex Mono',monospace; color:${fg};" title="${DATE_FILTER_MONTH_NAMES[mIdx]} ${y}: ${Math.round(v).toLocaleString('tr-TR')}">${v ? Math.round(v).toLocaleString('tr-TR') : '—'}</td>`;
     });
     html += '</tr>';
   });
@@ -12426,9 +12426,9 @@ async function presAnalizGenerate(from, to){
     s.addText(gtdLabel() + ' — Aylık Yoğunluk (Yıl × Ay)', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 18, color: NAVY, bold: true });
 
     const { years, matrix, maxVal } = computeHeatmapMatrix(gtdSeries);
-    const heatColorsHex = ['1F2A3D','3A3320','6B4A1F','A56B1F','E8A53D']; // HEATMAP_COLORS ile aynı, # olmadan
+    const heatColorsHex = HEATMAP_COLORS.map(c => c.replace('#','').toUpperCase()); // HEATMAP_COLORS ile aynı, # olmadan
     function colorFor(v){ if (!v || !maxVal) return 'FFFFFF'; return heatColorsHex[Math.min(4, Math.floor((v/maxVal)*5))]; }
-    function textColorFor(v){ const bg = colorFor(v); return bg === 'FFFFFF' ? '5D6572' : heatTextColor(bg).replace('#',''); }
+    function textColorFor(v){ return (!v || !maxVal) ? '5D6572' : heatTextColor(colorFor(v)).replace('#',''); }
 
     if (years.length){
       const header = ['Yıl', ...DATE_FILTER_MONTH_NAMES.map(m => m.slice(0,3))].map(t => ({ text: t, options: { bold:true, fill:{color:'4FC3F7'}, color:NAVY, align:'center', fontSize:8 } }));
