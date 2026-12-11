@@ -6634,6 +6634,100 @@ function renderComparison(){
   ktcChart.render();
 }
 
+// ----- Hazır Raporlar üreticileri (12.12.2026): Köpük › Bölge Görünümü, Aylık Özet, Bölgeler Arası Kıyaslama.
+// Ekrandaki seçimlerin (bölge düğmesi, tarih, seçili aylar, kıyaslama bölgeleri) aynısı kartta seçilir; ekrana dokunulmaz:
+// tablo seçilenle bir an çizilir, Excel alınır, ekran kendi seçimiyle yeniden çizilir. Veri yüklü değilse Yenile'deki gibi
+// dört bölge + GENEL (geçmiş dönem) okunur ve ekran da çizilir.
+async function hrKtVeri(){
+  if (REGIONS.every(r => REGION_DATA[r])) return;
+  await Promise.all([...REGIONS.map(r => loadRegion(r, true, { silent: true })), loadHistoricalGenel()]);
+  const eksik = REGIONS.filter(r => !REGION_DATA[r]).map(r => REGION_LABELS[r]);
+  if (eksik.length) throw new Error(`Köpük verisi okunamadı: ${eksik.join(', ')}.`);
+  try {
+    const d = getActiveData();
+    ktStatusDot.className = 'dot';
+    ktStatusText.textContent = `Bağlantı başarılı, ${d ? d.allRows.length : 0} kayıt`;
+    switchRegionView(); ktCompareFilter.populateYearMonth(); ktCompareFilter.reapplyLast(); renderCompareChips();
+  } catch(e){ console.warn('Köpük ekranı:', e); }
+}
+function hrKtFiltre(secim, ad){
+  const f = secim.filtreler || {};
+  const k = Object.keys(f).find(x => x.toLocaleUpperCase('tr-TR') === ad);
+  return k ? f[k] : undefined;
+}
+function hrKtBolge(secim){ const b = hrKtFiltre(secim, 'BÖLGE'); return b && REGION_LABELS[b] ? b : 'GENEL'; }
+function hrKtTarih(secim){
+  const a = String(secim.bas || '').slice(0, 10), b = String(secim.bit || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) throw new Error('Başlangıç ve bitiş seçin.');
+  return a <= b ? [a, b] : [b, a];
+}
+// Excel'de tarih gerçek tarih, sayımlar binlik ayraçlı sayı (ekrandaki gibi), "—" boş
+function hrKtTurDuzelt(ws, tarihSutunu){
+  for (let c = 1; c <= ws.columnCount; c++){
+    for (let r = 2; r <= ws.rowCount; r++){
+      const cell = ws.getCell(r, c), v = cell.value;
+      if (typeof v === 'string'){
+        const t = v.trim();
+        if (t === '—' || t === '-'){ cell.value = null; continue; }
+        const m = tarihSutunu && c === 1 && t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+        if (m){ cell.value = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); cell.numFmt = 'dd.mm.yyyy'; }
+        continue;
+      }
+      if (typeof v === 'number') cell.numFmt = '#,##0';
+    }
+  }
+}
+window.HAZIR_RAPOR_SECIM = window.HAZIR_RAPOR_SECIM || {};
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+const hrKtBolgeTek = async () => [{ ad: 'Bölge', tur: 'tek', secenekler: ['GENEL', ...REGIONS].map(r => ({ deger: r, ad: REGION_LABELS[r] })), varsayilan: 'GENEL' }];
+window.HAZIR_RAPOR_SECIM['kopuk-bolge'] = hrKtBolgeTek;
+window.HAZIR_RAPOR_SECIM['kopuk-aylik'] = hrKtBolgeTek;
+window.HAZIR_RAPOR_SECIM['kopuk-kiyas'] = async () => [{ ad: 'Bölge', tur: 'coklu', secenekler: REGIONS.map(r => ({ deger: r, ad: REGION_LABELS[r] })), bos: 'Tüm Bölgeler' }];
+window.HAZIR_RAPOR_URET['kopuk-bolge'] = async (secim) => {
+  await hrKtVeri();
+  const [a, b] = hrKtTarih(secim), bas = new Date(a + 'T00:00:00'), bit = new Date(b + 'T23:59:59');
+  const eskiBolge = activeRegion, arama = ktSearchInput.value;
+  try {
+    activeRegion = hrKtBolge(secim); ktSearchInput.value = '';
+    const d = getActiveData();
+    renderRegionTable(d ? d.allRows.filter(r => r.date >= bas && r.date <= bit) : []);
+    return await hrTablodanExcel(document.getElementById('xlsxBolgeGunluk'), 'Bölge Görünümü', ws => hrKtTurDuzelt(ws, true));
+  } finally { activeRegion = eskiBolge; ktSearchInput.value = arama; try { renderRegionTable(ktRegionFilter.getFilteredRows()); } catch(e){} }
+};
+window.HAZIR_RAPOR_URET['kopuk-aylik'] = async (secim) => {
+  await hrKtVeri();
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!a || !b) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const [k1, k2] = a <= b ? [a, b] : [b, a];
+  const eskiBolge = activeRegion, eskiAylar = new Set(SELECTED_MONTHS_KT);
+  try {
+    activeRegion = hrKtBolge(secim);
+    const aylar = getAvailableMonthsKT().filter(mk => mk >= k1 && mk <= k2);
+    if (!aylar.length) throw new Error('Seçilen aylarda veri yok.');
+    SELECTED_MONTHS_KT.clear(); aylar.forEach(mk => SELECTED_MONTHS_KT.add(mk));
+    try { renderMonthlyTableKT(); } catch(e){ console.warn('Köpük Aylık Özet grafiği:', e); }
+    return await hrTablodanExcel(document.getElementById('xlsxAylikOzetKT'), 'Aylık Özet', ws => hrKtTurDuzelt(ws, false));
+  } finally {
+    activeRegion = eskiBolge; SELECTED_MONTHS_KT.clear(); eskiAylar.forEach(mk => SELECTED_MONTHS_KT.add(mk));
+    try { renderMonthlyTableKT(); } catch(e){}
+  }
+};
+window.HAZIR_RAPOR_URET['kopuk-kiyas'] = async (secim) => {
+  await hrKtVeri();
+  const [a, b] = hrKtTarih(secim);
+  const sec = hrKtFiltre(secim, 'BÖLGE'), bolgeler = Array.isArray(sec) && sec.length ? REGIONS.filter(r => sec.includes(r)) : REGIONS.slice();
+  const eskiSecili = new Set(compareSelected), eskiBas = ktcDateFrom.value, eskiBit = ktcDateTo.value, eskiEtiket = ktcRangeLabel.textContent;
+  try {
+    compareSelected = new Set(bolgeler); ktcDateFrom.value = a; ktcDateTo.value = b;
+    try { renderComparison(); } catch(e){ console.warn('Köpük Kıyaslama grafiği:', e); }
+    return await hrTablodanExcel(document.getElementById('xlsxKiyaslama'), 'Bölgeler Arası Kıyaslama', ws => hrKtTurDuzelt(ws, false));
+  } finally {
+    compareSelected = eskiSecili; ktcDateFrom.value = eskiBas; ktcDateTo.value = eskiBit;
+    try { renderComparison(); } catch(e){}
+    ktcRangeLabel.textContent = eskiEtiket;
+  }
+};
+
 // --- Sayfa içi sekme geçişi (Bölge Görünümü / Aylık Özet / Kıyaslama) ---
 document.querySelectorAll('#page-kopuk-talep-dagilimi .tab').forEach(tab => {
   tab.addEventListener('click', () => {
