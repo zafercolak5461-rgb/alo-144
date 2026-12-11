@@ -275,6 +275,15 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-coklu-liste label{ display:flex; gap:8px; align-items:center; padding:3px 2px; cursor:pointer; color:var(--text); }
 .hr-coklu-dug{ display:flex; gap:8px; padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid var(--line); }
 .hr-coklu-dug .y-btn{ flex:1; padding:4px 8px; font-size:11px; }
+/* Grup bandında "Aylar ayrı ▾" listesi (12.12.2026): o gruptaki raporlarda "Aylar ayrı" kutusu çıksın mı (Aylık Sayfa sütunu) */
+.hr-ayliste{ position:relative; margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; }
+.hr-ayliste > summary{ list-style:none; cursor:pointer; border:1px solid rgba(255,255,255,.45); border-radius:6px; padding:3px 10px; font-size:12px; }
+.hr-ayliste > summary:hover{ border-color:currentColor; }
+.hr-ayliste > summary::-webkit-details-marker{ display:none; }
+.hr-ayliste[open]{ z-index:20; }
+.hr-ayliste .hr-coklu-liste{ left:auto; right:0; top:calc(100% + 8px); font-weight:400; font-size:13px; }
+.hr-ayliste .hr-ay-not{ font-size:11px; color:var(--dim); padding:6px 2px 0; border-top:1px solid var(--line); margin-top:4px; }
+.hr-grup > summary .hr-ayliste + .hr-tasi-grup{ margin-left:0; }
 .hr-soluk{ color:var(--dim2); }
 .hr-kart > .hr-kart-durum{ padding:0 16px 10px 38px; min-height:0; }
 .hr-kart > .hr-kart-durum:empty{ display:none; }
@@ -1110,6 +1119,7 @@ async function hrYukle(){
   try {
     const [l, sb] = await Promise.all([hrOku(`'${HR_SEKME}'!A1:Z200`), hrOku(`'${HR_SABLON_SEKME}'!A1:AR200`)]);
     HR.siraSutun = (l[0] || []).findIndex(b => hrAnahtar(b) === 'SIRA');   // ▲▼ taşımada yazılacak sütun
+    HR.aySutun = (l[0] || []).findIndex(b => hrAnahtar(b) === 'AYLIK SAYFA');   // "Aylar ayrı ▾" listesinin yazacağı sütun
     HR.liste = hrTablo(l).filter(r => r['RAPOR'] && r['ÜRETİCİ'] && (r['AKTİF'] === undefined || r['AKTİF'] === '' || dogruMu(r['AKTİF'])))
       .sort((a, b) => (parseFloat(a['SIRA']) || 999) - (parseFloat(b['SIRA']) || 999));
     HR.sablonlar = {};   // üretici → [{ ad, yukleyen, tarih, veri, satir }] (bir rapora birden çok şablon, 11.12.2026)
@@ -1228,6 +1238,7 @@ function hrCiz(){
   if (!HR.liste){ el.innerHTML = ''; return; }
   // Yeniden çizimde (taşıma, şablon yükleme…) kapatılmış gruplar kapalı kalır; ilk açılışta hepsi açık (11.12.2026).
   const kapaliGrup = new Set([...el.querySelectorAll('details.hr-grup:not([open])')].map(d => d.dataset.hrgrup));
+  const acikAyListe = new Set([...el.querySelectorAll('details.hr-ayliste[open]')].map(d => d.closest('[data-hrgrup]').dataset.hrgrup));   // işaretlerken liste açık kalsın
   const gruplar = [];
   HR.liste.forEach((r, i) => {
     const g = r['GRUP'] || 'Diğer';
@@ -1235,6 +1246,7 @@ function hrCiz(){
     x.raporlar.push(i);
   });
   el.innerHTML = gruplar.map((g, gi) => `<details class="hr-grup"${kapaliGrup.has(g.ad) ? '' : ' open'} data-hrgrup="${esc(g.ad)}"><summary>${esc(g.ad)} <span class="hr-say">${g.raporlar.length} rapor</span>
+      <details class="hr-ayliste"><summary title="Hangi raporlarda &quot;Aylar ayrı&quot; kutusu çıksın">Aylar ayrı ▾</summary><div class="hr-coklu-liste"><div class="hr-coklu-dug"><button class="y-btn" data-hraytumu="1">Hepsini Seç</button><button class="y-btn" data-hraytumu="0">Hepsini Sil</button></div>${g.raporlar.map(i => `<label><input type="checkbox" data-hrayrapor="${i}"${hrAySayfaIzin(HR.liste[i]) ? ' checked' : ''}> ${esc(HR.liste[i]['RAPOR'])}</label>`).join('')}<div class="hr-ay-not">İşaretli raporların kartında "Aylar ayrı" kutusu çıkar.</div></div></details>
       <span class="hr-tasi hr-tasi-grup"><button class="hr-ok-btn" data-hrgruptasi="-1" title="Grubu yukarı taşı"${gi === 0 ? ' disabled' : ''}>▲</button><button class="hr-ok-btn" data-hrgruptasi="1" title="Grubu aşağı taşı"${gi === gruplar.length - 1 ? ' disabled' : ''}>▼</button></span></summary><div class="hr-kartlar">` +
     g.raporlar.map((i, ki) => {
       const r = HR.liste[i], ay = hrAyMi(r), v = hrVarsayilan(r), kapali = hrSablonKapali(r), t = hrTercih(r['ÜRETİCİ']);
@@ -1284,6 +1296,7 @@ function hrCiz(){
       </div>`;
     }).join('') + '</div></details>').join('');
   el.querySelectorAll('.hr-kart').forEach(k => { hrKartKutulari(k); hrFiltreCiz(k); if (k.classList.contains('acik')) hrFiltreYukle(k); });
+  el.querySelectorAll('details.hr-grup').forEach(g => { if (acikAyListe.has(g.dataset.hrgrup)) g.querySelector('details.hr-ayliste').open = true; });
 }
 
 // ----- Kart / grup sırası (▲▼, 11.12.2026): sıra RAPOR AYARLARI › HAZIR RAPORLAR › Sıra sütununa yazılır (herkes aynı sırayı görür).
@@ -1309,6 +1322,22 @@ function hrGrupTasi(ad, yon){
   if (i < 0 || j < 0 || j >= g.length) return;
   [g[i], g[j]] = [g[j], g[i]];
   hrSiraUygula(g);
+}
+// ----- "Aylar ayrı ▾" (12.12.2026): grup bandındaki listeden işaretlenen raporlarda kutu çıkar. Seçim HAZIR RAPORLAR ›
+// Aylık Sayfa sütununa yazılır (işaretli → boş, işaretsiz → "Hayır"); ekran hemen değişir, herkes aynı ayarı görür.
+function hrAyAyarla(indeksler, acik){
+  const veri = [];
+  indeksler.forEach(i => { const r = HR.liste[i]; if (!r) return; const yeni = acik ? '' : 'Hayır'; if ((r['AYLIK SAYFA'] || '') === yeni) return; r['AYLIK SAYFA'] = yeni; veri.push({ satir: r._satir, deger: yeni }); });
+  hrCiz();
+  if (!veri.length) return;
+  HR.siraKuyruk = (HR.siraKuyruk || Promise.resolve()).then(async () => {
+    if (HR.aySutun == null || HR.aySutun < 0) throw new Error(`${HR_SEKME} sekmesinde "Aylık Sayfa" sütunu bulunamadı.`);
+    const harf = sutunHarfi(HR.aySutun);
+    hrDurum('Kaydediliyor…');
+    await sheetsYaz(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values:batchUpdate`, 'POST',
+      { valueInputOption: 'RAW', data: veri.map(x => ({ range: `'${HR_SEKME}'!${harf}${x.satir}`, values: [[x.deger]] })) });
+    hrDurum('');
+  }).catch(e => { hrDurum('✗ Aylar ayrı ayarı kaydedilemedi: ' + e.message, true); setTimeout(hrYukle, 2500); });
 }
 // Yazma sırayla yapılır (art arda basılan oklar birbirini ezmesin); hata olursa liste tablodan yeniden okunur.
 function hrSiraYaz(){
@@ -1965,6 +1994,16 @@ function hrAdKaydet(kart){
 }
 
 document.getElementById('hrListe').addEventListener('click', e => {
+  const al = e.target.closest('.hr-ayliste');
+  if (al){   // liste bandın içinde: bandın açılıp kapanmasını engelle, işlemi elle yap
+    e.preventDefault();
+    if (e.target.closest('.hr-ayliste > summary')){ al.open = !al.open; return; }
+    const tum = e.target.closest('[data-hraytumu]');
+    if (tum){ hrAyAyarla([...al.querySelectorAll('[data-hrayrapor]')].map(x => +x.dataset.hrayrapor), tum.dataset.hraytumu === '1'); return; }
+    const lb = e.target.closest('label'); const cb = lb && lb.querySelector('[data-hrayrapor]');
+    if (cb) hrAyAyarla([+cb.dataset.hrayrapor], e.target === cb ? cb.checked : !cb.checked);   // kutuya doğrudan tıklanınca işaret zaten değişmiş olur
+    return;
+  }
   const gt = e.target.closest('[data-hrgruptasi]');
   if (gt){ e.preventDefault(); if (!gt.disabled) hrGrupTasi(gt.closest('[data-hrgrup]').dataset.hrgrup, +gt.dataset.hrgruptasi); return; }
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
@@ -1985,7 +2024,7 @@ document.getElementById('hrListe').addEventListener('click', e => {
   if (e.target.closest('[data-hradvazgec]')){ hrAdFormu(kart, ''); return; }
 });
 // Çoklu seçim listesi dışarı tıklanınca kapanır
-document.addEventListener('click', e => { if (!e.target.isConnected) return; document.querySelectorAll('#hrListe details.hr-coklu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+document.addEventListener('click', e => { if (!e.target.isConnected) return; document.querySelectorAll('#hrListe details.hr-coklu[open], #hrListe details.hr-ayliste[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
 document.getElementById('hrListe').addEventListener('keydown', e => {
   const inp = e.target.closest('[data-hradgir]'); if (!inp) return;
   const kart = inp.closest('.hr-kart');
