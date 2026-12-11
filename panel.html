@@ -1555,16 +1555,18 @@ async function hrSablonUygula(buf, s, ek){
 }
 
 // ----- Son işlem (11.12.2026): sayı biçimi kuralı, "Dönem yaz" başlığı, "Excel Tablosu olarak" -----
-// Sayı biçimi: Dashboard'da verilen karar (Aylar Arası Kıyaslama, 9adc30d) — tam sayı düz, küsurat varsa tek basamak.
-// Biçimdeki ondalık kısmı değere göre ayarlanır (".00" sabit sıfırları çıkmaz); süre ve tarih biçimlerine dokunulmaz.
+// Sayı biçimi (11.12.2026, düzeltme): sayı tablodaki / ekrandaki haliyle görünür — sona sıfır eklenmez (100,00 olmaz),
+// var olan basamak da kırpılmaz (1,32 → 1,32; 9,93% → 9,93%; 24,04% → 24,04%). Basamak sayısı değerin kendisinden
+// bulunur; biçimdeki basamak sayısı üst sınırdır (ör. ortalamalarda en çok 2). Süre ve tarih biçimlerine dokunulmaz.
 function hrOndalikBicim(f, v){
   if (!f || f === 'General' || typeof v !== 'number' || /[hHsSdDyY]/.test(f.replace(/"[^"]*"/g, ''))) return f;
   const bol = f.split(';');
   const duzelt = (b, x) => {
-    if (!/[0#]\.[0#]+/.test(b)) return b;
+    const m = b.match(/([0#])\.([0#]+)/); if (!m) return b;
     const yuzde = /%/.test(b.replace(/"[^"]*"/g, ''));
-    const n = Math.abs(yuzde ? x * 100 : x), tam = Math.abs(Math.round(n * 10) / 10 - Math.round(n)) < 1e-9;
-    return b.replace(/([0#])\.[0#]+/, tam ? '$1' : '$1.0');
+    const n = Math.abs(yuzde ? x * 100 : x), sinir = m[2].length;
+    const basamak = (n.toFixed(sinir).split('.')[1] || '').replace(/0+$/, '').length;
+    return b.replace(/([0#])\.[0#]+/, basamak ? '$1.' + '0'.repeat(basamak) : '$1');
   };
   if (bol.length === 1) return duzelt(f, v);
   const i = v > 0 ? 0 : v < 0 ? 1 : 2;   // bölümlü biçimde yalnız bu değerin bölümü düzeltilir
