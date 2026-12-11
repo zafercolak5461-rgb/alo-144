@@ -1136,6 +1136,7 @@ function hrVarsayilan(r){
 function hrHizli(r, tur){
   const b = new Date(), y = b.getFullYear(), m = b.getMonth();
   if (hrAyMi(r)){
+    if (tur === 'buay') return { bas: hrAyIso(b), bit: hrAyIso(b) };
     if (tur === 'buyil') return { bas: `${y}-01`, bit: hrAyIso(b) };
     if (tur === 'gecenyil') return { bas: `${y - 1}-01`, bit: `${y - 1}-12` };
     return { bas: hrAyIso(new Date(y, m - 11, 1)), bit: hrAyIso(b) };   // son 12 ay
@@ -1240,7 +1241,7 @@ function hrCiz(){
       const liste = hrSablonlari(r), sab = hrSeciliSablon(r, null);
       const secenekHtml = hrSecenekler(r).map(o => `<div class="hr-secenek" data-hrsecad="${esc(o.ad)}">${esc(o.ad)}: ${o.degerler.map(d => `<button class="y-btn${d === o.varsayilan ? ' ana-btn' : ''}" data-hrsec="${esc(d)}">${esc(d)}</button>`).join('')}</div>`).join('');
       const tip = ay ? 'month' : 'date';
-      const hizli = ay ? [['buyil', 'Bu yıl'], ['gecenyil', 'Geçen yıl'], ['son12', 'Son 12 ay']] : [['buay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['buyil', 'Bu yıl']];
+      const hizli = ay ? [['buay', 'Bu ay'], ['buyil', 'Bu yıl'], ['gecenyil', 'Geçen yıl'], ['son12', 'Son 12 ay']] : [['buay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['buyil', 'Bu yıl']];
       // Başlık satırı (kart kapalıyken de görünür): ad, dönem, hızlı seçim, seçenekler, kutular, Excel Al / Önizle.
       // Gövde (açılınca): açıklama, kaynak, şablon. Açık/kapalı rapor başına hatırlanır (11.12.2026).
       return `<div class="hr-kart${t.acik ? ' acik' : ''}" data-hr="${i}">
