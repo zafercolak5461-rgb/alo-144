@@ -633,6 +633,13 @@ body{
   }
   .single-day-sub{ font-size:12px; color:var(--text-dim); margin-bottom:20px; font-family:'IBM Plex Mono', monospace; }
 
+  .wk-aralik{ padding:10px 20px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+  .wk-aralik-satir{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .wk-aralik-chips{ display:flex; gap:6px; flex-wrap:wrap; }
+  .wk-aralik-et{ font-size:11px; color:var(--text-dim); width:28px; }
+  .wk-aralik-yazi{ font-size:12px; color:var(--text-dim); margin-left:8px; }
+  .wk-aralik .month-chip.wk-yil-gorunen{ border-style:dashed; border-color:var(--accent); }
+  .wk-aralik .month-chip:disabled{ opacity:.35; cursor:default; }
   .month-chip{
     font-family:'IBM Plex Mono', monospace;
     font-size:12px;
@@ -1263,11 +1270,19 @@ html.gorunum-beyaz .nav-group-title::before, html.gorunum-beyaz .nav-group-title
             <button class="preset-btn active" data-mode="total">Toplam</button>
             <button class="preset-btn" data-mode="perday">İş günü ortalaması</button>
           </div>
-          <div class="date-input-group"><label>Başlangıç</label><input type="date" id="wkListFrom"></div>
-          <div class="date-input-group"><label>Bitiş</label><input type="date" id="wkListTo"></div>
-          <button class="refresh-btn" id="wkListClearBtn">Tümü</button>
+          <input type="date" id="wkListFrom" style="display:none;"><input type="date" id="wkListTo" style="display:none;">
           <span class="count" id="wkListCount"></span>
         </div>
+      </div>
+      <!-- 11.12.2026: liste aralığı yıl / ay düğmeleriyle (tarih kutuları gizli, aralığı onlar taşır) + üsttekiyle eşzamanlı dönem seçici -->
+      <div class="wk-aralik" id="wkAralik">
+        <div class="preset-group" id="wkListPeriodGroup">
+          <button class="preset-btn" data-period="gun">Günlük</button>
+          <button class="preset-btn active" data-period="hafta">Haftalık</button>
+          <button class="preset-btn" data-period="ay">Aylık</button>
+        </div>
+        <div class="wk-aralik-satir"><span class="wk-aralik-et">Yıl</span><button class="month-chip" id="wkListClearBtn" title="Bütün dönemler">Tümü</button><span id="wkYilChips" class="wk-aralik-chips"></span></div>
+        <div class="wk-aralik-satir"><span class="wk-aralik-et">Ay</span><span id="wkAyChips" class="wk-aralik-chips"></span><span class="wk-aralik-yazi" id="wkAralikYazi"></span></div>
       </div>
       <div class="table-scroll">
         <table id="xlsxHaftalikListe">
@@ -4751,7 +4766,7 @@ function wkGunHtml(d){
 
 function wkShowControls(){
   const isGun = WK_PERIOD === 'gun';
-  document.querySelectorAll('#wkPeriodGroup .preset-btn').forEach(b => b.classList.toggle('active', b.dataset.period === WK_PERIOD));
+  document.querySelectorAll('#wkPeriodGroup .preset-btn, #wkListPeriodGroup .preset-btn').forEach(b => b.classList.toggle('active', b.dataset.period === WK_PERIOD));
   document.getElementById('wkStartDowWrap').style.display = WK_PERIOD === 'hafta' ? '' : 'none';
   document.getElementById('wkSelectWrap').style.display = isGun ? 'none' : '';
   document.getElementById('wkSelectLabel').textContent = WK_PERIOD === 'ay' ? 'Ay' : 'Hafta';
@@ -4845,6 +4860,40 @@ function renderWeekly(){
   renderWeeklyList(periods);
 }
 
+// --- Liste aralığı: yıl / ay düğmeleri (11.12.2026) ---
+// Aralık gizli wkListFrom / wkListTo kutularında tutulur; liste, grafik ve Excel'in 2. sayfası onları okur.
+// Yıla bas → o yıl (ay düğmeleri o yılın aylarını gösterir); aya bas → o ay; sonra başka aya bas → iki ay arası.
+const WK_ARALIK = { yil: null, capa: null };   // yil: ay düğmelerinin gösterdiği yıl; capa: ilk tıklanan ay {y, m}
+function wkP2a(n){ return String(n).padStart(2, '0'); }
+function wkAralikAyarla(y1, m1, y2, m2){
+  const sonGun = new Date(y2, m2 + 1, 0).getDate();
+  document.getElementById('wkListFrom').value = `${y1}-${wkP2a(m1 + 1)}-01`;
+  document.getElementById('wkListTo').value = `${y2}-${wkP2a(m2 + 1)}-${wkP2a(sonGun)}`;
+}
+function wkAralikCiz(periods){
+  const yilEl = document.getElementById('wkYilChips'), ayEl = document.getElementById('wkAyChips');
+  if (!periods.length){ yilEl.innerHTML = ''; ayEl.innerHTML = ''; return; }
+  const ilk = periods[0].start, son = periods[periods.length - 1].end;
+  const yillar = []; for (let y = ilk.getFullYear(); y <= son.getFullYear(); y++) yillar.push(y);
+  const fv = document.getElementById('wkListFrom').value, tv = document.getElementById('wkListTo').value;
+  const f = fv ? fv.split('-').map(Number) : null, t = tv ? tv.split('-').map(Number) : null;   // [y, a(1-12), g]
+  if (!WK_ARALIK.yil || !yillar.includes(WK_ARALIK.yil)) WK_ARALIK.yil = f ? f[0] : yillar[yillar.length - 1];
+  const tumYil = y => f && t && f[0] === y && f[1] === 1 && f[2] === 1 && t[0] === y && t[1] === 12 && t[2] === 31;
+  yilEl.innerHTML = yillar.map(y => `<button class="month-chip${tumYil(y) ? ' active' : (y === WK_ARALIK.yil && f ? ' wk-yil-gorunen' : '')}" data-wkyil="${y}">${y}</button>`).join('');
+  document.getElementById('wkListClearBtn').classList.toggle('active', !f && !t);
+  const Y = WK_ARALIK.yil, fk = f ? f[0] * 12 + f[1] - 1 : -Infinity, tk = t ? t[0] * 12 + t[1] - 1 : Infinity;
+  const veriBas = ilk.getFullYear() * 12 + ilk.getMonth(), veriSon = son.getFullYear() * 12 + son.getMonth();
+  ayEl.innerHTML = MONTH_NAMES.map((ad, m) => {
+    const k = Y * 12 + m, secili = (f || t) && k >= fk && k <= tk, yok = k < veriBas || k > veriSon;
+    return `<button class="month-chip${secili ? ' active' : ''}" data-wkay="${m}"${yok ? ' disabled' : ''}>${ad.slice(0, 3)}</button>`;
+  }).join('');
+  const ayAd = k => `${MONTH_NAMES[k % 12]} ${Math.floor(k / 12)}`;
+  let yazi = 'Bütün dönemler';
+  if (f && t) yazi = fk === tk ? ayAd(fk) : (tumYil(f[0]) ? `${f[0]} yılı` : `${ayAd(fk)} – ${ayAd(tk)}`);
+  if (WK_ARALIK.capa) yazi += ' · aralık için başka bir aya bas';
+  document.getElementById('wkAralikYazi').textContent = yazi;
+}
+
 function renderWeeklyList(periods){
   const head = document.getElementById('wkListHead');
   const body = document.getElementById('wkListBody');
@@ -4856,6 +4905,7 @@ function renderWeeklyList(periods){
   const tn = [...panelHead.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
   if (tn) tn.textContent = WK_PERIOD === 'ay' ? 'Tüm Aylar ' : 'Tüm Haftalar ';
   if (WK_PERIOD === 'gun') return;
+  wkAralikCiz(periods);
   if (!periods.length){
     head.innerHTML = ''; body.innerHTML = ''; count.textContent = '';
     return;
@@ -5168,15 +5218,15 @@ function wkChartRender(){
 }
 
 // --- Olaylar ---
-document.getElementById('wkPeriodGroup').addEventListener('click', (e) => {
+// Üstteki ve alttaki (liste) dönem düğmeleri aynı işi yapar; ikisi de wkShowControls'te eşlenir.
+// Liste aralığı yıl/ay seçimi olduğu için Haftalık ↔ Aylık geçişinde korunur.
+['wkPeriodGroup', 'wkListPeriodGroup'].forEach(id => document.getElementById(id).addEventListener('click', (e) => {
   const btn = e.target.closest('.preset-btn');
   if (!btn) return;
   WK_PERIOD = btn.dataset.period;
-  document.getElementById('wkListFrom').value = '';
-  document.getElementById('wkListTo').value = '';
   wkDurum('');
   renderWeekly();
-});
+}));
 document.getElementById('wkStartDow').addEventListener('change', (e) => {
   WK_START_DOW = parseInt(e.target.value, 10);
   renderWeekly();
@@ -5210,6 +5260,29 @@ document.getElementById('wkModeGroup').addEventListener('click', (e) => {
 document.getElementById('wkListClearBtn').addEventListener('click', () => {
   document.getElementById('wkListFrom').value = '';
   document.getElementById('wkListTo').value = '';
+  WK_ARALIK.capa = null;
+  renderWeeklyList(wkBuildPeriods(WK_PERIOD));
+});
+document.getElementById('wkYilChips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-wkyil]'); if (!b || b.disabled) return;
+  const y = +b.dataset.wkyil;
+  WK_ARALIK.yil = y; WK_ARALIK.capa = null;
+  wkAralikAyarla(y, 0, y, 11);
+  renderWeeklyList(wkBuildPeriods(WK_PERIOD));
+});
+document.getElementById('wkAyChips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-wkay]'); if (!b || b.disabled) return;
+  const y = WK_ARALIK.yil, m = +b.dataset.wkay;
+  const c = WK_ARALIK.capa;
+  if (c && !(c.y === y && c.m === m)){                     // ikinci tık: iki ay arası
+    const a = c.y * 12 + c.m, z = y * 12 + m;
+    const [bas, son] = a <= z ? [c, { y, m }] : [{ y, m }, c];
+    wkAralikAyarla(bas.y, bas.m, son.y, son.m);
+    WK_ARALIK.capa = null;
+  } else {                                                 // ilk tık: yalnız o ay
+    wkAralikAyarla(y, m, y, m);
+    WK_ARALIK.capa = { y, m };
+  }
   renderWeeklyList(wkBuildPeriods(WK_PERIOD));
 });
 document.getElementById('wkExcelBtn').addEventListener('click', async () => {
