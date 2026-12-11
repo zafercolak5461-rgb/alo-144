@@ -9433,6 +9433,7 @@ function renderPersonCard(){
   const container = document.getElementById('pp-cardContent');
   const trendPanel = document.getElementById('pp-cardTrendPanel');
   const selected = [...selectedPersons];
+  delete container.dataset.personel;   // Excel dosya adı için (kart çizilince aşağıda yazılır)
 
   if (!PERF_RECORDS.length){
     container.innerHTML = `<div class="panel"><div class="empty-state" style="padding:40px;">Veriyi görüntülemek için "Yenile"ye basın.</div></div>`;
@@ -9458,6 +9459,7 @@ function renderPersonCard(){
 
   const personel = personRecs[0].personel;
   const takim = personRecs[personRecs.length - 1].takim;
+  container.dataset.personel = personel;
 
   const locRecs = PERF_RECORDS.filter(r => monthsSorted.includes(r.ay));
   const teamRecs = locRecs.filter(r => r.takim === takim);
@@ -13498,6 +13500,12 @@ async function exportActiveTableToExcel(pageId, filenamePrefix){
     return;
   }
   const stamp = new Date().toISOString().slice(0, 10);
+  // Personel Kartı: dosya adında personelin adı (11.12.2026) — "AD SOYAD - Personel Kartı - tarih.xlsx"
+  if (activeTab.id === 'pp-tab-kart'){
+    const kart = document.getElementById('pp-cardContent');
+    const ad = kart && kart.dataset.personel ? String(kart.dataset.personel).trim().toLocaleUpperCase('tr-TR').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ') : '';
+    if (ad) filenamePrefix = `${ad} - Personel Kartı`;
+  }
 
   if (tables.length === 1){
     await exportTableElementToExcel(tables[0], `${filenamePrefix}-${stamp}.xlsx`);
