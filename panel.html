@@ -219,6 +219,34 @@ body:not(.girildi) .cati{ visibility:hidden; }
 .y-sen{ font-size:10.5px; color:var(--accent); margin-left:6px; }
 #yDurum{ font-size:12.5px; color:var(--dim); min-height:18px; margin:-6px 0 14px; }
 #yDurum.hata{ color:#e85d5d; }
+/* --- Hazır Raporlar ekranı (11.12.2026; deneme aşaması, yalnız Süper Yetkili) --- */
+#hrEkran{ position:absolute; inset:0; overflow-y:auto; padding:32px 36px; display:none; }
+#hrEkran.acik{ display:block; }
+#hrEkran h2{ font-family:'Fraunces', serif; font-size:24px; margin:0 0 6px; }
+#hrDurum{ font-size:12.5px; color:var(--dim); min-height:18px; margin:-8px 0 12px; }
+#hrDurum.hata{ color:#e85d5d; }
+.hr-grup{ max-width:1180px; margin-bottom:16px; }
+.hr-grup > summary{ cursor:pointer; font-weight:700; font-size:15px; padding:8px 0 10px; color:var(--text); list-style:none; display:flex; align-items:center; gap:8px; }
+.hr-grup > summary::-webkit-details-marker{ display:none; }
+.hr-grup > summary::before{ content:'▸'; display:inline-block; width:12px; color:var(--dim); transition:transform .15s; }
+.hr-grup[open] > summary::before{ transform:rotate(90deg); }
+.hr-grup > summary .hr-say{ font-weight:400; font-size:12px; color:var(--dim2); }
+.hr-kartlar{ display:grid; grid-template-columns:repeat(auto-fill, minmax(380px, 1fr)); gap:14px; align-items:start; }
+.hr-kart{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 16px 14px; display:flex; flex-direction:column; gap:10px; }
+.hr-ad{ font-weight:700; font-size:14.5px; color:var(--text); }
+.hr-aciklama{ color:var(--dim); font-size:12.5px; line-height:1.45; margin-top:-4px; }
+.hr-kaynak{ color:var(--dim2); font-size:11.5px; margin-top:-6px; }
+.hr-secim{ display:flex; gap:6px; flex-wrap:nowrap; align-items:center; font-size:12.5px; color:var(--dim); }
+.hr-secim input{ width:150px; min-width:0; }
+.hr-secim input{ background:var(--bg); border:1px solid var(--line); border-radius:8px; color:var(--text); padding:6px 8px; font-size:12.5px; font-family:'Inter', sans-serif; }
+.hr-hizli{ display:flex; gap:6px; flex-wrap:wrap; }
+.hr-hizli .y-btn{ padding:4px 9px; font-size:11.5px; }
+.hr-dugmeler{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.hr-sablon{ font-size:12px; color:var(--dim); line-height:1.4; }
+.hr-sablon b{ color:var(--text); font-weight:600; }
+.hr-kart-durum{ font-size:12.5px; min-height:16px; color:var(--dim); }
+.hr-kart-durum.hata{ color:#e85d5d; }
+.hr-kart-durum.tamam{ color:#2e9d5b; }
 .menu-kisi{ font-size:11px; color:var(--dim2); padding:0 20px 10px; font-family:'IBM Plex Mono', monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 @media (max-width:780px){
@@ -312,7 +340,8 @@ html.gorunum-beyaz #ozelUyari .ou-kisi{ color:#111827; }
 html.gorunum-beyaz #ozelUyari .ou-kisi:hover{ background:#FFFBEB; }
 
 /* --- Yetkilendirme ekranı --- */
-html.gorunum-beyaz #yetkiEkran{ padding:28px 32px 40px; }
+html.gorunum-beyaz #yetkiEkran, html.gorunum-beyaz #hrEkran{ padding:28px 32px 40px; }
+html.gorunum-beyaz #hrEkran h2{ font-size:24px; font-weight:700; }
 html.gorunum-beyaz #yetkiEkran h2{ font-size:24px; font-weight:700; }
 html.gorunum-beyaz .y-alt{ color:#4B5563; }
 html.gorunum-beyaz .y-kutu{ background:#FFFFFF; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
@@ -409,6 +438,17 @@ html.gorunum-beyaz .alt-grup::before, html.gorunum-beyaz .alt-grup::after{ conte
         <thead><tr id="yBaslik"></tr></thead>
         <tbody id="yGovde"></tbody>
       </table></div>
+    </section>
+    <section id="hrEkran">
+      <h2>Hazır Raporlar</h2>
+      <div class="y-alt">
+        Dönemi seç, <b>Excel Al</b>'a bas: program sayfasına gitmeden, programın kendi verisiyle hazırlanır; açık ekranlardaki seçimlerin değişmez.
+        <b>Şablon Yükle</b>: o raporun Excel'ini bir kez biçimlendirip yükle; sonra her alışta (hangi dönem olursa olsun) bu biçimle gelir.
+        Şablonda tablonun üstüne yazdığın başlığa <b>{DÖNEM}</b> yazarsan seçtiğin dönemle değişir.
+        Liste Drive › ALO-144 › RAPOR AYARLARI › <b>HAZIR RAPORLAR</b> sekmesinden okunur.
+      </div>
+      <div id="hrDurum"></div>
+      <div id="hrListe"></div>
     </section>
   </main>
 </div>
@@ -612,6 +652,10 @@ function menuCiz(){
       <span class="yuklu"></span><span class="ana-ikon">${gorunumIkon(p.ikon, 18)}</span><span>${esc(p.ad)}</span><span class="ok">▶</span><span class="ok-yeni">${OK_YENI(acik)}</span></button>`;
     html += `<div class="alt${acik ? ' acik' : ''}">${acik ? altCiz(p.id) : ''}</div>`;
   });
+  if (superMi){   // Hazır Raporlar: deneme aşamasında yalnız Süper Yetkili
+    html += `<div class="ayrac"></div><div class="bolum">Raporlar</div><button class="ana${aktifId === HR_EKRAN ? ' acik' : ''}" data-ozel="${HR_EKRAN}">
+      <span class="yuklu"></span><span class="ana-ikon">${gorunumIkon('dosya', 18)}</span><span><span class="eski-isaret">📥 </span>Hazır Raporlar</span></button>`;
+  }
   if (superMi){
     html += `<div class="ayrac"></div><div class="bolum">Yönetim</div><button class="ana${aktifId === YETKI_EKRANI ? ' acik' : ''}" data-ozel="${YETKI_EKRANI}">
       <span class="yuklu"></span><span class="ana-ikon">${gorunumIkon('kalkan', 18)}</span><span><span class="eski-isaret">⚙ </span>Yetkilendirme</span></button>`;
@@ -640,6 +684,27 @@ function altCiz(id){
   return html;
 }
 
+// Programın iframe'i (görünmeden) oluşturulur; Hazır Raporlar programı ekrana getirmeden kullanır.
+function iframeOlustur(id){
+  const p = PROGRAMLAR.find(x => x.id === id), d = durum[id];
+  if (!p || d.iframe) return;
+  const fr = document.createElement('iframe');
+  fr.title = p.ad;
+  fr.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
+  fr.addEventListener('load', () => {
+    d.yuklendi = true;
+    d.ogeler = null; d.kopruYok = false;
+    gonder(id, { tur:'menu-iste' });
+    gonder(id, { tur:'gorunum', deger: gorunumDegeri() });
+    clearTimeout(d.zaman);
+    d.zaman = setTimeout(() => { if (!d.ogeler){ d.kopruYok = true; if (aktifId === id) menuCiz(); } }, KOPRU_BEKLEME_MS);
+    if (aktifId === id) menuCiz();
+  });
+  fr.src = programAdresi(p);
+  sahneEl.appendChild(fr);
+  d.iframe = fr;
+}
+
 function programAc(id){
   const p = PROGRAMLAR.find(x => x.id === id);
   if (!p || !gorunur || !gorunur.has(id)) return;
@@ -648,26 +713,11 @@ function programAc(id){
   // Daha önce açılmış programa dönülürse o programın açık sayfası kaydedilir
   const aktifOge = d.ogeler && d.ogeler.find(o => o.aktif);
   sonSayfaKaydet(id, aktifOge ? aktifOge.id : null);
-  if (!d.iframe){
-    const fr = document.createElement('iframe');
-    fr.title = p.ad;
-    fr.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
-    fr.addEventListener('load', () => {
-      d.yuklendi = true;
-      d.ogeler = null; d.kopruYok = false;
-      gonder(id, { tur:'menu-iste' });
-      gonder(id, { tur:'gorunum', deger: gorunumDegeri() });
-      clearTimeout(d.zaman);
-      d.zaman = setTimeout(() => { if (!d.ogeler){ d.kopruYok = true; if (aktifId === id) menuCiz(); } }, KOPRU_BEKLEME_MS);
-      if (aktifId === id) menuCiz();
-    });
-    fr.src = programAdresi(p);
-    sahneEl.appendChild(fr);
-    d.iframe = fr;
-  }
+  if (!d.iframe) iframeOlustur(id);
   Object.keys(durum).forEach(k => { if (durum[k].iframe) durum[k].iframe.classList.toggle('acik', k === id); });
   bosEl.style.display = 'none';
   document.getElementById('yetkiEkran').classList.remove('acik');
+  document.getElementById('hrEkran').classList.remove('acik');
   document.title = 'ALO-144 Panel · ' + p.ad;
   menuCiz();
 }
@@ -953,6 +1003,430 @@ function yazmaIzniAl(){
   });
 }
 
+// ===== HAZIR RAPORLAR (11.12.2026 — deneme aşaması, yalnız Süper Yetkili) =====
+// Liste: RAPOR AYARLARI › HAZIR RAPORLAR (Sıra, Grup, Rapor, Açıklama, Kaynak, Üretici, Seçim, Aktif).
+//   Üretici = "program|kimlik" (ör. alo144|gelen-detay): Excel'i o program kendi koduyla üretir (window.HAZIR_RAPOR_URET).
+//   Seçim = "Tarih aralığı" ya da "Ay aralığı".
+// Şablonlar: RAPOR AYARLARI › HAZIR RAPOR ŞABLONLARI (Üretici, Dosya, Yükleyen, Tarih, JSON parçaları E…).
+//   Zafer'in biçimlendirdiği Excel'in görünümü (başlık üstü satırlar, birleştirmeler, başlık / veri / toplam satırı
+//   biçimleri, sütun genişlikleri, koşullu renkler, kılavuz çizgileri) saklanır; her Excel'e sütun BAŞLIK ADIYLA uygulanır.
+const HR_EKRAN = '__hazir';
+const RAPOR_AYAR_ID = '1NMZoc1dtfbLpd5wOZF1NZWf02V_GE9WWExohJvMC430';
+const HR_SEKME = 'HAZIR RAPORLAR', HR_SABLON_SEKME = 'HAZIR RAPOR ŞABLONLARI';
+const HR_KUTUPHANE = ['https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'];
+const HR_AYLAR = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+const HR = { liste: null, sablonlar: {}, bekleyen: {}, no: 0, kuyruk: {}, kutuphane: null };
+
+function hrDurum(msg, hata){ const el = document.getElementById('hrDurum'); el.textContent = msg || ''; el.classList.toggle('hata', !!hata); }
+function hrAnahtar(v){ return trBuyuk(v).replace(/\s+/g, ' '); }
+
+function hrEkraniAc(){
+  if (!superMi) return;
+  aktifId = HR_EKRAN;
+  Object.keys(durum).forEach(k => { if (durum[k].iframe) durum[k].iframe.classList.remove('acik'); });
+  bosEl.style.display = 'none';
+  document.getElementById('yetkiEkran').classList.remove('acik');
+  document.getElementById('hrEkran').classList.add('acik');
+  document.title = 'ALO-144 Panel · Hazır Raporlar';
+  menuCiz();
+  hrYukle();
+}
+
+async function hrOku(aralik){
+  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values/${encodeURIComponent(aralik)}?valueRenderOption=FORMATTED_VALUE`, { headers:{ Authorization:'Bearer ' + oturum.token } });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 403 || r.status === 404) throw new Error('RAPOR AYARLARI dosyası bu hesapla paylaşılmamış.');
+  if (!r.ok || d.error) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
+  return d.values || [];
+}
+function hrTablo(rows){   // başlık adıyla nesneler
+  const bas = (rows[0] || []).map(hrAnahtar);
+  return rows.slice(1).map((r, i) => { const o = { _satir: i + 2, _ham: r }; bas.forEach((b, j) => { if (b) o[b] = String(r[j] == null ? '' : r[j]).trim(); }); return o; });
+}
+async function hrYukle(){
+  hrDurum('Okunuyor…');
+  try {
+    const [l, sb] = await Promise.all([hrOku(`'${HR_SEKME}'!A1:Z200`), hrOku(`'${HR_SABLON_SEKME}'!A1:AR200`)]);
+    HR.liste = hrTablo(l).filter(r => r['RAPOR'] && r['ÜRETİCİ'] && (r['AKTİF'] === undefined || r['AKTİF'] === '' || dogruMu(r['AKTİF'])))
+      .sort((a, b) => (parseFloat(a['SIRA']) || 999) - (parseFloat(b['SIRA']) || 999));
+    HR.sablonlar = {};
+    sb.slice(1).forEach((r, i) => {
+      const u = String(r[0] || '').trim(); if (!u) return;
+      try { HR.sablonlar[u] = { dosya: r[1] || '', yukleyen: r[2] || '', tarih: r[3] || '', veri: JSON.parse(r.slice(4).join('')), satir: i + 2 }; }
+      catch(e){ console.warn('Şablon okunamadı:', u); }
+    });
+    hrDurum(HR.liste.length ? '' : `${HR_SEKME} sekmesinde aktif rapor yok.`);
+    hrCiz();
+  } catch(e){ hrDurum('✗ ' + e.message, true); }
+}
+
+// ----- Dönem seçimi -----
+function hrP2(n){ return String(n).padStart(2, '0'); }
+function hrIso(d){ return `${d.getFullYear()}-${hrP2(d.getMonth() + 1)}-${hrP2(d.getDate())}`; }
+function hrAyIso(d){ return `${d.getFullYear()}-${hrP2(d.getMonth() + 1)}`; }
+function hrAyMi(r){ return /AY/.test(hrAnahtar(r['SEÇİM'])); }
+function hrVarsayilan(r){
+  const b = new Date();
+  if (hrAyMi(r)) return { bas: `${b.getFullYear()}-01`, bit: hrAyIso(b) };
+  return { bas: hrIso(new Date(b.getFullYear(), b.getMonth(), 1)), bit: hrIso(b) };
+}
+function hrHizli(r, tur){
+  const b = new Date(), y = b.getFullYear(), m = b.getMonth();
+  if (hrAyMi(r)){
+    if (tur === 'buyil') return { bas: `${y}-01`, bit: hrAyIso(b) };
+    if (tur === 'gecenyil') return { bas: `${y - 1}-01`, bit: `${y - 1}-12` };
+    return { bas: hrAyIso(new Date(y, m - 11, 1)), bit: hrAyIso(b) };   // son 12 ay
+  }
+  if (tur === 'buay') return { bas: hrIso(new Date(y, m, 1)), bit: hrIso(b) };
+  if (tur === 'gecenay') return { bas: hrIso(new Date(y, m - 1, 1)), bit: hrIso(new Date(y, m, 0)) };
+  return { bas: `${y}-01-01`, bit: hrIso(b) };   // bu yıl
+}
+function hrDonemYazi(r, secim){
+  if (hrAyMi(r)){
+    const ay = k => { const [y, m] = k.split('-').map(Number); return `${HR_AYLAR[m - 1]} ${y}`; };
+    const [a, z] = secim.bas <= secim.bit ? [secim.bas, secim.bit] : [secim.bit, secim.bas];
+    return a === z ? ay(a) : `${ay(a)} – ${ay(z)}`;
+  }
+  const tr = k => k.split('-').reverse().join('.');
+  const [a, z] = secim.bas <= secim.bit ? [secim.bas, secim.bit] : [secim.bit, secim.bas];
+  return a === z ? tr(a) : `${tr(a)} – ${tr(z)}`;
+}
+
+function hrCiz(){
+  const el = document.getElementById('hrListe');
+  if (!HR.liste){ el.innerHTML = ''; return; }
+  const gruplar = [];
+  HR.liste.forEach((r, i) => {
+    const g = r['GRUP'] || 'Diğer';
+    let x = gruplar.find(y => y.ad === g); if (!x){ x = { ad: g, raporlar: [] }; gruplar.push(x); }
+    x.raporlar.push(i);
+  });
+  el.innerHTML = gruplar.map(g => `<details class="hr-grup" open><summary>${esc(g.ad)} <span class="hr-say">${g.raporlar.length} rapor</span></summary><div class="hr-kartlar">` +
+    g.raporlar.map(i => {
+      const r = HR.liste[i], ay = hrAyMi(r), v = hrVarsayilan(r), sab = HR.sablonlar[r['ÜRETİCİ']];
+      const tip = ay ? 'month' : 'date';
+      const hizli = ay ? [['buyil', 'Bu yıl'], ['gecenyil', 'Geçen yıl'], ['son12', 'Son 12 ay']] : [['buay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['buyil', 'Bu yıl']];
+      return `<div class="hr-kart" data-hr="${i}">
+        <div class="hr-ad">${esc(r['RAPOR'])}</div>
+        ${r['AÇIKLAMA'] ? `<div class="hr-aciklama">${esc(r['AÇIKLAMA'])}</div>` : ''}
+        ${r['KAYNAK'] ? `<div class="hr-kaynak">Kaynak: ${esc(r['KAYNAK'])}</div>` : ''}
+        <div class="hr-secim">${ay ? 'Ay' : 'Tarih'}: <input type="${tip}" data-hrbas value="${v.bas}"> – <input type="${tip}" data-hrbit value="${v.bit}"></div>
+        <div class="hr-hizli">${hizli.map(([k, t]) => `<button class="y-btn" data-hrhizli="${k}">${t}</button>`).join('')}</div>
+        <div class="hr-dugmeler">
+          <button class="y-btn ana-btn" data-hrexcel>📥 Excel Al</button>
+          <label class="y-btn" style="cursor:pointer">⬆ Şablon Yükle<input type="file" accept=".xlsx" data-hrsablon style="display:none"></label>
+          ${sab ? `<button class="y-btn" data-hrsil>Şablonu Kaldır</button>` : ''}
+        </div>
+        <div class="hr-sablon">${sab ? `Şablon: <b>${esc(sab.dosya || 'yüklü')}</b>${sab.tarih ? ' · ' + esc(sab.tarih) : ''}` : 'Şablon yok: Excel düz (biçimsiz) gelir.'}</div>
+        <div class="hr-kart-durum"></div>
+      </div>`;
+    }).join('') + '</div></details>').join('');
+}
+
+function hrKartDurum(kart, msg, tur){ const el = kart.querySelector('.hr-kart-durum'); el.textContent = msg || ''; el.className = 'hr-kart-durum' + (tur ? ' ' + tur : ''); }
+function hrBekle(kosul, ms, hata){
+  return new Promise((res, rej) => {
+    const bas = Date.now();
+    (function dene(){ if (kosul()) return res(); if (Date.now() - bas > ms) return rej(new Error(hata)); setTimeout(dene, 200); })();
+  });
+}
+// Programdan rapor iste. Aynı programa giden istekler sırayla gider (program aynı ekran tablolarını kullanır).
+function hrIste(prog, uretici, secim){
+  const once = HR.kuyruk[prog] || Promise.resolve();
+  const p = once.catch(() => {}).then(() => new Promise((res, rej) => {
+    const no = ++HR.no;
+    HR.bekleyen[no] = { res, rej, zaman: setTimeout(() => { delete HR.bekleyen[no]; rej(new Error('Program 2 dakikada cevap vermedi.')); }, 120000) };
+    gonder(prog, { tur:'rapor-uret', no, uretici, secim });
+  }));
+  HR.kuyruk[prog] = p;
+  return p;
+}
+function hrDosyaAdi(t){ return String(t).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function hrIndir(buf, ad){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = ad; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+async function hrExcelAl(kart){
+  const r = HR.liste[+kart.dataset.hr];
+  const secim = { bas: kart.querySelector('[data-hrbas]').value, bit: kart.querySelector('[data-hrbit]').value };
+  const btn = kart.querySelector('[data-hrexcel]');
+  try {
+    if (!secim.bas || !secim.bit) throw new Error('Başlangıç ve bitiş seçin.');
+    const [prog, kimlik] = r['ÜRETİCİ'].split('|').map(x => x.trim());
+    const p = PROGRAMLAR.find(x => x.id === prog);
+    if (!p || !kimlik) throw new Error(`Üretici "${r['ÜRETİCİ']}" tanınmadı (biçim: program|kimlik).`);
+    if (!gorunur || !gorunur.has(prog)) throw new Error(`${p.ad} bu hesapla açılamıyor.`);
+    btn.disabled = true;
+    const d = durum[prog];
+    if (!d.iframe){ hrKartDurum(kart, `${p.ad} arka planda açılıyor…`); iframeOlustur(prog); }
+    await hrBekle(() => d.yuklendi, 60000, `${p.ad} yüklenemedi.`);
+    hrKartDurum(kart, 'Hazırlanıyor…');
+    const cevap = await hrIste(prog, kimlik, secim);
+    let buf = cevap.buf;
+    const donem = hrDonemYazi(r, secim), sab = HR.sablonlar[r['ÜRETİCİ']];
+    if (sab){ hrKartDurum(kart, 'Şablon uygulanıyor…'); buf = await hrSablonUygula(buf, sab.veri, { donem, rapor: r['RAPOR'] }); }
+    hrIndir(buf, hrDosyaAdi(`${r['RAPOR']} ${donem.replace(/ – /g, '-')}`) + '.xlsx');
+    hrKartDurum(kart, `✓ İndirildi (${donem}${sab ? ', şablonlu' : ''}).`, 'tamam');
+    sendLog('indir', { page: 'Hazır Raporlar', detail: `${r['RAPOR']} ${donem}` });
+  } catch(e){ hrKartDurum(kart, '✗ ' + e.message, 'hata'); }
+  finally { btn.disabled = false; }
+}
+
+// ----- Excel kütüphaneleri yalnız gerekince yüklenir -----
+function hrKutuphaneler(){
+  if (window.ExcelJS && window.JSZip) return Promise.resolve();
+  if (!HR.kutuphane) HR.kutuphane = Promise.all(HR_KUTUPHANE.map(src => new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('Excel kütüphanesi yüklenemedi (internet?).'));
+    document.head.appendChild(sc);
+  }))).catch(e => { HR.kutuphane = null; throw e; });
+  return HR.kutuphane;
+}
+
+// ----- Şablon okuma (Veri Hazırlama › Görünüm şablonlarıyla aynı stil çıkarımı) -----
+const HR_G_IDX = ['000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF','000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF','800000','008000','000080','808000','800080','008080','C0C0C0','808080','9999FF','993366','FFFFCC','CCFFFF','660066','FF8080','0066CC','CCCCFF','000080','FF00FF','FFFF00','00FFFF','800080','800000','008080','0000FF','00CCFF','CCFFFF','CCFFCC','FFFF99','99CCFF','FF99CC','CC99FF','FFCC99','3366FF','33CCCC','99CC00','FFCC00','FF9900','FF6600','666699','969696','003366','339966','003300','333300','993300','993366','333399','333333'];
+const HR_G_TEMA = ['lt1','dk1','lt2','dk2','accent1','accent2','accent3','accent4','accent5','accent6','hlink','folHlink'];
+async function hrTemaRenkleri(buf){
+  try {
+    const zip = await JSZip.loadAsync(buf);
+    const f = zip.file('xl/theme/theme1.xml') || Object.values(zip.files).find(x => /xl\/theme\/theme\d*\.xml$/i.test(x.name));
+    if (!f) return null;
+    const xml = await f.async('string'), sc = {};
+    HR_G_TEMA.forEach(k => { const b = xml.match(new RegExp(`<a:${k}>(.*?)</a:${k}>`, 's')); if (!b) return; const m = b[1].match(/<a:srgbClr val="([0-9A-Fa-f]{6})"/) || b[1].match(/lastClr="([0-9A-Fa-f]{6})"/); if (m) sc[k] = m[1].toUpperCase(); });
+    return HR_G_TEMA.map(k => sc[k] || '000000');
+  } catch(e){ return null; }
+}
+function hrTint(hex, tint){
+  if (!tint) return hex;
+  let r = parseInt(hex.slice(0, 2), 16) / 255, g = parseInt(hex.slice(2, 4), 16) / 255, b = parseInt(hex.slice(4, 6), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h, s, l = (mx + mn) / 2;
+  if (mx === mn){ h = s = 0; } else { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; }
+  l = Math.max(0, Math.min(1, tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint));
+  const h2 = (p, q, t) => { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; };
+  if (s === 0){ r = g = b = l; } else { const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; r = h2(p, q, h + 1 / 3); g = h2(p, q, h); b = h2(p, q, h - 1 / 3); }
+  return [r, g, b].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+}
+function hrRenk(c, tema){
+  if (!c) return null;
+  if (c.argb) return (c.argb.length === 8 ? c.argb.slice(2) : c.argb).toUpperCase();
+  if (c.theme !== undefined && tema && tema[c.theme]) return hrTint(tema[c.theme], c.tint || 0).toUpperCase();
+  if (c.indexed !== undefined && HR_G_IDX[c.indexed]) return HR_G_IDX[c.indexed];
+  return null;
+}
+function hrHucreStili(cell, tema){
+  const st = {};
+  const f = cell.font || {};
+  if (f.bold) st.k = 1; if (f.italic) st.i = 1; if (f.size) st.b = f.size; if (f.name) st.f = f.name;
+  const yr = f.color ? hrRenk(f.color, tema) : null; if (yr) st.y = yr;
+  if (cell.fill && cell.fill.type === 'pattern' && cell.fill.pattern === 'solid'){ const c = hrRenk(cell.fill.fgColor || cell.fill.bgColor, tema); if (c) st.d = c; }
+  const al = cell.alignment || {};
+  if (al.horizontal) st.h = al.horizontal; if (al.vertical) st.v = al.vertical; if (al.wrapText) st.w = 1;
+  const bd = cell.border || {}, kenar = {};
+  ['top', 'bottom', 'left', 'right'].forEach(k => { const x = bd[k]; if (x && x.style) kenar[k[0]] = [x.style, hrRenk(x.color, tema) || '000000']; });
+  if (Object.keys(kenar).length) st.e = kenar;
+  if (cell.numFmt && cell.numFmt !== 'General') st.n = cell.numFmt;
+  return st;
+}
+function hrStilUygula(cell, st){
+  if (!st) return;
+  cell.font = { name: st.f || 'Calibri', size: st.b || 11, bold: !!st.k, italic: !!st.i, color: st.y ? { argb: 'FF' + st.y } : undefined };
+  if (st.d) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + st.d } };
+  if (st.h || st.v || st.w) cell.alignment = { horizontal: st.h, vertical: st.v || 'middle', wrapText: !!st.w };
+  if (st.e){ const b = {}; const ad = { t: 'top', b: 'bottom', l: 'left', r: 'right' }; Object.entries(st.e).forEach(([k, [sty, renk]]) => { b[ad[k]] = { style: sty, color: { argb: 'FF' + renk } }; }); cell.border = b; }
+  if (st.n) cell.numFmt = st.n;
+}
+function hrMetin(v){
+  if (v == null) return '';
+  if (typeof v === 'object'){ if (v.richText) return v.richText.map(t => t.text).join(''); if (v.text) return String(v.text); if (v.result !== undefined) return String(v.result); if (v instanceof Date) return v.toISOString(); }
+  return String(v);
+}
+const HR_TOPLAM = /^(GENEL\s+)?(TOPLAM|ORTALAMA)/;
+function hrToplamMi(degerler){ const ilk = degerler.find(v => hrMetin(v).trim() !== ''); return !!ilk && HR_TOPLAM.test(hrAnahtar(hrMetin(ilk))); }
+const HR_OP = { greaterThan: '>', lessThan: '<', greaterThanOrEqual: '>=', lessThanOrEqual: '<=', equal: '=', notEqual: '≠', between: 'ARALIK' };
+function hrKosullar(ws, basliklar, tema){
+  const out = {};
+  const kolNo = l => { let n = 0; for (const ch of l) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+  const tirnak = v => { const s = String(v == null ? '' : v).trim(); const m = s.match(/^"(.*)"$/); return m ? m[1].replace(/""/g, '"') : s; };
+  const sayi = v => { const s = String(v == null ? '' : v).trim().replace(',', '.'); if (s === '' || s === '-') return null; const n = parseFloat(s); return isNaN(n) ? null : n; };
+  (ws.conditionalFormattings || []).forEach(cf => {
+    const m = String(cf.ref).split(/[\s,]+/)[0].trim().match(/^\$?([A-Z]+)\$?\d+(?::\$?([A-Z]+)\$?\d+)?$/i); if (!m) return;
+    const c1 = kolNo(m[1].toUpperCase()), c2 = kolNo((m[2] || m[1]).toUpperCase());
+    (cf.rules || []).forEach((rule, sira) => {
+      const co = (rule.style && rule.style.fill && (rule.style.fill.fgColor || rule.style.fill.bgColor)) || null;
+      const dolgu = hrRenk(co, tema) || 'FFFF00';
+      const yazi = rule.style && rule.style.font && rule.style.font.color ? hrRenk(rule.style.font.color, tema) : null;
+      const ara = !rule.type && (rule.formulae || [])[0] && String(rule.formulae[0]).match(/SEARCH\(\s*"([^"]*)"/i);
+      for (let c = c1; c <= c2; c++){
+        const bas = basliklar[c]; if (!bas) continue;
+        let e = null;
+        if (rule.type === 'containsText' || ara) e = { op: 'İÇERİR', m: rule.type === 'containsText' ? (rule.text || '') : ara[1] };
+        else if (rule.type === 'cellIs' || (!rule.type && rule.operator)){
+          const op = HR_OP[rule.operator]; if (!op) continue;
+          const f = rule.formulae || [];
+          e = { op, v1: sayi(tirnak(f[0])), m: tirnak(f[0]), v2: op === 'ARALIK' ? sayi(tirnak(f[1])) : null };
+        }
+        if (e){ e.d = dolgu; if (yazi) e.y = yazi; e.p = rule.priority || sira + 1; (out[hrAnahtar(bas)] = out[hrAnahtar(bas)] || []).push(e); }
+      }
+    });
+  });
+  Object.values(out).forEach(l => l.sort((a, b) => a.p - b.p));
+  return out;
+}
+function hrKuralUyar(k, v){
+  if (k.op === 'İÇERİR') return v != null && hrAnahtar(hrMetin(v)).includes(hrAnahtar(k.m));
+  if (typeof v !== 'number'){
+    if ((k.op === '=' || k.op === '≠') && k.v1 === null){ const es = hrAnahtar(hrMetin(v)) === hrAnahtar(k.m); return k.op === '=' ? es : !es; }
+    return false;
+  }
+  switch (k.op){
+    case '>=': return v >= k.v1; case '>': return v > k.v1; case '<=': return v <= k.v1; case '<': return v < k.v1;
+    case '=': return Math.abs(v - k.v1) < 1e-9; case '≠': return Math.abs(v - k.v1) >= 1e-9;
+    case 'ARALIK': return k.v2 != null && v >= Math.min(k.v1, k.v2) && v <= Math.max(k.v1, k.v2);
+  }
+  return false;
+}
+function hrBirlesim(ref){   // "A1:O1" → {r1,c1,r2,c2}
+  const m = String(ref).match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i); if (!m) return null;
+  const kol = l => { let n = 0; for (const ch of l.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n; };
+  return { r1: +m[2], c1: kol(m[1]), r2: +m[4], c2: kol(m[3]) };
+}
+async function hrSablonOku(dosya){
+  await hrKutuphaneler();
+  const buf = await dosya.arrayBuffer();
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf.slice(0));
+  const tema = await hrTemaRenkleri(buf.slice(0));
+  const ws = wb.worksheets[0]; if (!ws) throw new Error('Dosyada sayfa yok.');
+  const maxCol = Math.min(ws.columnCount || 1, 80), maxRow = Math.min(ws.rowCount || 1, 400);
+  // Birleştirilmiş hücrelerde ExcelJS ana hücrenin değerini her hücrede verir: yalnız ana hücre sayılır.
+  const anaMi = cell => !cell.isMerged || !cell.master || cell.master.address === cell.address;
+  const degerler = r => { const a = []; for (let c = 1; c <= maxCol; c++){ const cell = ws.getCell(r, c); a.push(anaMi(cell) ? cell.value : null); } return a; };
+  const dolu = a => a.filter(v => hrMetin(v).trim() !== '').length;
+  let h = 0; for (let r = 1; r <= Math.min(15, maxRow); r++){ if (dolu(degerler(r)) >= 2){ h = r; break; } }
+  if (!h) throw new Error('Başlık satırı bulunamadı (en az iki dolu hücreli ilk satır).');
+  const bd = degerler(h); let son = maxCol; while (son > 1 && hrMetin(bd[son - 1]).trim() === '') son--;
+  const basliklar = bd.slice(0, son).map(v => hrMetin(v).trim());
+  const satirStili = r => { const a = []; for (let c = 1; c <= son; c++) a.push(hrHucreStili(ws.getCell(r, c), tema)); return a; };
+  const ust = [];
+  for (let r = 1; r < h; r++){ const a = []; for (let c = 1; c <= son; c++){ const cell = ws.getCell(r, c); a.push({ v: anaMi(cell) ? (hrMetin(cell.value) || null) : null, s: hrHucreStili(cell, tema) }); } ust.push({ yuk: ws.getRow(r).height || null, h: a }); }
+  const veri = []; let toplam = null, toplamYuk = null;
+  for (let r = h + 1; r <= maxRow; r++){
+    const a = degerler(r); if (!dolu(a)) break;
+    if (hrToplamMi(a.slice(0, son))){ toplam = satirStili(r); toplamYuk = ws.getRow(r).height || null; continue; }
+    if (veri.length < 6) veri.push(satirStili(r));
+  }
+  const birlesim = ((ws.model && ws.model.merges) || []).map(hrBirlesim).filter(m => m && m.r2 < h);
+  const gorunum = (ws.views && ws.views[0]) || {};
+  const genislik = []; for (let c = 1; c <= son; c++) genislik.push(ws.getColumn(c).width || null);
+  return { surum: 1, h, ust, birlesim, basliklar, baslik: satirStili(h), baslikYuk: ws.getRow(h).height || null, veri, toplam, toplamYuk,
+    genislik, izgara: gorunum.showGridLines !== false, donuk: gorunum.state === 'frozen', kosullar: hrKosullar(ws, basliklar, tema) };
+}
+
+// ----- Şablon uygulama: programın düz Excel'i + şablon → biçimli Excel (sütunlar başlık adıyla eşlenir) -----
+async function hrSablonUygula(buf, s, ek){
+  await hrKutuphaneler();
+  const kaynak = new ExcelJS.Workbook(); await kaynak.xlsx.load(buf);
+  const out = new ExcelJS.Workbook();
+  out.creator = 'Zafer Çolak'; out.lastModifiedBy = 'Zafer Çolak'; out.created = new Date(); out.modified = new Date();
+  const yer = t => String(t == null ? '' : t).replace(/\{\s*(DÖNEM|DONEM)\s*\}/gi, ek.donem).replace(/\{\s*RAPOR\s*\}/gi, ek.rapor);
+  const tplSut = s.basliklar.length, tplIdx = {};
+  s.basliklar.forEach((b, j) => { if (b) tplIdx[hrAnahtar(b)] = j; });
+  kaynak.worksheets.forEach(src => {
+    let n = src.columnCount || 1;
+    const bas = []; for (let c = 1; c <= n; c++) bas.push(hrMetin(src.getCell(1, c).value).trim());
+    while (n > 1 && !bas[n - 1]) { bas.pop(); n--; }
+    // her çıktı sütununa şablonda aynı başlıklı sütun; yoksa aynı sıradaki (ya da son) sütun
+    const es = bas.map((b, i) => tplIdx[hrAnahtar(b)] !== undefined ? tplIdx[hrAnahtar(b)] : Math.min(i, tplSut - 1));
+    const h = s.h;
+    const ws = out.addWorksheet(src.name, { views: [Object.assign({ showGridLines: s.izgara }, s.donuk ? { state: 'frozen', ySplit: h } : {})] });
+    // başlığın üstündeki satırlar (başlık, açıklama…)
+    s.ust.forEach((satir, k) => {
+      const r = k + 1; if (satir.yuk) ws.getRow(r).height = satir.yuk;
+      for (let c = 1; c <= n; c++){
+        const t = satir.h[Math.min(c - 1, satir.h.length - 1)];
+        const cell = ws.getCell(r, c);
+        if (c <= satir.h.length && t.v) cell.value = yer(t.v);
+        hrStilUygula(cell, t.s);
+      }
+    });
+    s.birlesim.forEach(m => {   // şablonun sağ kenarına dayanan birleştirme yeni tablonun sağ kenarına uzar
+      const c1 = Math.min(m.c1, n), c2 = m.c2 >= tplSut ? n : Math.min(m.c2, n);
+      if (c2 > c1 || m.r2 > m.r1){ try { ws.mergeCells(m.r1, c1, m.r2, c2); } catch(e){} }
+    });
+    // başlık satırı
+    const hr = ws.getRow(h); if (s.baslikYuk) hr.height = s.baslikYuk;
+    bas.forEach((b, i) => { const cell = hr.getCell(i + 1); cell.value = b; hrStilUygula(cell, s.baslik[es[i]]); });
+    // veri satırları (şablonun veri satırı biçimleri sırayla döner; toplam satırı kendi biçimiyle)
+    let k = 0;
+    for (let r = 2; r <= (src.rowCount || 1); r++){
+      const vals = []; for (let c = 1; c <= n; c++) vals.push(src.getCell(r, c).value);
+      const top = hrToplamMi(vals);
+      const R = h + r - 1, row = ws.getRow(R);
+      const stiller = top && s.toplam ? s.toplam : (s.veri.length ? s.veri[k % s.veri.length] : null);
+      if (top && s.toplamYuk) row.height = s.toplamYuk;
+      vals.forEach((v, i) => {
+        const cell = row.getCell(i + 1); cell.value = v;
+        if (stiller) hrStilUygula(cell, stiller[es[i]]);
+        if (!top){
+          const kural = (s.kosullar[hrAnahtar(bas[i])] || []).find(x => hrKuralUyar(x, v));
+          if (kural){ cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + kural.d } }; if (kural.y) cell.font = Object.assign({}, cell.font, { color: { argb: 'FF' + kural.y } }); }
+        }
+      });
+      if (!top) k++;
+    }
+    bas.forEach((b, i) => { const g = s.genislik[es[i]]; ws.getColumn(i + 1).width = g || Math.max(10, Math.min(40, b.length + 4)); });
+  });
+  return await out.xlsx.writeBuffer();
+}
+
+// ----- Şablon kaydet / kaldır (RAPOR AYARLARI › HAZIR RAPOR ŞABLONLARI) -----
+async function hrSablonKaydet(kart, dosya){
+  const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'];
+  try {
+    hrKartDurum(kart, 'Şablon okunuyor…');
+    const veri = await hrSablonOku(dosya);
+    const json = JSON.stringify(veri), parca = []; for (let i = 0; i < json.length; i += 45000) parca.push(json.slice(i, i + 45000));
+    if (parca.length > 40) throw new Error('Şablon çok büyük; daha az satırlı bir örnek yükleyin.');
+    const now = new Date(), tarih = `${hrP2(now.getDate())}.${hrP2(now.getMonth() + 1)}.${now.getFullYear()}`;
+    const satir = [u, dosya.name, oturum.isim || oturum.email || '', tarih, ...parca]; while (satir.length < 44) satir.push('');
+    const rows = await hrOku(`'${HR_SABLON_SEKME}'!A1:A200`);
+    let no = rows.findIndex((x, j) => j > 0 && String(x[0] || '').trim() === u) + 1;
+    if (no < 2){ no = rows.length + 1; for (let j = 1; j < rows.length; j++) if (!String((rows[j] || [])[0] || '').trim()){ no = j + 1; break; } }
+    const aralik = `'${HR_SABLON_SEKME}'!A${no}:AR${no}`;
+    await sheetsYaz(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values/${encodeURIComponent(aralik)}?valueInputOption=RAW`, 'PUT', { range: aralik, values: [satir] });
+    HR.sablonlar[u] = { dosya: dosya.name, tarih, veri, satir: no };
+    hrCiz();
+    const yeni = document.querySelector(`.hr-kart[data-hr="${kart.dataset.hr}"]`);
+    hrKartDurum(yeni, `✓ Şablon kaydedildi (${veri.basliklar.filter(Boolean).length} sütun${veri.ust.length ? ', başlık üstü ' + veri.ust.length + ' satır' : ''}${veri.toplam ? ', toplam satırı' : ''}).`, 'tamam');
+  } catch(e){ hrKartDurum(kart, '✗ ' + e.message, 'hata'); }
+}
+async function hrSablonSil(kart, btn){
+  const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'];
+  if (btn.dataset.onay !== '1'){ btn.dataset.onay = '1'; btn.textContent = 'Emin misin? Kaldır'; btn.classList.add('sil-onay'); setTimeout(() => { if (btn.isConnected){ btn.dataset.onay = ''; btn.textContent = 'Şablonu Kaldır'; btn.classList.remove('sil-onay'); } }, 4000); return; }
+  try {
+    const rows = await hrOku(`'${HR_SABLON_SEKME}'!A1:A200`);
+    const no = rows.findIndex((x, j) => j > 0 && String(x[0] || '').trim() === u) + 1;
+    if (no >= 2){ const aralik = `'${HR_SABLON_SEKME}'!A${no}:AR${no}`; await sheetsYaz(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values/${encodeURIComponent(aralik)}:clear`, 'POST', {}); }
+    delete HR.sablonlar[u];
+    hrCiz();
+    hrKartDurum(document.querySelector(`.hr-kart[data-hr="${kart.dataset.hr}"]`), '✓ Şablon kaldırıldı; Excel düz gelecek.', 'tamam');
+  } catch(e){ hrKartDurum(kart, '✗ ' + e.message, 'hata'); }
+}
+
+document.getElementById('hrListe').addEventListener('click', e => {
+  const kart = e.target.closest('.hr-kart'); if (!kart) return;
+  const hz = e.target.closest('[data-hrhizli]');
+  if (hz){ const v = hrHizli(HR.liste[+kart.dataset.hr], hz.dataset.hrhizli); kart.querySelector('[data-hrbas]').value = v.bas; kart.querySelector('[data-hrbit]').value = v.bit; return; }
+  if (e.target.closest('[data-hrexcel]')){ hrExcelAl(kart); return; }
+  const sil = e.target.closest('[data-hrsil]'); if (sil) hrSablonSil(kart, sil);
+});
+document.getElementById('hrListe').addEventListener('change', e => {
+  const inp = e.target.closest('[data-hrsablon]'); if (!inp || !inp.files[0]) return;
+  const kart = inp.closest('.hr-kart'), f = inp.files[0]; inp.value = '';
+  hrSablonKaydet(kart, f);
+});
+
 // ===== Yetkilendirme ekranı (yalnız Süper Yetkili) =====
 // Yazma, tablonun Drive'daki düzenleme izniyle yapılır; Google reddederse ekranda hata görünür.
 const yEkran = { tablo:null, silinecek:null, mesgul:false };
@@ -964,6 +1438,7 @@ function yetkiEkraniAc(){
   aktifId = YETKI_EKRANI;
   Object.keys(durum).forEach(k => { if (durum[k].iframe) durum[k].iframe.classList.remove('acik'); });
   bosEl.style.display = 'none';
+  document.getElementById('hrEkran').classList.remove('acik');
   document.getElementById('yetkiEkran').classList.add('acik');
   document.title = 'ALO-144 Panel · Yetkilendirme';
   menuCiz();
@@ -1208,6 +1683,11 @@ window.addEventListener('message', e => {
     if (aktifId === id) menuCiz();
   } else if (m.tur === 'git'){                          // Rapor Kılavuzu: başka programın sayfasını aç
     if (PROGRAMLAR.some(p => p.id === m.program)) sayfayaGit(m.program, String(m.sayfa || ''));
+  } else if (m.tur === 'rapor-sonuc'){                // Hazır Raporlar: programın ürettiği Excel
+    const b = HR.bekleyen[m.no];
+    if (!b) return;
+    delete HR.bekleyen[m.no]; clearTimeout(b.zaman);
+    if (m.hata) b.rej(new Error(m.hata)); else b.res(m);
   } else if (m.tur === 'oturum-iste'){
     if (oturum.token) gonder(id, { tur:'oturum', token: oturum.token });
   } else if (m.tur === 'yazma-iste'){
@@ -1220,7 +1700,8 @@ window.addEventListener('message', e => {
 listeEl.addEventListener('click', e => {
   const ana = e.target.closest('[data-ana]');
   if (ana){ programAc(ana.dataset.ana); return; }
-  if (e.target.closest('[data-ozel]')){ yetkiEkraniAc(); return; }
+  const ozel = e.target.closest('[data-ozel]');
+  if (ozel){ if (ozel.dataset.ozel === HR_EKRAN) hrEkraniAc(); else yetkiEkraniAc(); return; }
   const alt = e.target.closest('[data-alt]');
   if (alt && aktifId && !alt.classList.contains('pasif')){
     if (geriYukle.id === aktifId){ clearTimeout(geriYukle.zaman); geriYukle.id = null; geriYukle.sayfa = null; }  // kullanıcının seçimi öncelikli

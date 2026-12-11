@@ -4316,6 +4316,42 @@ let MONTHLY_DEFAULT_APPLIED = false; // varsayılan seçim SADECE bir kere, ilk 
 // karışıyordu: Temizle boşaltıyor, hemen ardından "boşsa doldur" kuralı anında yeniden dolduruyordu)
 const MONTH_NAMES = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
 
+// ----- Hazır Raporlar üreticileri (Gelen Arama Dağılımı). Ekrandaki filtre ve seçimler değişmez:
+// tablo seçilen dönemle bir an çizilir, Excel'e alınır, ekranın kendi seçimiyle yeniden çizilir. -----
+function hrTarihAraligi(secim){
+  const bas = secim.bas ? new Date(secim.bas + 'T00:00:00') : null, bit = secim.bit ? new Date(secim.bit + 'T23:59:59') : null;
+  if (!bas || !bit || isNaN(bas) || isNaN(bit)) throw new Error('Başlangıç ve bitiş seçin.');
+  return bas <= bit ? [bas, bit] : [new Date(secim.bit + 'T00:00:00'), new Date(secim.bas + 'T23:59:59')];
+}
+async function hrGelenVeri(){ if (!ALL_ROWS.length) await loadData(false); if (!ALL_ROWS.length) throw new Error('Gelen Arama verisi okunamadı.'); }
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+window.HAZIR_RAPOR_URET['gelen-detay'] = async (secim) => {
+  await hrGelenVeri();
+  const [bas, bit] = hrTarihAraligi(secim);
+  const arama = searchInput.value; searchInput.value = '';
+  try {
+    renderTable(ALL_ROWS.filter(r => r.date >= bas && r.date <= bit));
+    return await hrTablodanExcel(document.getElementById('xlsxDetayliListe'), 'Detaylı Liste');
+  } finally { searchInput.value = arama; renderTable(CURRENT_FILTERED_ROWS); }
+};
+window.HAZIR_RAPOR_URET['gelen-aylik'] = async (secim) => {
+  await hrGelenVeri();
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!a || !b) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const [k1, k2] = a <= b ? [a, b] : [b, a];
+  const aylar = getAvailableMonths().filter(mk => mk >= k1 && mk <= k2);
+  if (!aylar.length) throw new Error('Seçilen aylarda veri yok.');
+  const eski = new Set(SELECTED_MONTHS);
+  try {
+    SELECTED_MONTHS.clear(); aylar.forEach(mk => SELECTED_MONTHS.add(mk));
+    try { renderMonthlyTable(); } catch(e){ console.warn('Aylık Özet grafiği:', e); }
+    return await hrTablodanExcel(document.getElementById('xlsxAylikOzet'), 'Aylık Özet');
+  } finally {
+    SELECTED_MONTHS.clear(); eski.forEach(mk => SELECTED_MONTHS.add(mk));
+    try { renderMonthlyTable(); } catch(e){}
+  }
+};
+
 function getAvailableMonths(){
   const set = new Set();
   ALL_ROWS.forEach(r => set.add(`${r.date.getFullYear()}-${String(r.date.getMonth()+1).padStart(2,'0')}`));
@@ -10729,8 +10765,6 @@ function renderKategoriDagilimi(rowsDateOnly){
     return { name: c.name, total: sums[i], topIl, topIlVal };
   }).sort((a,b) => b.total - a.total);
 
-  renderKategoriDagilimiChart(rows);
-
   tbody.innerHTML = rows.map((r,i) => {
     const pct = ((r.total / grandTotal) * 100).toFixed(1);
     return `<tr><td>${i+1}</td><td style="text-align:left;">${r.name}</td><td style="font-family:'IBM Plex Mono',monospace;">${Math.round(r.total).toLocaleString('tr-TR')}</td><td>%${pct}</td><td>${r.topIl}</td><td style="font-family:'IBM Plex Mono',monospace;">${Math.round(r.topIlVal).toLocaleString('tr-TR')}</td></tr>`;
@@ -10738,7 +10772,27 @@ function renderKategoriDagilimi(rowsDateOnly){
   if (rows.length){
     tbody.innerHTML += `<tr style="border-top:2px solid var(--line);"><td></td><td style="text-align:left; font-weight:700;">Toplam</td><td style="font-weight:700; color:var(--accent); font-family:'IBM Plex Mono',monospace;">${Math.round(grandTotal).toLocaleString('tr-TR')}</td><td style="font-weight:700; color:var(--accent);">%100.0</td><td></td><td></td></tr>`;
   }
+  renderKategoriDagilimiChart(rows);   // tablodan sonra (11.12.2026): grafik hata verirse tablo eski kalmasın
 }
+
+// ----- Hazır Raporlar üreticisi (Genel Talep › Kategori Dağılımı): seçilen ay aralığı, bütün iller.
+// Ekrandaki filtreye dokunmaz; tablo üretimden sonra ekranın kendi aralığıyla yeniden çizilir. -----
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+window.HAZIR_RAPOR_URET['talep-kategori'] = async (secim) => {
+  if (!ALL_ROWS.length) await loadData(false);
+  if (!ALL_ROWS.length) throw new Error('Genel Talep verisi okunamadı.');
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!a || !b) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const [k1, k2] = a <= b ? [a, b] : [b, a];
+  const [y1, m1] = k1.split('-').map(Number), [y2, m2] = k2.split('-').map(Number);
+  const bas = new Date(y1, m1 - 1, 1), bit = new Date(y2, m2, 0, 23, 59, 59);
+  const satirlar = ALL_ROWS.filter(r => r.date >= bas && r.date <= bit);
+  const ciz = rows => { try { renderKategoriDagilimi(rows); } catch(e){ console.warn('Kategori grafiği:', e); } };
+  try {
+    ciz(satirlar);
+    return await hrTablodanExcel(document.getElementById('gtdKatTable'), 'Kategori Dağılımı');
+  } finally { ciz(dateFilter.getFilteredRows()); }
+};
 
 // Seçili satırlar (il filtresi uygulanmış) içinde, kategori filtresinden BAĞIMSIZ olarak
 // en çok talep edilen kategoriyi bulur - "En Çok Talep Edilen Konu" kartı için.
@@ -13423,7 +13477,12 @@ function efReadTableCellValue(td){
   // "22072026" gibi anlamsız bir sayıya çeviriyordu (noktaları bin ayracı sanıp siliyordu) -
   // bu yüzden tarih benzeri metinleri sayı denemesine hiç sokmadan olduğu gibi bırakıyoruz.
   if (/^\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4}$/.test(raw)) return raw;
-  const normalized = raw.replace(/\./g, '').replace(',', '.').replace('%', '');
+  // 11.12.2026: Nokta her zaman binlik ayracı sayılıyordu; noktalı ondalık yazan hücreler ("99.9", "1.4")
+  // Excel'e 10-100 kat büyük gidiyordu. Virgül varsa virgül ondalıktır, noktalar binliktir; virgül yoksa
+  // nokta yalnız "1.801" / "12.345.678" gibi 3'erli gruplarda binliktir, aksi halde ondalıktır.
+  const yalin = raw.replace('%', '').trim();
+  const normalized = yalin.includes(',') ? yalin.replace(/\./g, '').replace(',', '.')
+    : (/^-?\d{1,3}(\.\d{3})+$/.test(yalin) ? yalin.replace(/\./g, '') : yalin);
   if (/^-?\d+(\.\d+)?$/.test(normalized) && /\d/.test(raw)){
     const n = parseFloat(normalized);
     if (!isNaN(n)) return n;
@@ -13467,6 +13526,43 @@ async function efBuildWorksheetFromTable(wb, tableEl, sheetName){
   }
   return ws;
 }
+
+// ===== HAZIR RAPORLAR (Panel › Hazır Raporlar, 11.12.2026) =====
+// Panel bir rapor ister ({tur:'rapor-uret', uretici, secim}); program o raporun tablosunu kendi koduyla,
+// ekrandaki seçimlere dokunmadan üretir ve düz Excel'i (ArrayBuffer) geri yollar. Şablonu panel uygular.
+// Üreticiler her sayfanın kendi bloğunda window.HAZIR_RAPOR_URET[kimlik] = async secim => ArrayBuffer olarak tanımlanır.
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+async function hrTablodanExcel(tableEl, sayfaAdi){
+  if (!tableEl || !tableEl.tBodies[0] || !tableEl.tBodies[0].rows.length || tableEl.tBodies[0].querySelector('.empty-state'))
+    throw new Error('Seçilen dönemde veri yok.');
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
+  await efBuildWorksheetFromTable(wb, tableEl, sayfaAdi || 'Tablo 1');
+  return await wb.xlsx.writeBuffer();
+}
+(function(){
+  if (window.parent === window) return;
+  let sira = Promise.resolve();   // aynı anda gelen istekler sırayla üretilir (aynı ekran tablolarını kullanırlar)
+  window.addEventListener('message', e => {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    const m = e.data || {};
+    if (m.kaynak !== 'alo144-panel' || m.tur !== 'rapor-uret') return;
+    const cevap = o => { try { window.parent.postMessage(Object.assign({ kaynak:'alo144-panel', tur:'rapor-sonuc', no: m.no }, o), '/', o.buf ? [o.buf] : undefined); } catch(err){} };
+    sira = sira.then(async () => {
+      try {
+        const f = window.HAZIR_RAPOR_URET[m.uretici];
+        if (!f) throw new Error('Bu rapor programda tanımlı değil (program güncel olmayabilir, Ctrl+F5).');
+        const bas = Date.now();
+        while (!accessToken){   // panelin giriş izni gelene kadar bekle
+          if (Date.now() - bas > 20000) throw new Error('Program girişi tamamlanmadı.');
+          await new Promise(r => setTimeout(r, 200));
+        }
+        const buf = await f(m.secim || {});
+        cevap({ buf: buf instanceof ArrayBuffer ? buf : (buf.buffer || buf) });
+      } catch(err){ cevap({ hata: err.message || String(err) }); }
+    });
+  });
+})();
 
 async function exportTableElementToExcel(tableEl, filename){
   try {
