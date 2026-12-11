@@ -1492,7 +1492,7 @@ async function hrSablonOku(dosya){
   const gorunum = (ws.views && ws.views[0]) || {};
   const genislik = []; for (let c = 1; c <= son; c++) genislik.push(ws.getColumn(c).width || null);
   return { surum: 1, h, ust, birlesim, basliklar, baslik: satirStili(h), baslikYuk: ws.getRow(h).height || null, veri, toplam, toplamYuk,
-    genislik, izgara: gorunum.showGridLines !== false, donuk: gorunum.state === 'frozen', kosullar: hrKosullar(ws, basliklar, tema) };
+    genislik, izgara: gorunum.showGridLines !== false, donuk: gorunum.state === 'frozen', dondur: gorunum.state === 'frozen' ? { x: gorunum.xSplit || 0, y: gorunum.ySplit || 0 } : null, kosullar: hrKosullar(ws, basliklar, tema) };
 }
 
 // ----- Şablon uygulama: programın düz Excel'i + şablon → biçimli Excel (sütunlar başlık adıyla eşlenir) -----
@@ -1511,7 +1511,9 @@ async function hrSablonUygula(buf, s, ek){
     // her çıktı sütununa şablonda aynı başlıklı sütun; yoksa aynı sıradaki (ya da son) sütun
     const es = bas.map((b, i) => tplIdx[hrAnahtar(b)] !== undefined ? tplIdx[hrAnahtar(b)] : Math.min(i, tplSut - 1));
     const h = s.h;
-    const ws = out.addWorksheet(src.name, { views: [Object.assign({ showGridLines: s.izgara }, s.donuk ? { state: 'frozen', ySplit: h } : {})] });
+    // Dondurma: şablondaki satır ve sütun aynen (11.12.2026); eski şablonlarda yalnız "donuk" bilgisi var → başlık satırına kadar
+    const dn = s.dondur || (s.donuk ? { x: 0, y: h } : null);
+    const ws = out.addWorksheet(src.name, { views: [Object.assign({ showGridLines: s.izgara }, dn && (dn.x || dn.y) ? { state: 'frozen', xSplit: dn.x, ySplit: dn.y } : {})] });
     // başlığın üstündeki satırlar (başlık, açıklama…)
     s.ust.forEach((satir, k) => {
       const r = k + 1; if (satir.yuk) ws.getRow(r).height = satir.yuk;
