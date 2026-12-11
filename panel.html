@@ -239,15 +239,17 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
    Excel Al / Önizle (sığmazsa alt satıra geçer). Gövde: açıklama, kaynak, şablon. */
 .hr-kartlar{ display:flex; flex-direction:column; gap:10px; }
 .hr-kart{ background:var(--panel); border:1px solid var(--line); border-left:5px solid var(--accent); border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.05); display:flex; flex-direction:column; }
-.hr-bas{ display:flex; align-items:center; gap:10px 12px; padding:12px 16px; flex-wrap:wrap; }
+.hr-bas{ display:flex; align-items:center; gap:10px; padding:12px 16px; flex-wrap:nowrap; }
+/* Ortadaki seçimler kendi içinde alt satıra geçer; Excel Al / Önizle her zaman sağda kalır */
+.hr-bas-sol{ flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; }
 .hr-ok{ cursor:pointer; color:var(--dim); width:12px; flex:none; transition:transform .15s; user-select:none; }
 .hr-kart.acik .hr-ok{ transform:rotate(90deg); }
 .hr-bas .hr-ad{ cursor:pointer; flex:0 0 230px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.hr-bas .hr-secim input{ width:135px; }
+.hr-bas .hr-secim input{ width:125px; }
 .hr-bas .hr-hizli, .hr-bas .hr-secenek{ flex:none; }
 .hr-bas .hr-hizli .y-btn{ padding:4px 8px; }
 .hr-bas .hr-kutular{ flex:none; gap:12px; white-space:nowrap; }
-.hr-bas .hr-dugmeler{ margin-left:auto; flex:none; flex-wrap:nowrap; }
+.hr-bas .hr-dugmeler{ margin-left:auto; flex:none; flex-wrap:nowrap; align-self:flex-start; }
 .hr-govde{ display:none; flex-direction:column; gap:10px; padding:12px 16px 14px 38px; border-top:1px solid var(--line); }
 .hr-kart.acik .hr-govde{ display:flex; }
 .hr-govde .hr-aciklama, .hr-govde .hr-kaynak{ margin:0; }
@@ -256,7 +258,8 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-kart > .hr-onizleme{ padding:0 16px 14px; }
 .hr-kart > .hr-onizleme:empty{ display:none; }
 @media (max-width:900px){
-  .hr-bas .hr-ad{ flex:1 1 100%; }
+  .hr-bas{ flex-wrap:wrap; }
+  .hr-bas .hr-ad{ flex:1 1 80%; }
   .hr-bas .hr-dugmeler{ margin-left:0; }
 }
 
@@ -1190,6 +1193,7 @@ function hrCiz(){
         <div class="hr-bas">
           <span class="hr-ok" data-hrkatla title="Aç / kapat">▸</span>
           <div class="hr-ad" data-hrkatla title="${esc(r['RAPOR'])}">${esc(r['RAPOR'])}</div>
+          <div class="hr-bas-sol">
           <div class="hr-secim">${ay ? 'Ay' : 'Tarih'}: <input type="${tip}" data-hrbas value="${v.bas}"> – <input type="${tip}" data-hrbit value="${v.bit}"></div>
           <div class="hr-hizli">${hizli.map(([k, t]) => `<button class="y-btn" data-hrhizli="${k}">${t}</button>`).join('')}</div>
           ${secenekHtml}
@@ -1197,6 +1201,7 @@ function hrCiz(){
             <label data-hrdonemkutu><input type="checkbox" data-hrdonem${t.donem ? ' checked' : ''}> Dönem yaz</label>
             <label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Excel Tablosu olarak</label>
           </div>`}
+          </div>
           <div class="hr-dugmeler">
             <button class="y-btn ana-btn" data-hrexcel>📥 Excel Al</button>
             <button class="y-btn" data-hronizle>👁 Önizle</button>
