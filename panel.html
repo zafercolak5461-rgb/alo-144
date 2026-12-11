@@ -1652,7 +1652,7 @@ async function hrSonIslem(buf, o){
         for (let c = 1; c <= son; c++){ let a = hrMetin(ws.getCell(h, c).value).trim() || ('Sütun' + c); const k = a.toLocaleUpperCase('tr-TR'); if (gor[k]) a += ' ' + (++gor[k]); else gor[k] = 1; adlar.push(a); }
         const satirlar = []; for (let rr = h + 1; rr <= sonSatir; rr++) satirlar.push(degerler(rr));
         const ad = ('T_' + String(o.tabloAdi || 'Rapor').normalize('NFD').replace(/[^A-Za-z0-9]/g, '_')).slice(0, 60);
-        ws.addTable({ name: ad, ref: 'A' + h, headerRow: true, totalsRow: true, style: { theme: null, showRowStripes: false }, columns: adlar.map((a, i) => (i === 0 ? { name: a, totalsRowLabel: 'Toplam' } : { name: a })), rows: satirlar });
+        ws.addTable({ name: ad, ref: 'A' + h, headerRow: true, totalsRow: true, style: { theme: null, showRowStripes: false }, columns: adlar.map(a => ({ name: a, totalsRowLabel: '' })), rows: satirlar });   // alt satırın ilk hücresi de boş (Excel'in "Total" yazısı da yok): hesap Excel'de seçilir
       }
     }
   }
