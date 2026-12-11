@@ -636,7 +636,8 @@ body{
   .wk-aralik{ padding:10px 20px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
   .wk-aralik-satir{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
   .wk-aralik-chips{ display:flex; gap:6px; flex-wrap:wrap; }
-  .wk-aralik-et{ font-size:11px; color:var(--text-dim); width:28px; }
+  .wk-aralik-et{ font-size:11px; color:var(--text-dim); width:38px; }
+  .wk-col-hepsi{ font-size:11.5px; padding:5px 10px; }
   .wk-aralik-yazi{ font-size:12px; color:var(--text-dim); margin-left:8px; }
   .wk-aralik .month-chip.wk-yil-gorunen{ border-style:dashed; border-color:var(--accent); }
   .wk-aralik .month-chip:disabled{ opacity:.35; cursor:default; }
@@ -1242,7 +1243,7 @@ html.gorunum-beyaz .nav-group-title::before, html.gorunum-beyaz .nav-group-title
       </div>
       <div id="wkCompareHead" class="wk-compare-head"></div>
       <div style="padding:10px 20px; border-bottom:1px solid var(--line);">
-        <div style="font-size:11px; color:var(--text-dim); margin-bottom:6px;">Tabloda görünecek satırlar (resim ve Excel'e de yansır; sayfa yenilenince hepsi geri gelir):</div>
+        <div style="font-size:11px; color:var(--text-dim); margin-bottom:6px;">Tabloda görünecek satırlar (alttaki liste, resim ve Excel'e de yansır; sayfa yenilenince hepsi geri gelir):</div>
         <div id="wkRowChips" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
       </div>
       <div style="padding:16px 20px; overflow-x:auto;">
@@ -1282,6 +1283,7 @@ html.gorunum-beyaz .nav-group-title::before, html.gorunum-beyaz .nav-group-title
           <button class="preset-btn" data-period="ay">Aylık</button>
         </div>
         <div class="wk-aralik-satir"><span class="wk-aralik-et">Yıl</span><button class="month-chip" id="wkListClearBtn" title="Bütün dönemler">Tümü</button><span id="wkYilChips" class="wk-aralik-chips"></span></div>
+        <div class="wk-aralik-satir"><span class="wk-aralik-et">Sütun</span><span id="wkListRowChips" class="wk-aralik-chips"></span></div>
         <div class="wk-aralik-satir"><span class="wk-aralik-et">Ay</span><span id="wkAyChips" class="wk-aralik-chips"></span><span class="wk-aralik-yazi" id="wkAralikYazi"></span></div>
       </div>
       <div class="table-scroll">
@@ -4787,15 +4789,17 @@ function renderWeekly(){
 
   const periods = wkBuildPeriods(WK_PERIOD);
   if (!periods.length){
-    sel.innerHTML = ''; info.textContent = ''; cHead.innerHTML = ''; chips.innerHTML = ''; WK_GT = null;
+    sel.innerHTML = ''; info.textContent = ''; cHead.innerHTML = ''; chips.innerHTML = ''; document.getElementById('wkListRowChips').innerHTML = ''; WK_GT = null;
     wrap.innerHTML = `<div class="empty-state">${ALL_ROWS.length ? 'İş günü verisi bulunamadı.' : 'Veri çekilmedi — Yenile\'ye basın.'}</div>`;
     renderWeeklyList(periods);
     return;
   }
 
-  chips.innerHTML = COLUMN_DEFS.map(def =>
-    `<button class="month-chip ${WK_HIDDEN.has(def.index) ? '' : 'active'}" data-wkcol="${def.index}">${def.name}</button>`
-  ).join('');
+  // Sütun düğmeleri üstte ve alttaki listede aynı (tek seçim, ikisi eşzamanlı); başlarında Tümünü Seç / Temizle
+  const chipHtml = `<button class="refresh-btn wk-col-hepsi" data-wkcolhepsi="sec">Tümünü Seç</button><button class="refresh-btn wk-col-hepsi" data-wkcolhepsi="temizle">Temizle</button>` +
+    COLUMN_DEFS.map(def => `<button class="month-chip ${WK_HIDDEN.has(def.index) ? '' : 'active'}" data-wkcol="${def.index}">${def.name}</button>`).join('');
+  chips.innerHTML = chipHtml;
+  document.getElementById('wkListRowChips').innerHTML = chipHtml;
 
   if (WK_PERIOD === 'gun'){
     const fromEl = document.getElementById('wkGunFrom'), toEl = document.getElementById('wkGunTo');
@@ -4916,7 +4920,7 @@ function renderWeeklyList(periods){
   const from = fromEl.value ? new Date(fromEl.value + 'T00:00:00') : null;
   const to = toEl.value ? new Date(toEl.value + 'T00:00:00') : null;
 
-  head.innerHTML = `<th>${WK_PERIOD === 'ay' ? 'Ay' : 'Hafta'}</th><th>İş günü</th>` + COLUMN_DEFS.map(def => {
+  head.innerHTML = `<th>${WK_PERIOD === 'ay' ? 'Ay' : 'Hafta'}</th><th>İş günü</th>` + wkVisibleDefs().map(def => {
     const prefix = def.agg === 'sum' ? (WK_LIST_MODE === 'perday' ? 'Gün ort. ' : '') : 'Ort. ';
     return `<th>${prefix}${def.name}</th>`;
   }).join('');
@@ -4927,7 +4931,7 @@ function renderWeeklyList(periods){
     if (from && p.end < from) continue;
     if (to && p.start > to) continue;
     const partner = wkPartner(periods, i);
-    const cells = COLUMN_DEFS.map(def => {
+    const cells = wkVisibleDefs().map(def => {
       // Devam eden haftada toplanan sütunlar her zaman iş günü ortalamasıyla karşılaştırılır.
       const mode = (def.agg === 'sum' && partner.forcePerday) ? 'perday' : WK_LIST_MODE;
       const cur = wkValue(def, p, mode);
@@ -5028,7 +5032,7 @@ function wkListData(){
     satirlar.push({
       etiket: wkLabel(p) + (ekler.length ? ` (${ekler.join(', ')})` : ''),
       gun: p.days,
-      hucreler: COLUMN_DEFS.map(def => {
+      hucreler: wkVisibleDefs().map(def => {
         const mode = (def.agg === 'sum' && partner.forcePerday) ? 'perday' : WK_LIST_MODE;
         const deger = wkValue(def, p, mode);
         const cmpCur = wkValue(def, partner.cur, mode);
@@ -5054,7 +5058,7 @@ function wkXlListeSayfasi(wb){
   ws.getColumn(1).width = ay ? 26 : 30; ws.getColumn(2).width = 8;
   s.basBirles(r1, 1, r2, 1, ay ? 'AY' : 'HAFTA', { yatay:'left' });
   s.basBirles(r1, 2, r2, 2, 'İŞ GÜNÜ');
-  COLUMN_DEFS.forEach((def, k) => {
+  wkVisibleDefs().forEach((def, k) => {
     const c = 3 + k * 3;
     const on = def.agg === 'sum' ? (WK_LIST_MODE === 'perday' ? 'GÜN ORT. ' : '') : 'ORT. ';
     s.basBirles(r1, c, r1, c + 2, (on + def.name).toLocaleUpperCase('tr-TR'));
@@ -5242,13 +5246,20 @@ document.getElementById('wkTopModeGroup').addEventListener('click', (e) => {
   WK_TOP_MODE = btn.dataset.mode;
   renderWeekly();
 });
-document.getElementById('wkRowChips').addEventListener('click', (e) => {
+['wkRowChips', 'wkListRowChips'].forEach(id => document.getElementById(id).addEventListener('click', (e) => {
+  const hepsi = e.target.closest('[data-wkcolhepsi]');
+  if (hepsi){
+    if (hepsi.dataset.wkcolhepsi === 'sec') WK_HIDDEN.clear();
+    else COLUMN_DEFS.forEach(def => WK_HIDDEN.add(def.index));
+    renderWeekly();
+    return;
+  }
   const btn = e.target.closest('.month-chip');
   if (!btn) return;
   const i = parseInt(btn.dataset.wkcol, 10);
   if (WK_HIDDEN.has(i)) WK_HIDDEN.delete(i); else WK_HIDDEN.add(i);
   renderWeekly();
-});
+}));
 document.getElementById('wkModeGroup').addEventListener('click', (e) => {
   const btn = e.target.closest('.preset-btn');
   if (!btn) return;
