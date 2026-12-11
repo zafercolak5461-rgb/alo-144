@@ -4324,6 +4324,47 @@ function hrTarihAraligi(secim){
   return bas <= bit ? [bas, bit] : [new Date(secim.bit + 'T00:00:00'), new Date(secim.bas + 'T23:59:59')];
 }
 async function hrGelenVeri(){ if (!ALL_ROWS.length) await loadData(false); if (!ALL_ROWS.length) throw new Error('Gelen Arama verisi okunamadı.'); }
+// Excel'de değerler gerçek tür olsun (11.12.2026): süre → Excel süresi ([h]:mm:ss), "sn" → sayı, % işaretli oran → gerçek yüzde,
+// Tarih → Excel tarihi. Biçimler Haftalık/Aylık Karşılaştırma Excel'iyle aynı (wkExcelBicim). "—" boş hücre olur.
+function hrSureSn(t){
+  const p = String(t).trim().split(':').map(Number);
+  if (p.some(isNaN)) return null;
+  return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : null;   // "0:01:23" ya da "1:23" (dk:sn)
+}
+function hrGelenTurDuzelt(ws, tarihSutunu){
+  const n = ws.columnCount || 0;
+  for (let c = 1; c <= n; c++){
+    const ad = String(ws.getCell(1, c).value == null ? '' : ws.getCell(1, c).value).trim();
+    const def = COLUMN_DEFS.find(d => String(d.name || '').trim() === ad);
+    const tarihMi = tarihSutunu && c === 1;
+    if (!def && !tarihMi) continue;
+    const b = def ? wkExcelBicim(def, '') : null;
+    for (let r = 2; r <= ws.rowCount; r++){
+      const cell = ws.getCell(r, c); let v = cell.value;
+      if (typeof v === 'string'){
+        const t = v.trim();
+        if (t === '—' || t === '-'){ cell.value = null; continue; }
+        if (tarihMi){
+          const m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+          if (m){ cell.value = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); cell.numFmt = 'dd.mm.yyyy'; }
+          continue;
+        }
+        v = def.type === 'dur' ? hrSureSn(t) : efReadTableCellValue({ textContent: t.replace(/\s*sn$/i, '') });
+        if (typeof v !== 'number') continue;   // sayıya çevrilemeyen yazı (ör. "Toplam") olduğu gibi kalır
+      }
+      if (typeof v !== 'number' || !b) continue;
+      cell.value = b.cevir(v); cell.numFmt = b.bicim;
+    }
+    // % sütununun değerleri 100'e bölündü: Excel Biçim panelindeki koşullu kuralların eşikleri de bölünür (90 → 0,9)
+    if (def && def.percentSymbol){
+      const harf = efColNumToA1(c - 1);
+      (ws.conditionalFormattings || []).forEach(cf => {
+        if (!new RegExp('^' + harf + '2:').test(String(cf.ref))) return;
+        (cf.rules || []).forEach(k => { if (k.type === 'cellIs') k.formulae = (k.formulae || []).map(x => { const n = parseFloat(String(x).replace(',', '.')); return isNaN(n) ? x : String(n / 100); }); });
+      });
+    }
+  }
+}
 window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
 window.HAZIR_RAPOR_URET['gelen-detay'] = async (secim) => {
   await hrGelenVeri();
@@ -4331,7 +4372,7 @@ window.HAZIR_RAPOR_URET['gelen-detay'] = async (secim) => {
   const arama = searchInput.value; searchInput.value = '';
   try {
     renderTable(ALL_ROWS.filter(r => r.date >= bas && r.date <= bit));
-    return await hrTablodanExcel(document.getElementById('xlsxDetayliListe'), 'Detaylı Liste');
+    return await hrTablodanExcel(document.getElementById('xlsxDetayliListe'), 'Detaylı Liste', ws => hrGelenTurDuzelt(ws, true));
   } finally { searchInput.value = arama; renderTable(CURRENT_FILTERED_ROWS); }
 };
 window.HAZIR_RAPOR_URET['gelen-aylik'] = async (secim) => {
@@ -4345,7 +4386,7 @@ window.HAZIR_RAPOR_URET['gelen-aylik'] = async (secim) => {
   try {
     SELECTED_MONTHS.clear(); aylar.forEach(mk => SELECTED_MONTHS.add(mk));
     try { renderMonthlyTable(); } catch(e){ console.warn('Aylık Özet grafiği:', e); }
-    return await hrTablodanExcel(document.getElementById('xlsxAylikOzet'), 'Aylık Özet');
+    return await hrTablodanExcel(document.getElementById('xlsxAylikOzet'), 'Aylık Özet', ws => hrGelenTurDuzelt(ws, false));
   } finally {
     SELECTED_MONTHS.clear(); eski.forEach(mk => SELECTED_MONTHS.add(mk));
     try { renderMonthlyTable(); } catch(e){}
@@ -10790,7 +10831,19 @@ window.HAZIR_RAPOR_URET['talep-kategori'] = async (secim) => {
   const ciz = rows => { try { renderKategoriDagilimi(rows); } catch(e){ console.warn('Kategori grafiği:', e); } };
   try {
     ciz(satirlar);
-    return await hrTablodanExcel(document.getElementById('gtdKatTable'), 'Kategori Dağılımı');
+    return await hrTablodanExcel(document.getElementById('gtdKatTable'), 'Kategori Dağılımı', ws => {
+      // 11.12.2026: pay gerçek yüzde (0,123 → %12,3), miktarlar binlik ayraçlı sayı
+      for (let c = 1; c <= ws.columnCount; c++){
+        const ad = String(ws.getCell(1, c).value || '').trim();
+        const yuzde = ad === 'Genel İçindeki Payı', miktar = ad === 'Toplam' || ad === 'O İldeki Miktar';
+        if (!yuzde && !miktar) continue;
+        for (let r = 2; r <= ws.rowCount; r++){
+          const cell = ws.getCell(r, c);
+          if (typeof cell.value !== 'number') continue;
+          if (yuzde){ cell.value = cell.value / 100; cell.numFmt = '0.0%'; } else cell.numFmt = '#,##0';
+        }
+      }
+    });
   } finally { ciz(dateFilter.getFilteredRows()); }
 };
 
@@ -13532,12 +13585,13 @@ async function efBuildWorksheetFromTable(wb, tableEl, sheetName){
 // ekrandaki seçimlere dokunmadan üretir ve düz Excel'i (ArrayBuffer) geri yollar. Şablonu panel uygular.
 // Üreticiler her sayfanın kendi bloğunda window.HAZIR_RAPOR_URET[kimlik] = async secim => ArrayBuffer olarak tanımlanır.
 window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
-async function hrTablodanExcel(tableEl, sayfaAdi){
+async function hrTablodanExcel(tableEl, sayfaAdi, turDuzelt){   // turDuzelt(ws): üreticinin sütun türü düzeltmesi (isteğe bağlı)
   if (!tableEl || !tableEl.tBodies[0] || !tableEl.tBodies[0].rows.length || tableEl.tBodies[0].querySelector('.empty-state'))
     throw new Error('Seçilen dönemde veri yok.');
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
-  await efBuildWorksheetFromTable(wb, tableEl, sayfaAdi || 'Tablo 1');
+  const ws = await efBuildWorksheetFromTable(wb, tableEl, sayfaAdi || 'Tablo 1');
+  if (turDuzelt) turDuzelt(ws);
   return await wb.xlsx.writeBuffer();
 }
 (function(){

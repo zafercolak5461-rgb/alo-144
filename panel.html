@@ -1125,7 +1125,7 @@ function hrCiz(){
           <label class="y-btn" style="cursor:pointer">⬆ Şablon Yükle<input type="file" accept=".xlsx" data-hrsablon style="display:none"></label>
           ${sab ? `<button class="y-btn" data-hrsil>Şablonu Kaldır</button>` : ''}
         </div>
-        <div class="hr-sablon">${sab ? `Şablon: <b>${esc(sab.dosya || 'yüklü')}</b>${sab.tarih ? ' · ' + esc(sab.tarih) : ''}` : 'Şablon yok: Excel düz (biçimsiz) gelir.'}</div>
+        <div class="hr-sablon">${sab ? `Şablon: <b>${esc(sab.dosya || 'yüklü')}</b>${sab.tarih ? ' · ' + esc(sab.tarih) : ''}` : 'Şablon yok: Excel programın kendi biçimiyle gelir.'}</div>
         <div class="hr-kart-durum"></div>
         <div class="hr-onizleme"></div>
       </div>`;
@@ -1202,9 +1202,17 @@ function hrHucreYazi(cell){
   let v = cell.value;
   if (v && typeof v === 'object' && !(v instanceof Date)){ if (v.result !== undefined) v = v.result; else return hrMetin(v); }
   if (v == null) return '';
-  if (v instanceof Date) return `${hrP2(v.getDate())}.${hrP2(v.getMonth() + 1)}.${v.getFullYear()}`;
-  if (typeof v !== 'number') return String(v);
   const f = String(cell.numFmt || '');
+  const sureMi = /h+\]?:mm/i.test(f) || /^\[?m+\]?:ss/i.test(f);
+  if (v instanceof Date && sureMi) v = v.getTime() / 86400000 + 25569;   // ExcelJS süreyi tarih olarak okur → Excel gün kesrine geri
+  if (v instanceof Date) return `${hrP2(v.getUTCDate())}.${hrP2(v.getUTCMonth() + 1)}.${v.getUTCFullYear()}`;
+  if (typeof v !== 'number') return String(v);
+  if (sureMi){   // süre: Excel gün kesri → s:dd:ss
+    const sn = Math.round(v * 86400), s = sn % 60, d = Math.floor(sn / 60) % 60, sa = Math.floor(sn / 3600);
+    return `${sa}:${hrP2(d)}:${hrP2(s)}`;
+  }
+  const ek = (f.match(/"([^"]*)"\s*$/) || [])[1] || '';   // ör. 0.0" sn"
+  if (ek) return hrHucreYazi({ value: v, numFmt: f.replace(/"[^"]*"\s*$/, '') }) + ek;
   const ond = (f.split('.')[1] || '').replace(/[^0#]/g, '').length;
   if (f.includes('%')) return (v * 100).toLocaleString('tr-TR', { minimumFractionDigits: ond, maximumFractionDigits: ond }) + '%';
   if (/[0#]/.test(f) && f !== 'General') return v.toLocaleString('tr-TR', { minimumFractionDigits: ond, maximumFractionDigits: ond, useGrouping: f.includes(',') });
@@ -1453,6 +1461,8 @@ async function hrSablonUygula(buf, s, ek){
       vals.forEach((v, i) => {
         const cell = row.getCell(i + 1); cell.value = v;
         if (stiller) hrStilUygula(cell, stiller[es[i]]);
+        const kf = src.getCell(r, i + 1).numFmt;   // şablon sayı biçimi vermediyse programın biçimi (tarih, süre, %) kalır
+        if (kf && kf !== 'General' && (!stiller || !(stiller[es[i]] || {}).n)) cell.numFmt = kf;
         if (!top){
           const kural = (s.kosullar[hrAnahtar(bas[i])] || []).find(x => hrKuralUyar(x, v));
           if (kural){ cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + kural.d } }; if (kural.y) cell.font = Object.assign({}, cell.font, { color: { argb: 'FF' + kural.y } }); }
