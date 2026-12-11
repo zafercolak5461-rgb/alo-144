@@ -87,6 +87,8 @@ body{ background:var(--bg); color:var(--text); font-family:'Inter', sans-serif; 
   color:var(--text); font-size:15px; cursor:pointer; align-items:center; justify-content:center;
 }
 .cati.kapali #acBtn{ display:flex; }
+/* Menü kapalıyken ☰ düğmesi ekran başlığının üstüne binmesin */
+.cati.kapali #hrEkran h2, .cati.kapali #yetkiEkran h2{ padding-left:44px; }
 
 #liste{ flex:1; overflow-y:auto; padding:14px 0; }
 
@@ -222,7 +224,7 @@ body:not(.girildi) .cati{ visibility:hidden; }
 /* --- Hazır Raporlar ekranı (11.12.2026; deneme aşaması, yalnız Süper Yetkili) --- */
 #hrEkran{ position:absolute; inset:0; overflow-y:auto; padding:32px 36px; display:none; }
 #hrEkran.acik{ display:block; }
-#hrEkran h2{ font-family:'Fraunces', serif; font-size:24px; margin:0 0 6px; }
+#hrEkran h2{ font-family:'Fraunces', serif; font-size:24px; margin:0 0 18px; }
 #hrDurum{ font-size:12.5px; color:var(--dim); min-height:18px; margin:-8px 0 12px; }
 #hrDurum.hata{ color:#e85d5d; }
 /* Gruplar: büyük harfli renkli bant (11.12.2026) */
@@ -481,13 +483,6 @@ html.gorunum-beyaz .alt-grup::before, html.gorunum-beyaz .alt-grup::after{ conte
     </section>
     <section id="hrEkran">
       <h2>Hazır Raporlar</h2>
-      <div class="y-alt">
-        Dönemi seç, <b>Excel Al</b>'a bas: program sayfasına gitmeden, programın kendi verisiyle hazırlanır; açık ekranlardaki seçimlerin değişmez.
-        <b>Şablon Yükle</b>: o raporun Excel'ini bir kez biçimlendirip yükle; sonra her alışta (hangi dönem olursa olsun) bu biçimle gelir.
-        Bir rapora adını verdiğin birden çok şablon yüklenebilir; kartta listeden seçilir. <b>Dönem yaz</b> en üste rapor adı ve dönemi ekler
-        (şablonun başlığında <b>{DÖNEM}</b> varsa gerekmez). <b>Excel Tablosu olarak</b>: filtreli tablo, alt satırda Toplam/Ortalama Excel'de seçilir.
-        Liste Drive › ALO-144 › RAPOR AYARLARI › <b>HAZIR RAPORLAR</b> sekmesinden okunur.
-      </div>
       <div id="hrDurum"></div>
       <div id="hrListe"></div>
     </section>
