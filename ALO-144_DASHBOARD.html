@@ -10886,6 +10886,82 @@ window.HAZIR_RAPOR_URET['talep-kategori'] = async (secim) => {
   } finally { ciz(dateFilter.getFilteredRows()); }
 };
 
+// ----- Hazır Raporlar (11.12.2026): Genel Talep › Detaylı Liste ve Aylık Dağılım — İl ve Kategori filtreli.
+// Filtre listeleri programın kendi verisinden gelir (window.HAZIR_RAPOR_SECIM); panel kartın açılan kısmında gösterir.
+// Seçimler secim.filtreler = { 'İl': 'Osmaniye' | 'all', 'Kategori': ['0','3'] } olarak gelir. Ekrandaki il/kategori
+// seçimine dokunulmaz: tablo seçilen filtreyle bir an çizilir, Excel alınır, ekranın kendi seçimiyle yeniden çizilir.
+window.HAZIR_RAPOR_SECIM = window.HAZIR_RAPOR_SECIM || {};
+async function hrGtdVeri(){ if (!ALL_ROWS.length) await loadData(false); if (!ALL_ROWS.length) throw new Error('Genel Talep verisi okunamadı.'); }
+async function hrGtdSecimler(){
+  await hrGtdVeri();
+  const iller = [...new Set(ALL_ROWS.map(r => r.il))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'tr'));
+  return [
+    { ad: 'İl', tur: 'tek', secenekler: [{ deger: 'all', ad: 'Tüm İller' }].concat(iller.map(i => ({ deger: i, ad: i }))), varsayilan: 'all' },
+    { ad: 'Kategori', tur: 'coklu', secenekler: CATEGORIES.map((c, i) => ({ deger: String(i), ad: c.name })), bos: 'Tüm Kategoriler' }
+  ];
+}
+window.HAZIR_RAPOR_SECIM['talep-detay'] = hrGtdSecimler;
+window.HAZIR_RAPOR_SECIM['talep-aylik'] = hrGtdSecimler;
+function hrGtdFiltre(secim){
+  const f = secim.filtreler || {};
+  const bul = ad => { const k = Object.keys(f).find(x => x.toLocaleUpperCase('tr-TR') === ad); return k ? f[k] : undefined; };
+  const il = bul('İL'), kat = bul('KATEGORİ');
+  return { il: il && il !== 'all' ? String(il) : 'all', kat: Array.isArray(kat) ? kat.map(Number).filter(n => n >= 0 && n < CATEGORIES.length) : [] };
+}
+function hrGtdAralik(secim){
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!a || !b) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const [k1, k2] = a <= b ? [a, b] : [b, a];
+  const [y1, m1] = k1.split('-').map(Number), [y2, m2] = k2.split('-').map(Number);
+  const bas = new Date(y1, m1 - 1, 1), bit = new Date(y2, m2, 0, 23, 59, 59);
+  return ALL_ROWS.filter(r => r.date >= bas && r.date <= bit);
+}
+// Excel'de oranlar gerçek yüzde ("12.3%", "+5.2%" → 0,123 / 0,052), sayımlar binlik ayraçlı, "—" boş
+function hrGtdTurDuzelt(ws){
+  for (let c = 1; c <= ws.columnCount; c++){
+    const ad = String(ws.getCell(1, c).value || '').trim().toLocaleUpperCase('tr-TR');
+    const yuzde = /PAYI|GÖRE/.test(ad), sira = ad === '#';
+    for (let r = 2; r <= ws.rowCount; r++){
+      const cell = ws.getCell(r, c); let v = cell.value;
+      if (typeof v === 'string'){
+        const t = v.trim();
+        if (t === '—' || t === '-' || t === ''){ cell.value = null; continue; }
+        const m = t.match(/^([+\-−]?)\s*(\d+(?:[.,]\d+)?)\s*%$/);
+        if (!m) continue;
+        v = parseFloat(m[2].replace(',', '.')) * (m[1] === '-' || m[1] === '−' ? -1 : 1);
+        if (!yuzde){ cell.value = v / 100; cell.numFmt = '0.0%'; continue; }
+      }
+      if (typeof v !== 'number') continue;
+      if (yuzde){ cell.value = v / 100; cell.numFmt = '0.0%'; }
+      else if (!sira) cell.numFmt = '#,##0';
+    }
+  }
+}
+window.HAZIR_RAPOR_URET['talep-detay'] = async (secim) => {
+  await hrGtdVeri();
+  const { il, kat } = hrGtdFiltre(secim);
+  const tarihli = hrGtdAralik(secim);
+  const eskiKat = SELECTED_KAT.slice();
+  const ekran = () => { const d = dateFilter.getFilteredRows(); renderTable(SELECTED_IL === 'all' ? d : d.filter(r => r.il === SELECTED_IL), d); };
+  try {
+    SELECTED_KAT = kat;
+    renderTable(il === 'all' ? tarihli : tarihli.filter(r => r.il === il), tarihli);
+    return await hrTablodanExcel(document.getElementById('gtdTable'), 'Detaylı Liste', hrGtdTurDuzelt);
+  } finally { SELECTED_KAT = eskiKat; try { ekran(); } catch(e){} }
+};
+window.HAZIR_RAPOR_URET['talep-aylik'] = async (secim) => {
+  await hrGtdVeri();
+  const { il, kat } = hrGtdFiltre(secim);
+  const tarihli = hrGtdAralik(secim);
+  const eskiKat = SELECTED_KAT.slice();
+  const ekran = () => { const d = dateFilter.getFilteredRows(); renderAylikDagilim(SELECTED_IL === 'all' ? d : d.filter(r => r.il === SELECTED_IL)); };
+  try {
+    SELECTED_KAT = kat;
+    try { renderAylikDagilim(il === 'all' ? tarihli : tarihli.filter(r => r.il === il)); } catch(e){ console.warn('Aylık Dağılım grafiği:', e); }
+    return await hrTablodanExcel(document.getElementById('gtdAylikTable'), 'Aylık Dağılım', hrGtdTurDuzelt);
+  } finally { SELECTED_KAT = eskiKat; try { ekran(); } catch(e){} }
+};
+
 // Seçili satırlar (il filtresi uygulanmış) içinde, kategori filtresinden BAĞIMSIZ olarak
 // en çok talep edilen kategoriyi bulur - "En Çok Talep Edilen Konu" kartı için.
 function topCategoryInRows(rows){
@@ -13639,17 +13715,18 @@ async function hrTablodanExcel(tableEl, sayfaAdi, turDuzelt){   // turDuzelt(ws)
   window.addEventListener('message', e => {
     if (e.source !== window.parent || e.origin !== location.origin) return;
     const m = e.data || {};
-    if (m.kaynak !== 'alo144-panel' || m.tur !== 'rapor-uret') return;
+    if (m.kaynak !== 'alo144-panel' || (m.tur !== 'rapor-uret' && m.tur !== 'rapor-secim')) return;
     const cevap = o => { try { window.parent.postMessage(Object.assign({ kaynak:'alo144-panel', tur:'rapor-sonuc', no: m.no }, o), '/', o.buf ? [o.buf] : undefined); } catch(err){} };
     sira = sira.then(async () => {
       try {
-        const f = window.HAZIR_RAPOR_URET[m.uretici];
-        if (!f) throw new Error('Bu rapor programda tanımlı değil (program güncel olmayabilir, Ctrl+F5).');
+        const f = (m.tur === 'rapor-secim' ? (window.HAZIR_RAPOR_SECIM || {}) : window.HAZIR_RAPOR_URET)[m.uretici];
+        if (!f) throw new Error(m.tur === 'rapor-secim' ? 'Bu raporun filtre listesi programda tanımlı değil (Ctrl+F5).' : 'Bu rapor programda tanımlı değil (program güncel olmayabilir, Ctrl+F5).');
         const bas = Date.now();
         while (!accessToken){   // panelin giriş izni gelene kadar bekle
           if (Date.now() - bas > 20000) throw new Error('Program girişi tamamlanmadı.');
           await new Promise(r => setTimeout(r, 200));
         }
+        if (m.tur === 'rapor-secim'){ cevap({ secimler: await f() }); return; }   // filtre listeleri (İl, Kategori…)
         const buf = await f(m.secim || {});
         cevap({ buf: buf instanceof ArrayBuffer ? buf : (buf.buffer || buf) });
       } catch(err){ cevap({ hata: err.message || String(err) }); }

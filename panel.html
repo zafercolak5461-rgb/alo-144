@@ -253,6 +253,18 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-govde{ display:none; flex-direction:column; gap:10px; padding:12px 16px 14px 38px; border-top:1px solid var(--line); }
 .hr-kart.acik .hr-govde{ display:flex; }
 .hr-govde .hr-aciklama, .hr-govde .hr-kaynak{ margin:0; }
+.hr-filtre-ozet{ font-size:12px; color:var(--dim); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:320px; }
+.hr-filtreler{ display:flex; gap:10px 18px; flex-wrap:wrap; align-items:flex-start; font-size:12.5px; color:var(--dim); }
+.hr-filtre{ display:flex; gap:6px; align-items:center; }
+.hr-filtre select{ background:var(--bg); border:1px solid var(--line); border-radius:8px; color:var(--text); padding:5px 8px; font-size:12.5px; font-family:'Inter', sans-serif; max-width:240px; }
+.hr-coklu{ position:relative; }
+.hr-coklu > summary{ list-style:none; cursor:pointer; background:var(--bg); border:1px solid var(--line); border-radius:8px; color:var(--text); padding:5px 10px; min-width:180px; }
+.hr-coklu > summary::-webkit-details-marker{ display:none; }
+.hr-coklu[open]{ z-index:20; }
+.hr-coklu-liste{ position:absolute; top:calc(100% + 4px); left:0; z-index:20; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-width:280px; max-height:280px; overflow-y:auto; box-shadow:0 12px 32px -8px rgba(0,0,0,.35); display:flex; flex-direction:column; gap:2px; }
+.hr-coklu-liste label{ display:flex; gap:8px; align-items:center; padding:3px 2px; cursor:pointer; color:var(--text); }
+.hr-coklu-liste .y-btn{ align-self:flex-start; padding:3px 9px; font-size:11.5px; margin-bottom:4px; }
+.hr-soluk{ color:var(--dim2); }
 .hr-kart > .hr-kart-durum{ padding:0 16px 10px 38px; min-height:0; }
 .hr-kart > .hr-kart-durum:empty{ display:none; }
 .hr-kart > .hr-onizleme{ padding:0 16px 14px; }
@@ -1054,7 +1066,7 @@ const RAPOR_AYAR_ID = '1NMZoc1dtfbLpd5wOZF1NZWf02V_GE9WWExohJvMC430';
 const HR_SEKME = 'HAZIR RAPORLAR', HR_SABLON_SEKME = 'HAZIR RAPOR ŞABLONLARI';
 const HR_KUTUPHANE = ['https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'];
 const HR_AYLAR = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-const HR = { liste: null, sablonlar: {}, bekleyen: {}, no: 0, kuyruk: {}, kutuphane: null };
+const HR = { liste: null, sablonlar: {}, bekleyen: {}, no: 0, kuyruk: {}, kutuphane: null, filtreSec: {} };   // filtreSec: üretici → programdan gelen filtre listeleri
 
 function hrDurum(msg, hata){ const el = document.getElementById('hrDurum'); el.textContent = msg || ''; el.classList.toggle('hata', !!hata); }
 function hrAnahtar(v){ return trBuyuk(v).replace(/\s+/g, ' '); }
@@ -1197,6 +1209,7 @@ function hrCiz(){
           <div class="hr-secim">${ay ? 'Ay' : 'Tarih'}: <input type="${tip}" data-hrbas value="${v.bas}"> – <input type="${tip}" data-hrbit value="${v.bit}"></div>
           <div class="hr-hizli">${hizli.map(([k, t]) => `<button class="y-btn" data-hrhizli="${k}">${t}</button>`).join('')}</div>
           ${secenekHtml}
+          ${hrFiltreAdlari(r).length ? `<span class="hr-filtre-ozet" data-hrkatla title="Filtreler (kartı açınca değiştirilir)">${esc(hrFiltreOzet(r))}</span>` : ''}
           ${kapali ? '' : `<div class="hr-kutular">
             <label data-hrdonemkutu><input type="checkbox" data-hrdonem${t.donem ? ' checked' : ''}> Dönem yaz</label>
             <label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Excel Tablosu olarak</label>
@@ -1210,6 +1223,7 @@ function hrCiz(){
         <div class="hr-govde">
           ${r['AÇIKLAMA'] ? `<div class="hr-aciklama">${esc(r['AÇIKLAMA'])}</div>` : ''}
           ${r['KAYNAK'] ? `<div class="hr-kaynak">Kaynak: ${esc(r['KAYNAK'])}</div>` : ''}
+          ${hrFiltreAdlari(r).length ? `<div class="hr-filtreler" data-hrfiltreler><span class="hr-soluk">Filtre listeleri kart açılınca programdan alınır…</span></div>` : ''}
           ${kapali ? `<div class="hr-sablon">Bu rapor kendi hazır biçimiyle gelir (şablon uygulanmaz).</div>` : `
           <div class="hr-sablon-satir">Şablon:
             <select data-hrsablonsec><option value="">Şablonsuz</option>${liste.map(x => `<option value="${esc(x.ad)}"${sab && sab.ad === x.ad ? ' selected' : ''}>${esc(x.ad)}</option>`).join('')}</select>
@@ -1224,7 +1238,7 @@ function hrCiz(){
         <div class="hr-onizleme"></div>
       </div>`;
     }).join('') + '</div></details>').join('');
-  el.querySelectorAll('.hr-kart').forEach(hrKartKutulari);
+  el.querySelectorAll('.hr-kart').forEach(k => { hrKartKutulari(k); hrFiltreCiz(k); if (k.classList.contains('acik')) hrFiltreYukle(k); });
 }
 
 function hrKartDurum(kart, msg, tur){ const el = kart.querySelector('.hr-kart-durum'); el.textContent = msg || ''; el.className = 'hr-kart-durum' + (tur ? ' ' + tur : ''); }
@@ -1235,12 +1249,12 @@ function hrBekle(kosul, ms, hata){
   });
 }
 // Programdan rapor iste. Aynı programa giden istekler sırayla gider (program aynı ekran tablolarını kullanır).
-function hrIste(prog, uretici, secim){
+function hrIste(prog, uretici, secim, tur){
   const once = HR.kuyruk[prog] || Promise.resolve();
   const p = once.catch(() => {}).then(() => new Promise((res, rej) => {
     const no = ++HR.no;
     HR.bekleyen[no] = { res, rej, zaman: setTimeout(() => { delete HR.bekleyen[no]; rej(new Error('Program 2 dakikada cevap vermedi.')); }, 120000) };
-    gonder(prog, { tur:'rapor-uret', no, uretici, secim });
+    gonder(prog, { tur: tur || 'rapor-uret', no, uretici, secim });
   }));
   HR.kuyruk[prog] = p;
   return p;
@@ -1255,19 +1269,8 @@ function hrIndir(buf, ad){
 
 // Excel'i üretir (şablon varsa uygulanmış). Aynı rapor + dönem + şablon 5 dakika içinde yeniden istenirse
 // (ör. önce Önizle, sonra Excel Al) program yeniden çalıştırılmaz, hazır dosya kullanılır.
-async function hrUret(kart){
-  const r = HR.liste[+kart.dataset.hr];
-  const secim = { bas: kart.querySelector('[data-hrbas]').value, bit: kart.querySelector('[data-hrbit]').value };
-  if (!secim.bas || !secim.bit) throw new Error('Başlangıç ve bitiş seçin.');
-  const secenekler = {};
-  kart.querySelectorAll('[data-hrsecad]').forEach(g => { const b = g.querySelector('.ana-btn'); if (b) secenekler[g.dataset.hrsecad] = b.dataset.hrsec; });
-  if (Object.keys(secenekler).length) secim.secenekler = secenekler;
-  const sab = hrSeciliSablon(r, kart);
-  const kutu = x => { const k = kart.querySelector(x); return !!(k && k.checked && k.closest('label').style.display !== 'none'); };
-  const donemYaz = kutu('[data-hrdonem]'), tablo = kutu('[data-hrtablo]');
-  const anahtar = JSON.stringify([r['ÜRETİCİ'], secim, sab ? sab.ad + '|' + sab.tarih + '|' + sab.satir : '', donemYaz, tablo]);
-  const ob = kart.__onbellek;
-  if (ob && ob.anahtar === anahtar && Date.now() - ob.zaman < 5 * 60 * 1000) return ob;
+// Programı (yüklü değilse görünmeden) açar; { prog, kimlik } döner
+async function hrProgramHazir(kart, r){
   const [prog, kimlik] = r['ÜRETİCİ'].split('|').map(x => x.trim());
   const p = PROGRAMLAR.find(x => x.id === prog);
   if (!p || !kimlik) throw new Error(`Üretici "${r['ÜRETİCİ']}" tanınmadı (biçim: program|kimlik).`);
@@ -1275,12 +1278,104 @@ async function hrUret(kart){
   const d = durum[prog];
   if (!d.iframe){ hrKartDurum(kart, `${p.ad} arka planda açılıyor…`); iframeOlustur(prog); }
   await hrBekle(() => d.yuklendi, 60000, `${p.ad} yüklenemedi.`);
+  return { prog, kimlik };
+}
+
+// ----- Filtreler (11.12.2026): HAZIR RAPORLAR › Filtreler sütunu ("İl; Kategori"). Listeleri program verir
+// (window.HAZIR_RAPOR_SECIM[kimlik] → [{ ad, tur:'tek'|'coklu', secenekler:[{deger, ad}], varsayilan, bos }]).
+// Kartın açılan kısmında gösterilir; kapalı kartta başlıkta kısa özet. Seçimler rapor başına hatırlanır.
+function hrFiltreAdlari(r){ return String(r['FİLTRELER'] || '').split(';').map(x => x.trim()).filter(Boolean); }
+function hrFiltreDegerleri(r){ return Object.assign({}, hrTercih(r['ÜRETİCİ']).filtre || {}); }
+function hrFiltreOzet(r){
+  const adlar = hrFiltreAdlari(r); if (!adlar.length) return '';
+  const deg = hrFiltreDegerleri(r), sec = HR.filtreSec[r['ÜRETİCİ']] || [];
+  return adlar.map(ad => {
+    const t = sec.find(x => hrAnahtar(x.ad) === hrAnahtar(ad)), v = deg[ad];
+    if (Array.isArray(v)){
+      if (!v.length) return (t && t.bos) || `${ad}: tümü`;
+      const adl = t ? v.map(x => (t.secenekler.find(o => o.deger === x) || {}).ad).filter(Boolean) : [];
+      return adl.length && adl.length <= 2 ? adl.join(', ') : `${v.length} ${ad.toLocaleLowerCase('tr-TR')}`;
+    }
+    if (v === undefined || v === '' || (t && v === t.varsayilan)) return t ? ((t.secenekler.find(o => o.deger === t.varsayilan) || {}).ad || `${ad}: tümü`) : `${ad}: tümü`;
+    return t ? ((t.secenekler.find(o => o.deger === v) || {}).ad || v) : v;
+  }).join(' · ');
+}
+// Dosya adı / başlık eki: yalnız varsayılandan farklı seçimler
+function hrFiltreEk(r){
+  const deg = hrFiltreDegerleri(r), sec = HR.filtreSec[r['ÜRETİCİ']] || [];
+  return hrFiltreAdlari(r).map(ad => {
+    const t = sec.find(x => hrAnahtar(x.ad) === hrAnahtar(ad)), v = deg[ad];
+    if (Array.isArray(v)){
+      if (!v.length) return '';
+      const adl = t ? v.map(x => (t.secenekler.find(o => o.deger === x) || {}).ad).filter(Boolean) : [];
+      return adl.length && adl.length <= 2 ? adl.join(', ') : `${v.length} ${ad.toLocaleLowerCase('tr-TR')}`;
+    }
+    if (v === undefined || v === '' || v === 'all' || (t && v === t.varsayilan)) return '';
+    return t ? ((t.secenekler.find(o => o.deger === v) || {}).ad || v) : v;
+  }).filter(Boolean).join(' ');
+}
+function hrFiltreOzetYaz(kart){
+  const r = HR.liste[+kart.dataset.hr], el = kart.querySelector('.hr-filtre-ozet');
+  if (el) el.textContent = hrFiltreOzet(r);
+}
+function hrFiltreCiz(kart){
+  const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'], el = kart.querySelector('[data-hrfiltreler]'); if (!el) return;
+  const sec = HR.filtreSec[u]; if (!sec) return;
+  const deg = hrFiltreDegerleri(r);
+  el.innerHTML = hrFiltreAdlari(r).map(ad => {
+    const t = sec.find(x => hrAnahtar(x.ad) === hrAnahtar(ad));
+    if (!t) return `<div class="hr-filtre">${esc(ad)}: <span class="hr-soluk">programda tanımlı değil</span></div>`;
+    if (t.tur === 'coklu'){
+      const v = Array.isArray(deg[ad]) ? deg[ad] : [];
+      return `<div class="hr-filtre">${esc(ad)}: <details class="hr-coklu" data-hrfiltre="${esc(ad)}"><summary>${esc(v.length ? `${v.length} seçili` : (t.bos || 'Tümü'))} ▾</summary>
+        <div class="hr-coklu-liste"><button class="y-btn" data-hrcoklutemizle>Temizle → ${esc(t.bos || 'Tümü')}</button>${t.secenekler.map(o => `<label><input type="checkbox" value="${esc(o.deger)}"${v.includes(o.deger) ? ' checked' : ''}> ${esc(o.ad)}</label>`).join('')}</div></details></div>`;
+    }
+    const v = deg[ad] !== undefined ? deg[ad] : t.varsayilan;
+    return `<div class="hr-filtre">${esc(ad)}: <select data-hrfiltre="${esc(ad)}">${t.secenekler.map(o => `<option value="${esc(o.deger)}"${o.deger === v ? ' selected' : ''}>${esc(o.ad)}</option>`).join('')}</select></div>`;
+  }).join('');
+  hrFiltreOzetYaz(kart);
+}
+async function hrFiltreYukle(kart){
+  const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'];
+  if (!hrFiltreAdlari(r).length || HR.filtreSec[u] || kart.__filtreYukleniyor) return;
+  kart.__filtreYukleniyor = true;
+  try {
+    const { prog, kimlik } = await hrProgramHazir(kart, r);
+    hrKartDurum(kart, 'Filtre listeleri alınıyor…');
+    const c = await hrIste(prog, kimlik, {}, 'rapor-secim');
+    HR.filtreSec[u] = c.secimler || [];
+    hrKartDurum(kart, '');
+    document.querySelectorAll('.hr-kart').forEach(k => { if (HR.liste[+k.dataset.hr]['ÜRETİCİ'] === u){ hrFiltreCiz(k); hrFiltreOzetYaz(k); } });
+  } catch(e){ hrKartDurum(kart, '✗ Filtre listeleri alınamadı: ' + e.message, 'hata'); }
+  finally { kart.__filtreYukleniyor = false; }
+}
+function hrFiltreKaydet(kart, ad, deger){
+  const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'];
+  const f = hrFiltreDegerleri(r); f[ad] = deger; hrTercih(u, { filtre: f });
+  hrFiltreOzetYaz(kart);
+}
+
+async function hrUret(kart){
+  const r = HR.liste[+kart.dataset.hr];
+  const secim = { bas: kart.querySelector('[data-hrbas]').value, bit: kart.querySelector('[data-hrbit]').value };
+  if (!secim.bas || !secim.bit) throw new Error('Başlangıç ve bitiş seçin.');
+  const secenekler = {};
+  kart.querySelectorAll('[data-hrsecad]').forEach(g => { const b = g.querySelector('.ana-btn'); if (b) secenekler[g.dataset.hrsecad] = b.dataset.hrsec; });
+  if (Object.keys(secenekler).length) secim.secenekler = secenekler;
+  if (hrFiltreAdlari(r).length) secim.filtreler = hrFiltreDegerleri(r);
+  const sab = hrSeciliSablon(r, kart);
+  const kutu = x => { const k = kart.querySelector(x); return !!(k && k.checked && k.closest('label').style.display !== 'none'); };
+  const donemYaz = kutu('[data-hrdonem]'), tablo = kutu('[data-hrtablo]');
+  const anahtar = JSON.stringify([r['ÜRETİCİ'], secim, sab ? sab.ad + '|' + sab.tarih + '|' + sab.satir : '', donemYaz, tablo]);
+  const ob = kart.__onbellek;
+  if (ob && ob.anahtar === anahtar && Date.now() - ob.zaman < 5 * 60 * 1000) return ob;
+  const { prog, kimlik } = await hrProgramHazir(kart, r);
   hrKartDurum(kart, 'Hazırlanıyor…');
   const cevap = await hrIste(prog, kimlik, secim);
   let buf = cevap.buf;
   const donem = hrDonemYazi(r, secim);
   if (sab){ hrKartDurum(kart, 'Şablon uygulanıyor…'); buf = await hrSablonUygula(buf, sab.veri, { donem, rapor: r['RAPOR'] }); }
-  const ek = secim.secenekler ? Object.values(secim.secenekler).join(' ') : '';
+  const ek = [secim.secenekler ? Object.values(secim.secenekler).join(' ') : '', hrFiltreEk(r)].filter(Boolean).join(' ');
   buf = await hrSonIslem(buf, { baslik: donemYaz ? `${r['RAPOR']}${ek ? ' ' + ek : ''} — ${donem}` : '', tablo, tabloAdi: r['RAPOR'] });
   kart.__onbellek = { anahtar, zaman: Date.now(), buf, donem, sablonlu: !!sab, sablonAd: sab ? sab.ad : '', r, ek, tablo };
   return kart.__onbellek;
@@ -1736,7 +1831,8 @@ function hrAdKaydet(kart){
 
 document.getElementById('hrListe').addEventListener('click', e => {
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
-  if (e.target.closest('[data-hrkatla]')){ const acik = kart.classList.toggle('acik'); hrTercih(HR.liste[+kart.dataset.hr]['ÜRETİCİ'], { acik }); return; }
+  if (e.target.closest('[data-hrkatla]')){ const acik = kart.classList.toggle('acik'); hrTercih(HR.liste[+kart.dataset.hr]['ÜRETİCİ'], { acik }); if (acik) hrFiltreYukle(kart); return; }
+  if (e.target.closest('[data-hrcoklutemizle]')){ const d = e.target.closest('[data-hrfiltre]'); d.querySelectorAll('input').forEach(x => { x.checked = false; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, []); hrFiltreCiz(kart); return; }
   const hz = e.target.closest('[data-hrhizli]');
   const sc = e.target.closest('[data-hrsec]');
   if (sc){ sc.parentElement.querySelectorAll('[data-hrsec]').forEach(b => b.classList.toggle('ana-btn', b === sc)); return; }
@@ -1749,6 +1845,8 @@ document.getElementById('hrListe').addEventListener('click', e => {
   if (e.target.closest('[data-hradkaydet]')){ hrAdKaydet(kart); return; }
   if (e.target.closest('[data-hradvazgec]')){ hrAdFormu(kart, ''); return; }
 });
+// Çoklu seçim listesi dışarı tıklanınca kapanır
+document.addEventListener('click', e => { document.querySelectorAll('#hrListe details.hr-coklu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
 document.getElementById('hrListe').addEventListener('keydown', e => {
   const inp = e.target.closest('[data-hradgir]'); if (!inp) return;
   const kart = inp.closest('.hr-kart');
@@ -1758,6 +1856,11 @@ document.getElementById('hrListe').addEventListener('change', e => {
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
   const u = HR.liste[+kart.dataset.hr]['ÜRETİCİ'];
   if (e.target.closest('[data-hrsablonsec]')){ hrTercih(u, { sablon: e.target.value }); hrKartKutulari(kart); return; }
+  const fs = e.target.closest('select[data-hrfiltre]'); if (fs){ hrFiltreKaydet(kart, fs.dataset.hrfiltre, fs.value); return; }
+  const fc = e.target.closest('details[data-hrfiltre]');
+  if (fc){ const v = [...fc.querySelectorAll('input:checked')].map(x => x.value); hrFiltreKaydet(kart, fc.dataset.hrfiltre, v);
+    const sec = (HR.filtreSec[u] || []).find(x => hrAnahtar(x.ad) === hrAnahtar(fc.dataset.hrfiltre));
+    fc.querySelector('summary').textContent = (v.length ? `${v.length} seçili` : ((sec && sec.bos) || 'Tümü')) + ' ▾'; return; }
   if (e.target.closest('[data-hrdonem]')){ hrTercih(u, { donem: e.target.checked }); return; }
   if (e.target.closest('[data-hrtablo]')){ hrTercih(u, { tablo: e.target.checked }); return; }
   const inp = e.target.closest('[data-hrsablon]'); if (!inp || !inp.files[0]) return;
