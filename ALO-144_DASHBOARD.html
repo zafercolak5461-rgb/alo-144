@@ -9355,6 +9355,13 @@ const ppRankChart = createSlotChartPanel({
 // ===== SEKME 2: Aylar Arası Kıyaslama =====
 // Grafik YOK - sadece seçili personellerin, seçili aylardaki Performans Puanı'nı ay ay
 // gösteren bir tablo (satır=personel, sütun=ay), + Takım/Lokasyon ortalaması satırı.
+// Aylar Arası Kıyaslama puanları: tam sayı düz, küsurat varsa bir basamak ve virgülle (100 · 99,8).
+// Nokta kullanılmaz: Excel'e aktarım ekrandaki yazıyı okur ve noktayı binlik ayracı sayar (100.0 → 1000 hatası, 11.12.2026).
+function ppPuanYaz(v){
+  const r = Math.round(v * 10) / 10;
+  return Number.isInteger(r) ? String(r) : String(r).replace('.', ',');
+}
+
 function renderComparisonView(){
   const head = document.getElementById('pp-cmpTableHead');
   const body = document.getElementById('pp-cmpTableBody');
@@ -9399,8 +9406,8 @@ function renderComparisonView(){
   head.innerHTML = `<th>Personel</th><th>Takım Lideri</th>` + monthLabels.map(l => `<th>${l}</th>`).join('') + `<th>Ortalama</th>`;
 
   let bodyHtml = personRows.map(p => {
-    const cells = p.perMonth.map(v => `<td>${v !== null ? v.toFixed(1) : '—'}</td>`).join('');
-    return `<tr><td class="date">${p.personel}</td><td>${p.takim}</td>${cells}<td style="font-weight:600; color:var(--accent);">${p.ortalama !== null ? p.ortalama.toFixed(1) : '—'}</td></tr>`;
+    const cells = p.perMonth.map(v => `<td>${v !== null ? ppPuanYaz(v) : '—'}</td>`).join('');
+    return `<tr><td class="date">${p.personel}</td><td>${p.takim}</td>${cells}<td style="font-weight:600; color:var(--accent);">${p.ortalama !== null ? ppPuanYaz(p.ortalama) : '—'}</td></tr>`;
   }).join('');
 
   const monthAverages = monthsSorted.map((mk, i) => {
@@ -9409,9 +9416,9 @@ function renderComparisonView(){
   });
   const grandAvgVals = personRows.map(p => p.ortalama).filter(v => v !== null);
   const grandAvgVal = grandAvgVals.length ? avg(grandAvgVals) : null;
-  const totalCells = monthAverages.map(v => `<td style="font-weight:700; color:var(--accent);">${v !== null ? v.toFixed(1) : '—'}</td>`).join('');
+  const totalCells = monthAverages.map(v => `<td style="font-weight:700; color:var(--accent);">${v !== null ? ppPuanYaz(v) : '—'}</td>`).join('');
   const compareLabel = selectedTeamLeader === 'ALL' ? 'Lokasyon' : selectedTeamLeader;
-  bodyHtml += `<tr style="border-top:2px solid var(--line);"><td class="date" style="font-weight:700;">${compareLabel} Ortalaması</td><td></td>${totalCells}<td style="font-weight:700; color:var(--accent);">${grandAvgVal !== null ? grandAvgVal.toFixed(1) : '—'}</td></tr>`;
+  bodyHtml += `<tr style="border-top:2px solid var(--line);"><td class="date" style="font-weight:700;">${compareLabel} Ortalaması</td><td></td>${totalCells}<td style="font-weight:700; color:var(--accent);">${grandAvgVal !== null ? ppPuanYaz(grandAvgVal) : '—'}</td></tr>`;
   body.innerHTML = bodyHtml;
 
   countEl.textContent = `${personRows.length} personel`;
