@@ -5158,7 +5158,7 @@ function wkXlListeSayfasi(wb){
   ws.views = [{ state:'frozen', xSplit:2, ySplit:r2, showGridLines:false }];
 }
 
-async function wkExcel(){
+async function wkExcel(geriVer){   // geriVer: Hazır Raporlar için indirmeden { buf, ad } döner
   const d = WK_GT;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
@@ -5214,11 +5214,50 @@ async function wkExcel(){
   if (d.kind !== 'gun') wkXlListeSayfasi(wb);
 
   const buf = await wb.xlsx.writeBuffer();
+  if (geriVer) return buf;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = `${d.dosyaAdi}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+
+// ----- Hazır Raporlar üreticisi: Karşılaştırma (11.12.2026). Seçenek "Mod": Günlük / Haftalık / Aylık.
+// Günlük: aralıktaki her iş günü (bir önceki iş gününe göre). Haftalık/Aylık: 1. sayfa aralıktaki SON hafta/ay ile
+// bir öncekinin karşılaştırması, 2. sayfa aralıktaki bütün haftalar/aylar. Bütün sütunlar, Toplam görünümü.
+// Ekrandaki seçimler (mod, dönem, gizli sütunlar, aralıklar) üretimden sonra aynen geri konur.
+window.HAZIR_RAPOR_URET['gelen-karsilastirma'] = async (secim) => {
+  await hrGelenVeri();
+  const [bas, bit] = hrTarihAraligi(secim);
+  const sec = secim.secenekler || {};
+  const modYazi = String(Object.keys(sec).filter(k => k.toLocaleUpperCase('tr-TR') === 'MOD').map(k => sec[k])[0] || 'Aylık').toLocaleUpperCase('tr-TR');
+  const mod = modYazi.startsWith('GÜN') ? 'gun' : modYazi.startsWith('HAF') ? 'hafta' : 'ay';
+  const el = id => document.getElementById(id);
+  const kutular = ['wkGunFrom', 'wkGunTo', 'wkListFrom', 'wkListTo'];
+  const eski = { period: WK_PERIOD, sel: Object.assign({}, WK_SEL), gizli: [...WK_HIDDEN], top: WK_TOP_MODE, liste: WK_LIST_MODE,
+                 aralik: Object.assign({}, WK_ARALIK), kutu: kutular.map(id => el(id).value) };
+  try {
+    WK_PERIOD = mod; WK_HIDDEN.clear(); WK_TOP_MODE = 'total'; WK_LIST_MODE = 'total';
+    const periods = wkBuildPeriods(mod);
+    if (mod === 'gun'){
+      el('wkGunFrom').value = fmtDate(bas); el('wkGunTo').value = fmtDate(bit);
+    } else {
+      const icinde = periods.filter(p => p.end >= bas && p.start <= bit);
+      if (!icinde.length) throw new Error(`Seçilen aralıkta ${mod === 'ay' ? 'ay' : 'hafta'} yok.`);
+      WK_SEL[mod] = icinde[icinde.length - 1].key;
+      el('wkListFrom').value = fmtDate(bas); el('wkListTo').value = fmtDate(bit);
+    }
+    WK_GT = null;
+    renderWeekly();
+    if (!WK_GT) throw new Error('Seçilen aralıkta iş günü yok.');
+    return await wkExcel(true);
+  } finally {
+    WK_PERIOD = eski.period; Object.assign(WK_SEL, eski.sel);
+    WK_HIDDEN.clear(); eski.gizli.forEach(i => WK_HIDDEN.add(i));
+    WK_TOP_MODE = eski.top; WK_LIST_MODE = eski.liste; Object.assign(WK_ARALIK, eski.aralik);
+    kutular.forEach((id, i) => { el(id).value = eski.kutu[i]; });
+    try { renderWeekly(); } catch(e){}
+  }
+};
 
 // --- Resim (WhatsApp için) - Günlük Tablo ile aynı yöntem (html2canvas, gerektiğinde yüklenir) ---
 let wkH2cYuk = null;
