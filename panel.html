@@ -497,6 +497,7 @@ const GORUNUM_IKONLAR = {
   kamera:'<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   klasor:'<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
   yenile:'<path d="M23 4v6h-6"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"/>',
+  kitap:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
   nokta:'<circle cx="12" cy="12" r="3"/>'
 };
 function gorunumIkon(ad, boyut){
@@ -814,6 +815,35 @@ function geriYuklemeyiDene(id){
   }, GERI_YUKLE_BEKLEME_MS);
 }
 
+// ===== Belirli bir program sayfasına git (Rapor Kılavuzu "Git →", 11.12.2026) =====
+// Program yüklüyse sayfa hemen açılır; değilse program açılır ve menüsünü bildirince sayfa açılır (geri yükleme yolu).
+function sayfayaGit(program, sayfa){
+  if (!gorunur || !gorunur.has(program)){
+    const p = PROGRAMLAR.find(x => x.id === program);
+    alert((p ? p.ad : program) + ' bu hesapla açılamıyor.');
+    return false;
+  }
+  const d = durum[program];
+  if (d.iframe && d.ogeler && d.ogeler.length){
+    programAc(program);
+    if (sayfa && d.ogeler.some(o => o.id === sayfa && !o.pasif)){ gonder(program, { tur:'ac', id: sayfa }); sonSayfaKaydet(program, sayfa); }
+  } else {
+    geriYukle.id = program; geriYukle.sayfa = sayfa || null;
+    programAc(program);
+  }
+  return true;
+}
+// panel.html?git=program|sayfa : tek başına açılmış Veri Hazırlama'daki kılavuzdan gelir. Girişten sonra o sayfa açılır.
+function adrestenGit(){
+  const prm = new URLSearchParams(location.search), g = prm.get('git');
+  if (!g) return false;
+  try { prm.delete('git'); history.replaceState(null, '', location.pathname + (prm.toString() ? '?' + prm : '') + location.hash); } catch(e){}
+  const i = g.indexOf('|');
+  const program = (i < 0 ? g : g.slice(0, i)).trim(), sayfa = i < 0 ? '' : g.slice(i + 1).trim();
+  if (!PROGRAMLAR.some(p => p.id === program)) return false;
+  return sayfayaGit(program, sayfa);
+}
+
 function okumaIzniGeldi(resp){
   if (resp.error){
     if (yenilemeIstendi){ yenilemeIstendi = false; uyariGoster('Oturum yenilenemedi.', 'Tekrar dene', oturumYenile); }
@@ -832,7 +862,7 @@ function okumaIzniGeldi(resp){
     document.body.classList.add('girildi');
     kullaniciBilgisi().then(() => {
       gorunumGiristeOku();
-      sonSayfayiAc();
+      if (!adrestenGit()) sonSayfayiAc();
       ozelDurumUyarisi();
       sendLog('giris');
       if (!cikisKaydiKuruldu){
@@ -1176,6 +1206,8 @@ window.addEventListener('message', e => {
       else if (aktifId === id){ const a = d.ogeler.find(o => o.aktif); if (a) sonSayfaKaydet(id, a.id); }
     }
     if (aktifId === id) menuCiz();
+  } else if (m.tur === 'git'){                          // Rapor Kılavuzu: başka programın sayfasını aç
+    if (PROGRAMLAR.some(p => p.id === m.program)) sayfayaGit(m.program, String(m.sayfa || ''));
   } else if (m.tur === 'oturum-iste'){
     if (oturum.token) gonder(id, { tur:'oturum', token: oturum.token });
   } else if (m.tur === 'yazma-iste'){
