@@ -263,7 +263,8 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-coklu[open]{ z-index:20; }
 .hr-coklu-liste{ position:absolute; top:calc(100% + 4px); left:0; z-index:20; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-width:280px; max-height:280px; overflow-y:auto; box-shadow:0 12px 32px -8px rgba(0,0,0,.35); display:flex; flex-direction:column; gap:2px; }
 .hr-coklu-liste label{ display:flex; gap:8px; align-items:center; padding:3px 2px; cursor:pointer; color:var(--text); }
-.hr-coklu-liste .y-btn{ align-self:flex-start; padding:3px 9px; font-size:11.5px; margin-bottom:4px; }
+.hr-coklu-dug{ display:flex; gap:8px; padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid var(--line); }
+.hr-coklu-dug .y-btn{ flex:1; padding:4px 8px; font-size:11px; }
 .hr-soluk{ color:var(--dim2); }
 .hr-kart > .hr-kart-durum{ padding:0 16px 10px 38px; min-height:0; }
 .hr-kart > .hr-kart-durum:empty{ display:none; }
@@ -1328,7 +1329,7 @@ function hrFiltreCiz(kart){
     if (t.tur === 'coklu'){
       const v = Array.isArray(deg[ad]) ? deg[ad] : [];
       return `<div class="hr-filtre">${esc(ad)}: <details class="hr-coklu" data-hrfiltre="${esc(ad)}"><summary>${esc(v.length ? `${v.length} seçili` : (t.bos || 'Tümü'))} ▾</summary>
-        <div class="hr-coklu-liste"><button class="y-btn" data-hrcoklutemizle>Temizle → ${esc(t.bos || 'Tümü')}</button>${t.secenekler.map(o => `<label><input type="checkbox" value="${esc(o.deger)}"${v.includes(o.deger) ? ' checked' : ''}> ${esc(o.ad)}</label>`).join('')}</div></details></div>`;
+        <div class="hr-coklu-liste"><div class="hr-coklu-dug"><button class="y-btn" data-hrcokluhepsi>Hepsini Seç</button><button class="y-btn" data-hrcoklutemizle>Hepsini Sil</button></div>${t.secenekler.map(o => `<label><input type="checkbox" value="${esc(o.deger)}"${v.includes(o.deger) ? ' checked' : ''}> ${esc(o.ad)}</label>`).join('')}</div></details></div>`;
     }
     const v = deg[ad] !== undefined ? deg[ad] : t.varsayilan;
     return `<div class="hr-filtre">${esc(ad)}: <select data-hrfiltre="${esc(ad)}">${t.secenekler.map(o => `<option value="${esc(o.deger)}"${o.deger === v ? ' selected' : ''}>${esc(o.ad)}</option>`).join('')}</select></div>`;
@@ -1832,7 +1833,8 @@ function hrAdKaydet(kart){
 document.getElementById('hrListe').addEventListener('click', e => {
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
   if (e.target.closest('[data-hrkatla]')){ const acik = kart.classList.toggle('acik'); hrTercih(HR.liste[+kart.dataset.hr]['ÜRETİCİ'], { acik }); if (acik) hrFiltreYukle(kart); return; }
-  if (e.target.closest('[data-hrcoklutemizle]')){ const d = e.target.closest('[data-hrfiltre]'); d.querySelectorAll('input').forEach(x => { x.checked = false; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, []); hrFiltreCiz(kart); return; }
+  if (e.target.closest('[data-hrcokluhepsi]')){ const d = e.target.closest('[data-hrfiltre]'); const v = [...d.querySelectorAll('input')].map(x => { x.checked = true; return x.value; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, v); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
+  if (e.target.closest('[data-hrcoklutemizle]')){ const d = e.target.closest('[data-hrfiltre]'); d.querySelectorAll('input').forEach(x => { x.checked = false; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, []); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
   const hz = e.target.closest('[data-hrhizli]');
   const sc = e.target.closest('[data-hrsec]');
   if (sc){ sc.parentElement.querySelectorAll('[data-hrsec]').forEach(b => b.classList.toggle('ana-btn', b === sc)); return; }
@@ -1846,7 +1848,7 @@ document.getElementById('hrListe').addEventListener('click', e => {
   if (e.target.closest('[data-hradvazgec]')){ hrAdFormu(kart, ''); return; }
 });
 // Çoklu seçim listesi dışarı tıklanınca kapanır
-document.addEventListener('click', e => { document.querySelectorAll('#hrListe details.hr-coklu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+document.addEventListener('click', e => { if (!e.target.isConnected) return; document.querySelectorAll('#hrListe details.hr-coklu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
 document.getElementById('hrListe').addEventListener('keydown', e => {
   const inp = e.target.closest('[data-hradgir]'); if (!inp) return;
   const kart = inp.closest('.hr-kart');
