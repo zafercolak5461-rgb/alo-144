@@ -1254,8 +1254,8 @@ function hrCiz(){
           ${hrFiltreAdlari(r).length ? `<span class="hr-filtre-ozet" data-hrkatla title="Filtreler (kartı açınca değiştirilir)">${esc(hrFiltreOzet(r))}</span>` : ''}
           ${kapali && !hrAySayfaIzin(r) ? '' : `<div class="hr-kutular">
             ${kapali ? '' : `<label data-hrdonemkutu><input type="checkbox" data-hrdonem${t.donem ? ' checked' : ''}> Dönem yaz</label>
-            <label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Excel Tablosu olarak</label>`}
-            ${hrAySayfaIzin(r) ? `<label data-hraykutu><input type="checkbox" data-hray${t.ay ? ' checked' : ''}> Her ay ayrı sayfa</label>` : ''}
+            <label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Tablo</label>`}
+            ${hrAySayfaIzin(r) ? `<label data-hraykutu><input type="checkbox" data-hray${t.ay ? ' checked' : ''}> Aylar ayrı</label>` : ''}
           </div>`}
           </div>
           <div class="hr-dugmeler">
