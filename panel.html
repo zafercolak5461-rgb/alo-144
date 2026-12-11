@@ -1195,13 +1195,15 @@ function hrKartKutulari(kart){
 function hrCiz(){
   const el = document.getElementById('hrListe');
   if (!HR.liste){ el.innerHTML = ''; return; }
+  // Yeniden çizimde (taşıma, şablon yükleme…) kapatılmış gruplar kapalı kalır; ilk açılışta hepsi açık (11.12.2026).
+  const kapaliGrup = new Set([...el.querySelectorAll('details.hr-grup:not([open])')].map(d => d.dataset.hrgrup));
   const gruplar = [];
   HR.liste.forEach((r, i) => {
     const g = r['GRUP'] || 'Diğer';
     let x = gruplar.find(y => y.ad === g); if (!x){ x = { ad: g, raporlar: [] }; gruplar.push(x); }
     x.raporlar.push(i);
   });
-  el.innerHTML = gruplar.map((g, gi) => `<details class="hr-grup" open data-hrgrup="${esc(g.ad)}"><summary>${esc(g.ad)} <span class="hr-say">${g.raporlar.length} rapor</span>
+  el.innerHTML = gruplar.map((g, gi) => `<details class="hr-grup"${kapaliGrup.has(g.ad) ? '' : ' open'} data-hrgrup="${esc(g.ad)}"><summary>${esc(g.ad)} <span class="hr-say">${g.raporlar.length} rapor</span>
       <span class="hr-tasi hr-tasi-grup"><button class="hr-ok-btn" data-hrgruptasi="-1" title="Grubu yukarı taşı"${gi === 0 ? ' disabled' : ''}>▲</button><button class="hr-ok-btn" data-hrgruptasi="1" title="Grubu aşağı taşı"${gi === gruplar.length - 1 ? ' disabled' : ''}>▼</button></span></summary><div class="hr-kartlar">` +
     g.raporlar.map((i, ki) => {
       const r = HR.liste[i], ay = hrAyMi(r), v = hrVarsayilan(r), kapali = hrSablonKapali(r), t = hrTercih(r['ÜRETİCİ']);
