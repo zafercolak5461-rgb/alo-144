@@ -246,6 +246,9 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-ok-btn{ background:transparent; border:1px solid var(--line); color:var(--dim); border-radius:4px; font-size:8px; line-height:1; width:20px; height:13px; padding:0; cursor:pointer; }
 .hr-ok-btn:hover:not(:disabled){ color:var(--text); border-color:var(--dim); }
 .hr-ok-btn:disabled{ opacity:.25; cursor:default; }
+/* Kart okları sağda, Önizle'nin yanında (11.12.2026: açma/kapama okuna çok yakındı) */
+.hr-tasi-kart{ flex-direction:row; gap:4px; align-self:center; margin-left:6px; }
+.hr-tasi-kart .hr-ok-btn{ width:24px; height:20px; font-size:10px; }
 .hr-tasi-grup{ flex-direction:row; gap:4px; margin-left:auto; }
 .hr-tasi-grup .hr-ok-btn{ width:24px; height:20px; font-size:10px; color:inherit; border-color:rgba(255,255,255,.45); }
 .hr-tasi-grup .hr-ok-btn:hover:not(:disabled){ color:inherit; border-color:currentColor; }
@@ -1215,7 +1218,6 @@ function hrCiz(){
       // Gövde (açılınca): açıklama, kaynak, şablon. Açık/kapalı rapor başına hatırlanır (11.12.2026).
       return `<div class="hr-kart${t.acik ? ' acik' : ''}" data-hr="${i}">
         <div class="hr-bas">
-          <span class="hr-tasi"><button class="hr-ok-btn" data-hrkarttasi="-1" title="Kartı yukarı taşı"${ki === 0 ? ' disabled' : ''}>▲</button><button class="hr-ok-btn" data-hrkarttasi="1" title="Kartı aşağı taşı"${ki === g.raporlar.length - 1 ? ' disabled' : ''}>▼</button></span>
           <span class="hr-ok" data-hrkatla title="Aç / kapat">▸</span>
           <div class="hr-ad" data-hrkatla title="${esc(r['RAPOR'])}">${esc(r['RAPOR'])}</div>
           <div class="hr-bas-sol">
@@ -1231,6 +1233,7 @@ function hrCiz(){
           <div class="hr-dugmeler">
             <button class="y-btn ana-btn" data-hrexcel>📥 Excel Al</button>
             <button class="y-btn" data-hronizle>👁 Önizle</button>
+            <span class="hr-tasi hr-tasi-kart"><button class="hr-ok-btn" data-hrkarttasi="-1" title="Kartı yukarı taşı"${ki === 0 ? ' disabled' : ''}>▲</button><button class="hr-ok-btn" data-hrkarttasi="1" title="Kartı aşağı taşı"${ki === g.raporlar.length - 1 ? ' disabled' : ''}>▼</button></span>
           </div>
         </div>
         <div class="hr-govde">
