@@ -226,36 +226,38 @@ body:not(.girildi) .cati{ visibility:hidden; }
 #hrDurum{ font-size:12.5px; color:var(--dim); min-height:18px; margin:-8px 0 12px; }
 #hrDurum.hata{ color:#e85d5d; }
 /* Gruplar: büyük harfli renkli bant (11.12.2026) */
-.hr-grup{ max-width:1180px; margin-bottom:22px; }
+.hr-grup{ margin-bottom:22px; }
 .hr-grup > summary{ cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px; background:var(--accent); color:#08090b; text-transform:uppercase; letter-spacing:.06em; font-weight:700; font-size:14px; padding:11px 16px; border-radius:10px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,.12); }
 html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-grup > summary::-webkit-details-marker{ display:none; }
 .hr-grup > summary::before{ content:'▸'; display:inline-block; width:12px; transition:transform .15s; }
 .hr-grup[open] > summary::before{ transform:rotate(90deg); }
 .hr-grup > summary .hr-say{ font-weight:500; font-size:12px; text-transform:none; letter-spacing:0; opacity:.8; }
-/* Kartlar alt alta, tam genişlik; kartın içi üç bölüm: solda bilgi, ortada seçimler, sağda Excel Al / Önizle */
+/* Kartlar alt alta, tam genişlik; açılır kapanır (11.12.2026). Başlık satırı: ad, dönem, hızlı seçim, seçenekler, kutular,
+   Excel Al / Önizle (sığmazsa alt satıra geçer). Gövde: açıklama, kaynak, şablon. */
 .hr-kartlar{ display:flex; flex-direction:column; gap:10px; }
-.hr-kart{ background:var(--panel); border:1px solid var(--line); border-left:5px solid var(--accent); border-radius:12px; padding:14px 18px; box-shadow:0 1px 3px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.05);
-  display:grid; grid-template-columns:290px auto 1fr auto; column-gap:18px; row-gap:8px; align-items:center; }
-.hr-kart > *{ min-width:0; }
-.hr-kart > .hr-ad{ grid-column:1; grid-row:1; }
-.hr-kart > .hr-aciklama{ grid-column:1; grid-row:2 / span 2; margin-top:0; align-self:start; }
-.hr-kart > .hr-kaynak{ grid-column:1; grid-row:4 / span 3; margin-top:0; align-self:start; }
-.hr-kart > .hr-secenek{ grid-column:2 / 4; grid-row:1; }
-.hr-kart > .hr-secim{ grid-column:2; grid-row:2; }
-.hr-kart > .hr-hizli{ grid-column:3; grid-row:2; }
-.hr-kart > .hr-sablon-satir{ grid-column:2 / 4; grid-row:3; }
-.hr-kart > .hr-ad-form{ grid-column:2 / 4; grid-row:4; }
-.hr-kart > .hr-sablon{ grid-column:2 / 4; grid-row:5; }
-.hr-kart > .hr-kutular{ grid-column:2 / 4; grid-row:6; }
-.hr-kart > .hr-dugmeler{ grid-column:4; grid-row:1 / span 2; flex-direction:column; align-items:stretch; }
-.hr-kart > .hr-kart-durum{ grid-column:2 / -1; grid-row:7; min-height:0; }
-.hr-kart > .hr-onizleme{ grid-column:1 / -1; grid-row:8; }
-.hr-kart > .hr-kart-durum:empty, .hr-kart > .hr-onizleme:empty{ display:none; }
+.hr-kart{ background:var(--panel); border:1px solid var(--line); border-left:5px solid var(--accent); border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.05); display:flex; flex-direction:column; }
+.hr-bas{ display:flex; align-items:center; gap:10px 12px; padding:12px 16px; flex-wrap:wrap; }
+.hr-ok{ cursor:pointer; color:var(--dim); width:12px; flex:none; transition:transform .15s; user-select:none; }
+.hr-kart.acik .hr-ok{ transform:rotate(90deg); }
+.hr-bas .hr-ad{ cursor:pointer; flex:0 0 230px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hr-bas .hr-secim input{ width:135px; }
+.hr-bas .hr-hizli, .hr-bas .hr-secenek{ flex:none; }
+.hr-bas .hr-hizli .y-btn{ padding:4px 8px; }
+.hr-bas .hr-kutular{ flex:none; gap:12px; white-space:nowrap; }
+.hr-bas .hr-dugmeler{ margin-left:auto; flex:none; flex-wrap:nowrap; }
+.hr-govde{ display:none; flex-direction:column; gap:10px; padding:12px 16px 14px 38px; border-top:1px solid var(--line); }
+.hr-kart.acik .hr-govde{ display:flex; }
+.hr-govde .hr-aciklama, .hr-govde .hr-kaynak{ margin:0; }
+.hr-kart > .hr-kart-durum{ padding:0 16px 10px 38px; min-height:0; }
+.hr-kart > .hr-kart-durum:empty{ display:none; }
+.hr-kart > .hr-onizleme{ padding:0 16px 14px; }
+.hr-kart > .hr-onizleme:empty{ display:none; }
 @media (max-width:900px){
-  .hr-kart{ display:flex; flex-direction:column; gap:10px; }
-  .hr-kart > .hr-dugmeler{ flex-direction:row; }
+  .hr-bas .hr-ad{ flex:1 1 100%; }
+  .hr-bas .hr-dugmeler{ margin-left:0; }
 }
+
 .hr-ad{ font-weight:700; font-size:14.5px; color:var(--text); }
 .hr-aciklama{ color:var(--dim); font-size:12.5px; line-height:1.45; margin-top:-4px; }
 .hr-kaynak{ color:var(--dim2); font-size:11.5px; margin-top:-6px; }
@@ -1187,30 +1189,37 @@ function hrCiz(){
       const secenekHtml = hrSecenekler(r).map(o => `<div class="hr-secenek" data-hrsecad="${esc(o.ad)}">${esc(o.ad)}: ${o.degerler.map(d => `<button class="y-btn${d === o.varsayilan ? ' ana-btn' : ''}" data-hrsec="${esc(d)}">${esc(d)}</button>`).join('')}</div>`).join('');
       const tip = ay ? 'month' : 'date';
       const hizli = ay ? [['buyil', 'Bu yıl'], ['gecenyil', 'Geçen yıl'], ['son12', 'Son 12 ay']] : [['buay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['buyil', 'Bu yıl']];
-      return `<div class="hr-kart" data-hr="${i}">
-        <div class="hr-ad">${esc(r['RAPOR'])}</div>
-        ${r['AÇIKLAMA'] ? `<div class="hr-aciklama">${esc(r['AÇIKLAMA'])}</div>` : ''}
-        ${r['KAYNAK'] ? `<div class="hr-kaynak">Kaynak: ${esc(r['KAYNAK'])}</div>` : ''}
-        ${secenekHtml}
-        <div class="hr-secim">${ay ? 'Ay' : 'Tarih'}: <input type="${tip}" data-hrbas value="${v.bas}"> – <input type="${tip}" data-hrbit value="${v.bit}"></div>
-        <div class="hr-hizli">${hizli.map(([k, t]) => `<button class="y-btn" data-hrhizli="${k}">${t}</button>`).join('')}</div>
-        <div class="hr-dugmeler">
-          <button class="y-btn ana-btn" data-hrexcel>📥 Excel Al</button>
-          <button class="y-btn" data-hronizle>👁 Önizle</button>
+      // Başlık satırı (kart kapalıyken de görünür): ad, dönem, hızlı seçim, seçenekler, kutular, Excel Al / Önizle.
+      // Gövde (açılınca): açıklama, kaynak, şablon. Açık/kapalı rapor başına hatırlanır (11.12.2026).
+      return `<div class="hr-kart${t.acik ? ' acik' : ''}" data-hr="${i}">
+        <div class="hr-bas">
+          <span class="hr-ok" data-hrkatla title="Aç / kapat">▸</span>
+          <div class="hr-ad" data-hrkatla title="${esc(r['RAPOR'])}">${esc(r['RAPOR'])}</div>
+          <div class="hr-secim">${ay ? 'Ay' : 'Tarih'}: <input type="${tip}" data-hrbas value="${v.bas}"> – <input type="${tip}" data-hrbit value="${v.bit}"></div>
+          <div class="hr-hizli">${hizli.map(([k, t]) => `<button class="y-btn" data-hrhizli="${k}">${t}</button>`).join('')}</div>
+          ${secenekHtml}
+          ${kapali ? '' : `<div class="hr-kutular">
+            <label data-hrdonemkutu><input type="checkbox" data-hrdonem${t.donem ? ' checked' : ''}> Dönem yaz</label>
+            <label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Excel Tablosu olarak</label>
+          </div>`}
+          <div class="hr-dugmeler">
+            <button class="y-btn ana-btn" data-hrexcel>📥 Excel Al</button>
+            <button class="y-btn" data-hronizle>👁 Önizle</button>
+          </div>
         </div>
-        ${kapali ? `<div class="hr-sablon">Bu rapor kendi hazır biçimiyle gelir (şablon uygulanmaz).</div>` : `
-        <div class="hr-sablon-satir">Şablon:
-          <select data-hrsablonsec><option value="">Şablonsuz</option>${liste.map(x => `<option value="${esc(x.ad)}"${sab && sab.ad === x.ad ? ' selected' : ''}>${esc(x.ad)}</option>`).join('')}</select>
-          <label class="y-btn" style="cursor:pointer">⬆ Şablon Yükle<input type="file" accept=".xlsx" data-hrsablon style="display:none"></label>
-          <button class="y-btn" data-hrad>Adı Değiştir</button>
-          <button class="y-btn" data-hrsil>Şablonu Kaldır</button>
+        <div class="hr-govde">
+          ${r['AÇIKLAMA'] ? `<div class="hr-aciklama">${esc(r['AÇIKLAMA'])}</div>` : ''}
+          ${r['KAYNAK'] ? `<div class="hr-kaynak">Kaynak: ${esc(r['KAYNAK'])}</div>` : ''}
+          ${kapali ? `<div class="hr-sablon">Bu rapor kendi hazır biçimiyle gelir (şablon uygulanmaz).</div>` : `
+          <div class="hr-sablon-satir">Şablon:
+            <select data-hrsablonsec><option value="">Şablonsuz</option>${liste.map(x => `<option value="${esc(x.ad)}"${sab && sab.ad === x.ad ? ' selected' : ''}>${esc(x.ad)}</option>`).join('')}</select>
+            <label class="y-btn" style="cursor:pointer">⬆ Şablon Yükle<input type="file" accept=".xlsx" data-hrsablon style="display:none"></label>
+            <button class="y-btn" data-hrad>Adı Değiştir</button>
+            <button class="y-btn" data-hrsil>Şablonu Kaldır</button>
+          </div>
+          <div class="hr-ad-form" style="display:none"><span data-hradyazi>Şablon adı:</span><input data-hradgir maxlength="80" placeholder="Şablon adı"><button class="y-btn ana-btn" data-hradkaydet>Kaydet</button><button class="y-btn" data-hradvazgec>Vazgeç</button></div>
+          <div class="hr-sablon"></div>`}
         </div>
-        <div class="hr-ad-form" style="display:none"><span data-hradyazi>Şablon adı:</span><input data-hradgir maxlength="80" placeholder="Şablon adı"><button class="y-btn ana-btn" data-hradkaydet>Kaydet</button><button class="y-btn" data-hradvazgec>Vazgeç</button></div>
-        <div class="hr-sablon"></div>
-        <div class="hr-kutular">
-          <label data-hrdonemkutu><input type="checkbox" data-hrdonem${t.donem ? ' checked' : ''}> Dönem yaz</label>
-          <label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Excel Tablosu olarak</label>
-        </div>`}
         <div class="hr-kart-durum"></div>
         <div class="hr-onizleme"></div>
       </div>`;
@@ -1727,6 +1736,7 @@ function hrAdKaydet(kart){
 
 document.getElementById('hrListe').addEventListener('click', e => {
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
+  if (e.target.closest('[data-hrkatla]')){ const acik = kart.classList.toggle('acik'); hrTercih(HR.liste[+kart.dataset.hr]['ÜRETİCİ'], { acik }); return; }
   const hz = e.target.closest('[data-hrhizli]');
   const sc = e.target.closest('[data-hrsec]');
   if (sc){ sc.parentElement.querySelectorAll('[data-hrsec]').forEach(b => b.classList.toggle('ana-btn', b === sc)); return; }
