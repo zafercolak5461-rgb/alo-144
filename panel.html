@@ -1078,6 +1078,8 @@ function yazmaIzniAl(){
 // Liste: RAPOR AYARLARI › HAZIR RAPORLAR (Sıra, Grup, Rapor, Açıklama, Kaynak, Üretici, Seçim, Aktif).
 //   Üretici = "program|kimlik" (ör. alo144|gelen-detay): Excel'i o program kendi koduyla üretir (window.HAZIR_RAPOR_URET).
 //   Seçim = "Tarih aralığı" ya da "Ay aralığı".
+//   Tablo (12.12.2026) = boş → kartta "Tablo" (Excel Tablosu) kutusu var; "Hayır" → yok (ör. Vardiya Günlük Detay:
+//   personel adı ara satırları Excel Tablosu'na uymuyor). Şablon ve Dönem yaz bundan etkilenmez.
 // Şablonlar: RAPOR AYARLARI › HAZIR RAPOR ŞABLONLARI (Üretici, Dosya, Yükleyen, Tarih, JSON parçaları E…).
 //   Zafer'in biçimlendirdiği Excel'in görünümü (başlık üstü satırlar, birleştirmeler, başlık / veri / toplam satırı
 //   biçimleri, sütun genişlikleri, koşullu renkler, kılavuz çizgileri) saklanır; her Excel'e sütun BAŞLIK ADIYLA uygulanır.
@@ -1182,6 +1184,7 @@ function hrDonemYazi(r, secim){
 
 // ----- Her ay ayrı sayfa (12.12.2026): HAZIR RAPORLAR › Aylık Sayfa sütunu "Hayır" değilse kartta kutu çıkar;
 // kutu yalnız seçilen aralık birden çok aya yayılınca görünür. İşaretliyse 1. sayfa aralığın tamamı, sonra her ay ayrı sayfa.
+function hrTabloIzin(r){ return !/^(HAYIR|YOK|FALSE|0)$/.test(hrAnahtar(r['TABLO'])); }   // "Tablo" sütunu "Hayır" → Tablo kutusu yok (12.12.2026)
 function hrAySayfaIzin(r){ return !/^(HAYIR|YOK|FALSE|0)$/.test(hrAnahtar(r['AYLIK SAYFA'])); }
 // Seçimi aylara böler: ay seçiminde her ay; gün seçiminde ayın günleri (baştaki/sondaki ay yarım olabilir)
 function hrAylaraBol(r, secim){
@@ -1236,8 +1239,8 @@ function hrKartKutulari(kart){
 function hrCiz(){
   const el = document.getElementById('hrListe');
   if (!HR.liste){ el.innerHTML = ''; return; }
-  // Yeniden çizimde (taşıma, şablon yükleme…) kapatılmış gruplar kapalı kalır; ilk açılışta hepsi açık (11.12.2026).
-  const kapaliGrup = new Set([...el.querySelectorAll('details.hr-grup:not([open])')].map(d => d.dataset.hrgrup));
+  // Yeniden çizimde (taşıma, şablon yükleme…) açılmış gruplar açık, kapalılar kapalı kalır; ilk açılışta hepsi kapalı (12.12.2026, Zafer).
+  const acikGrup = new Set([...el.querySelectorAll('details.hr-grup[open]')].map(d => d.dataset.hrgrup));   // ilk açılışta hepsi kapalı (12.12.2026, Zafer)
   const acikAyListe = new Set([...el.querySelectorAll('details.hr-ayliste[open]')].map(d => d.closest('[data-hrgrup]').dataset.hrgrup));   // işaretlerken liste açık kalsın
   const gruplar = [];
   HR.liste.forEach((r, i) => {
@@ -1245,7 +1248,7 @@ function hrCiz(){
     let x = gruplar.find(y => y.ad === g); if (!x){ x = { ad: g, raporlar: [] }; gruplar.push(x); }
     x.raporlar.push(i);
   });
-  el.innerHTML = gruplar.map((g, gi) => `<details class="hr-grup"${kapaliGrup.has(g.ad) ? '' : ' open'} data-hrgrup="${esc(g.ad)}"><summary>${esc(g.ad)} <span class="hr-say">${g.raporlar.length} rapor</span>
+  el.innerHTML = gruplar.map((g, gi) => `<details class="hr-grup"${acikGrup.has(g.ad) ? ' open' : ''} data-hrgrup="${esc(g.ad)}"><summary>${esc(g.ad)} <span class="hr-say">${g.raporlar.length} rapor</span>
       <details class="hr-ayliste"><summary title="Hangi raporlarda &quot;Aylar ayrı&quot; kutusu çıksın">Aylar ayrı ▾</summary><div class="hr-coklu-liste"><div class="hr-coklu-dug"><button class="y-btn" data-hraytumu="1">Hepsini Seç</button><button class="y-btn" data-hraytumu="0">Hepsini Sil</button></div>${g.raporlar.map(i => `<label><input type="checkbox" data-hrayrapor="${i}"${hrAySayfaIzin(HR.liste[i]) ? ' checked' : ''}> ${esc(HR.liste[i]['RAPOR'])}</label>`).join('')}<div class="hr-ay-not">İşaretli raporların kartında "Aylar ayrı" kutusu çıkar.</div></div></details>
       <span class="hr-tasi hr-tasi-grup"><button class="hr-ok-btn" data-hrgruptasi="-1" title="Grubu yukarı taşı"${gi === 0 ? ' disabled' : ''}>▲</button><button class="hr-ok-btn" data-hrgruptasi="1" title="Grubu aşağı taşı"${gi === gruplar.length - 1 ? ' disabled' : ''}>▼</button></span></summary><div class="hr-kartlar">` +
     g.raporlar.map((i, ki) => {
@@ -1267,7 +1270,7 @@ function hrCiz(){
           ${hrFiltreAdlari(r).length ? `<span class="hr-filtre-ozet" data-hrkatla title="Filtreler (kartı açınca değiştirilir)">${esc(hrFiltreOzet(r))}</span>` : ''}
           ${kapali && !hrAySayfaIzin(r) ? '' : `<div class="hr-kutular">
             ${kapali ? '' : `<label data-hrdonemkutu><input type="checkbox" data-hrdonem${t.donem ? ' checked' : ''}> Dönem yaz</label>
-            <label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Tablo</label>`}
+            ${hrTabloIzin(r) ? `<label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Tablo</label>` : ''}`}
             ${hrAySayfaIzin(r) ? `<label data-hraykutu><input type="checkbox" data-hray${t.ay ? ' checked' : ''}> Aylar ayrı</label>` : ''}
           </div>`}
           </div>

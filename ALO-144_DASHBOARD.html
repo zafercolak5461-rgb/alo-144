@@ -8945,6 +8945,111 @@ document.querySelectorAll('#page-vardiya .tab').forEach(tab => {
   });
 });
 
+// ----- Hazır Raporlar üreticileri (12.12.2026): Vardiya › Devamsızlık / İzin Özeti, Vardiya Dağılımı,
+// Takım Bazlı Günlük Kapsam, Günlük Detay. (İzin Haritası Hazır Raporlar'a girmez — Zafer.)
+// Ekrandaki seçimlerin aynısı kartta seçilir: Takım Lideri (tek), Personel (çoklu, Sicil), Metrik/Durum (çoklu).
+// Kartta personel listesi lidere göre daralmaz; ikisi birlikte uygulanır (lider + işaretli kişiler; kimse işaretli
+// değilse liderin bütün ekibi). Ekrana dokunulmaz: tablo seçilenle bir an çizilir, Excel alınır, ekran geri çizilir.
+async function hrVdVeri(){
+  if (VARDIYA_RECORDS.length) return;
+  await loadVardiyaAll();
+  if (!VARDIYA_RECORDS.length) throw new Error('Vardiya verisi okunamadı.' + (vdErrorBox.style.display !== 'none' && vdErrorBox.textContent ? ' ' + vdErrorBox.textContent : ''));
+}
+function hrVdFiltre(secim, ad){
+  const f = secim.filtreler || {};
+  const k = Object.keys(f).find(x => x.toLocaleUpperCase('tr-TR') === ad);
+  return k ? f[k] : undefined;
+}
+function hrVdTarih(secim){
+  const a = String(secim.bas || '').slice(0, 10), b = String(secim.bit || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) throw new Error('Başlangıç ve bitiş seçin.');
+  return a <= b ? [a, b] : [b, a];
+}
+// Seçimleri geçici uygular, uret() çalışır, ekran her durumda kendi seçimiyle geri çizilir.
+async function hrVdUygula(secim, metrikVar, uret){
+  await hrVdVeri();
+  const [a, b] = hrVdTarih(secim);
+  const tl = hrVdFiltre(secim, 'TAKIM LİDERİ'), kisi = hrVdFiltre(secim, 'PERSONEL'), met = hrVdFiltre(secim, 'METRİK');
+  const eski = { tl: selectedTeamLeader, kisi: new Set(selectedPersons), met: selectedMetrics ? new Set(selectedMetrics) : null, bas: vdDateFrom.value, bit: vdDateTo.value };
+  try {
+    selectedTeamLeader = tl && TEAMS.includes(tl) ? tl : 'ALL';
+    const ekip = visiblePersonsForTeam().map(p => p.sicil);
+    const isaretli = Array.isArray(kisi) && kisi.length ? new Set(kisi.map(String)) : null;
+    selectedPersons = new Set(isaretli ? ekip.filter(s => isaretli.has(s)) : ekip);
+    if (metrikVar){
+      const tum = [WORK_DAY_METRIC_KEY, ...ALL_DURUM_LABELS];
+      selectedMetrics = new Set(Array.isArray(met) && met.length ? tum.filter(k => met.includes(k)) : tum);
+    }
+    vdDateFrom.value = a; vdDateTo.value = b;
+    if (!selectedPersons.size) throw new Error('Seçilen lider ve personelde kimse yok.');
+    return await uret();
+  } finally {
+    selectedTeamLeader = eski.tl; selectedPersons = eski.kisi; selectedMetrics = eski.met;
+    vdDateFrom.value = eski.bas; vdDateTo.value = eski.bit;
+    try { renderTeamList(); renderPersonList(); renderMetricList(); renderAllViews(); } catch(e){}
+  }
+}
+// Excel'de sayımlar sayı (#,##0), "—" boş (Günlük Detay hariç: orada "—" = aralıkta ama seçili durum yok, ekrandaki gibi kalır)
+function hrVdTurDuzelt(ws, tireKalsin){
+  for (let c = 1; c <= ws.columnCount; c++){
+    for (let r = 2; r <= ws.rowCount; r++){
+      const cell = ws.getCell(r, c), v = cell.value;
+      if (typeof v === 'string'){ const t = v.trim(); if (!tireKalsin && (t === '—' || t === '-')) cell.value = null; continue; }
+      if (typeof v === 'number') cell.numFmt = '#,##0';
+    }
+  }
+}
+// Birden çok tablo → her biri ayrı sayfa (Takım Bazlı Günlük Kapsam). Ekranda iki sütunu kaplayan "Toplam"
+// hücresi (colspan) Excel'de tek hücreye düşüp toplamları bir sütun sola kaydırıyordu; burada doğru sütuna yazılır.
+async function hrVdTablolardanExcel(liste){
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
+  for (const { tablo, ad } of liste){
+    if (!tablo || !tablo.tBodies[0] || !tablo.tBodies[0].rows.length || tablo.tBodies[0].querySelector('.empty-state')) throw new Error('Seçilen dönemde veri yok.');
+    const ws = await efBuildWorksheetFromTable(wb, tablo, ad);
+    [...tablo.tBodies[0].rows].forEach((tr, i) => {
+      let kay = 0;
+      [...tr.cells].forEach((td, j) => {
+        if (kay) ws.getCell(i + 2, j + 1 + kay).value = efReadTableCellValue(td);
+        kay += (td.colSpan || 1) - 1;
+      });
+      if (kay) for (let c = 2; c <= 1 + kay; c++) ws.getCell(i + 2, c).value = null;   // birleşik hücrenin ikinci sütunu boş
+    });
+    hrVdTurDuzelt(ws, false);
+  }
+  return await wb.xlsx.writeBuffer();
+}
+window.HAZIR_RAPOR_SECIM = window.HAZIR_RAPOR_SECIM || {};
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+async function hrVdSecimler(){
+  await hrVdVeri();
+  return [
+    { ad: 'Takım Lideri', tur: 'tek', secenekler: [{ deger: 'ALL', ad: 'Tümü' }, ...TEAMS.map(t => ({ deger: t, ad: t }))], varsayilan: 'ALL' },
+    { ad: 'Personel', tur: 'coklu', secenekler: PERSONS.map(p => ({ deger: p.sicil, ad: `${p.personel} (${p.sicil})` })), bos: 'Bütün ekip' },
+    { ad: 'Metrik', tur: 'coklu', secenekler: [{ deger: WORK_DAY_METRIC_KEY, ad: WORK_DAY_METRIC_LABEL }, ...ALL_DURUM_LABELS.map(l => ({ deger: l, ad: l }))], bos: 'Tüm metrikler' }
+  ];
+}
+['vardiya-devamsizlik', 'vardiya-dagilim', 'vardiya-kapsam', 'vardiya-gunluk'].forEach(k => { window.HAZIR_RAPOR_SECIM[k] = hrVdSecimler; });
+window.HAZIR_RAPOR_URET['vardiya-devamsizlik'] = secim => hrVdUygula(secim, true, () => {
+  renderDevamsizlikView();
+  return hrTablodanExcel(document.getElementById('vdXlsxDev'), 'Devamsızlık İzin Özeti', ws => hrVdTurDuzelt(ws, false));
+});
+window.HAZIR_RAPOR_URET['vardiya-dagilim'] = secim => hrVdUygula(secim, false, () => {
+  renderVardiyaDagilimView();
+  return hrTablodanExcel(document.getElementById('vdXlsxShift'), 'Vardiya Dağılımı', ws => hrVdTurDuzelt(ws, false));
+});
+window.HAZIR_RAPOR_URET['vardiya-kapsam'] = secim => hrVdUygula(secim, true, () => {
+  renderKapsamSummaryBlocks();
+  const t = [...document.querySelectorAll('#vd-covSummaryBlocks table')];
+  if (t.length < 2) throw new Error('Seçilen dönemde veri yok.');
+  const listeAdi = selectedTeamLeader === 'ALL' ? 'Genel Liste' : `${selectedTeamLeader} Detay Raporu`;
+  return hrVdTablolardanExcel([{ tablo: t[0], ad: 'Takım Lideri Bazında Özet' }, { tablo: t[1], ad: listeAdi.replace(/[\\/*?:[\]]/g, ' ').slice(0, 31) }]);
+});
+window.HAZIR_RAPOR_URET['vardiya-gunluk'] = secim => hrVdUygula(secim, true, () => {
+  renderGunlukDetay();
+  return hrTablodanExcel(document.getElementById('vdXlsxGunluk'), 'Günlük Detay', ws => hrVdTurDuzelt(ws, true));
+});
+
 // --- İlk açılış: hiçbir şey otomatik çekilmez (diğer sayfalarla tutarlı davranış) ---
 renderTeamList();
 renderPersonList();
