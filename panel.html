@@ -232,6 +232,9 @@ body:not(.girildi) .cati{ visibility:hidden; }
 .hr-ad-satir{ display:grid; grid-template-columns:minmax(220px, 1fr) 2fr; gap:10px; align-items:center; padding:3px 0; }
 .hr-ad-satir.grup{ grid-template-columns:minmax(220px, 1fr) 1fr 1fr; }
 #hrAdlar .hr-ad-not{ font-size:12px; color:var(--dim); margin:-2px 0 6px; }
+.hr-ad-satir.hr-ad-bas span{ font-size:11.5px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
+.hr-ana-secim{ display:flex; flex-direction:column; gap:6px; }
+.hr-ana-secim select{ background:var(--bg); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:6px 9px; font-size:13px; cursor:pointer; }
 .hr-ad-satir span{ font-size:12.5px; color:var(--dim); }
 .hr-ad-satir input{ background:var(--bg); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:6px 9px; font-size:13px; }
 .hr-ad-alt{ display:flex; gap:10px; align-items:center; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
@@ -1389,9 +1392,8 @@ function hrAdlarCiz(mesaj){
   const el = document.getElementById('hrAdlar'), g = hrGruplar();
   const analar = [...new Set(g.map(x => x.ana).filter(Boolean))];
   el.innerHTML = `<h3>Ana başlıklar</h3>${analar.length ? analar.map(a => `<div class="hr-ad-satir"><span>${esc(a)}</span><input data-hradtur="ana" data-hradeski="${esc(a)}" value="${esc(a)}" maxlength="80"></div>`).join('') : '<div class="hr-soluk">Ana başlık yok.</div>'}
-    <h3>Gruplar</h3><div class="hr-ad-not">Grup adı · ana başlığı (listeden seçin ya da yeni ad yazın; boş bırakılırsa grup ana başlıksız durur)</div>
-    ${g.map(x => `<div class="hr-ad-satir grup"><span>${esc(x.ad)}</span><input data-hradtur="grup" data-hradeski="${esc(x.ad)}" value="${esc(x.ad)}" maxlength="80"><input data-hradtur="grupana" data-hradeski="${esc(x.ad)}" data-hranaeski="${esc(x.ana)}" value="${esc(x.ana)}" list="hrAnaListe" maxlength="80" placeholder="Ana başlık yok"></div>`).join('')}
-    <datalist id="hrAnaListe">${analar.map(a => `<option value="${esc(a)}">`).join('')}</datalist>
+    <h3>Gruplar</h3><div class="hr-ad-satir grup hr-ad-bas"><span></span><span>Grup adı</span><span>Ana başlığı</span></div>
+    ${g.map(x => `<div class="hr-ad-satir grup"><span>${esc(x.ad)}</span><input data-hradtur="grup" data-hradeski="${esc(x.ad)}" value="${esc(x.ad)}" maxlength="80"><div class="hr-ana-secim"><select data-hradtur="grupanasec" data-hradeski="${esc(x.ad)}">${analar.map(a => `<option value="${esc(a)}"${a === x.ana ? ' selected' : ''}>${esc(a)}</option>`).join('')}<option value="__yok"${!x.ana ? ' selected' : ''}>— Ana başlık yok —</option><option value="__yeni">+ Yeni ana başlık…</option></select><input data-hradtur="grupana" data-hradeski="${esc(x.ad)}" data-hranaeski="${esc(x.ana)}" value="${esc(x.ana)}" maxlength="80" placeholder="Yeni ana başlığın adı" style="display:none"></div></div>`).join('')}
     <h3>Raporlar</h3>${HR.liste.map((r, i) => `<div class="hr-ad-satir"><span>${esc((r['GRUP'] || 'Diğer') + ' › ' + r['RAPOR'])}</span><input data-hradtur="rapor" data-hradno="${i}" value="${esc(r['RAPOR'])}" maxlength="120"></div>`).join('')}
     <div class="hr-ad-alt"><button class="y-btn ana-btn" data-hradlarkaydet>Kaydet</button><button class="y-btn" data-hradlargeri>Değişiklikleri Geri Al</button><span class="hr-ad-hata"></span></div>`;
   if (mesaj) el.querySelector('.hr-ad-hata').textContent = mesaj;
@@ -1402,6 +1404,7 @@ function hrAdlarKaydet(){
   const oku = tur => [...el.querySelectorAll(`[data-hradtur="${tur}"]`)].map(i => ({ eski: i.dataset.hradeski, anaEski: i.dataset.hranaeski, no: i.dataset.hradno, yeni: temiz(i.value) }));
   const ana = oku('ana'), grup = oku('grup'), grupAna = oku('grupana'), rapor = oku('rapor');
   if ([...ana, ...grup, ...rapor].some(x => !x.yeni)){ hata.textContent = 'Boş ad bırakılamaz.'; return; }
+  if ([...el.querySelectorAll('[data-hradtur="grupanasec"]')].some(x => x.value === '__yeni' && !temiz(x.parentElement.querySelector('[data-hradtur="grupana"]').value))){ hata.textContent = 'Yeni ana başlığın adını yazın.'; return; }
   const ayni = l => { const a = l.map(x => hrAnahtar(x.yeni)); return a.some((x, i) => a.indexOf(x) !== i); };
   if (ayni(ana)){ hata.textContent = 'İki ana başlığa aynı ad verilemez.'; return; }
   if (ayni(grup)){ hata.textContent = 'İki gruba aynı ad verilemez.'; return; }
@@ -1437,6 +1440,12 @@ function hrAdlarKaydet(){
     const h = document.querySelector('#hrAdlar .hr-ad-hata'); if (h) h.textContent = '✓ Kaydedildi.';
   }).catch(e => { hrYukle().then(() => hrAdlarCiz('✗ Kaydedilemedi: ' + e.message)); });
 }
+document.getElementById('hrAdlar').addEventListener('change', e => {   // ana başlık listesi: seçilen ad gizli kutuya; "Yeni…" kutuyu açar
+  const sec = e.target.closest('[data-hradtur="grupanasec"]'); if (!sec) return;
+  const kutu = sec.parentElement.querySelector('[data-hradtur="grupana"]');
+  if (sec.value === '__yeni'){ kutu.value = ''; kutu.style.display = ''; kutu.focus(); }
+  else { kutu.style.display = 'none'; kutu.value = sec.value === '__yok' ? '' : sec.value; }
+});
 document.getElementById('hrAdlar').addEventListener('click', e => {
   if (e.target.closest('[data-hradlarkaydet]')) hrAdlarKaydet();
   else if (e.target.closest('[data-hradlargeri]')) hrAdlarCiz();
