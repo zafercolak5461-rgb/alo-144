@@ -235,7 +235,8 @@ body:not(.girildi) .cati{ visibility:hidden; }
 .hr-ad-satir.hr-ad-bas span{ font-size:11.5px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
 .hr-ana-secim{ display:flex; flex-direction:column; gap:6px; }
 .hr-ana-satir-ic{ display:flex; gap:6px; align-items:center; }
-.hr-ana-satir-ic input{ flex:1; }
+.hr-ana-satir-ic input, .hr-ana-satir-ic select{ flex:1; }
+.hr-ana-secim select, #hrAdlar select{ background:var(--bg); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:6px 9px; font-size:13px; cursor:pointer; }
 #hrAdlar .hr-ok-btn{ border:1px solid var(--line); background:var(--bg); color:var(--text); border-radius:5px; width:28px; height:28px; cursor:pointer; }
 #hrAdlar .hr-ok-btn[disabled], #hrAdlar .y-btn[disabled]{ opacity:.35; cursor:default; }
 .hr-ana-secim select{ background:var(--bg); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:6px 9px; font-size:13px; cursor:pointer; }
@@ -1118,7 +1119,7 @@ function yazmaIzniAl(){
 //   biçimleri, sütun genişlikleri, koşullu renkler, kılavuz çizgileri) saklanır; her Excel'e sütun BAŞLIK ADIYLA uygulanır.
 const HR_EKRAN = '__hazir', HR_AYAR_EKRANI = '__hrayar';   // Hazır Rapor Ayarları: başlık adları, grubun ana başlığı (12.12.2026)
 const RAPOR_AYAR_ID = '1NMZoc1dtfbLpd5wOZF1NZWf02V_GE9WWExohJvMC430';
-const HR_SEKME = 'HAZIR RAPORLAR', HR_SABLON_SEKME = 'HAZIR RAPOR ŞABLONLARI', HR_ANA_SEKME = 'HAZIR RAPOR ANA BAŞLIKLAR';   // ana başlık listesi ve sırası (12.12.2026)
+const HR_SEKME = 'HAZIR RAPORLAR', HR_SABLON_SEKME = 'HAZIR RAPOR ŞABLONLARI', HR_ANA_SEKME = 'HAZIR RAPOR ANA BAŞLIKLAR', HR_GRUP_SEKME = 'HAZIR RAPOR GRUPLAR';   // ana başlık listesi ve sırası (12.12.2026)
 const HR_KUTUPHANE = ['https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'];
 const HR_AYLAR = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
 const HR = { liste: null, sablonlar: {}, bekleyen: {}, no: 0, kuyruk: {}, kutuphane: null, filtreSec: {} };   // filtreSec: üretici → programdan gelen filtre listeleri
@@ -1167,13 +1168,16 @@ function hrTablo(rows){   // başlık adıyla nesneler
 async function hrYukle(){
   hrDurum('Okunuyor…');
   try {
-    const [l, sb, an] = await Promise.all([hrOku(`'${HR_SEKME}'!A1:Z200`), hrOku(`'${HR_SABLON_SEKME}'!A1:AR200`), hrOku(`'${HR_ANA_SEKME}'!A1:A100`).catch(() => null)]);
+    const [l, sb, an, gr] = await Promise.all([hrOku(`'${HR_SEKME}'!A1:Z200`), hrOku(`'${HR_SABLON_SEKME}'!A1:AR200`), hrOku(`'${HR_ANA_SEKME}'!A1:A100`).catch(() => null), hrOku(`'${HR_GRUP_SEKME}'!A1:B200`).catch(() => null)]);
     HR.siraSutun = (l[0] || []).findIndex(b => hrAnahtar(b) === 'SIRA');   // ▲▼ taşımada yazılacak sütun
     HR.aySutun = (l[0] || []).findIndex(b => hrAnahtar(b) === 'AYLIK SAYFA');   // "Aylar ayrı ▾" listesinin yazacağı sütun
     HR.basliklar = l[0] || [];   // Hazır Rapor Ayarları'nın yazacağı sütunlar (adla bulunur)
     // Ana başlıklar kendi sekmesinde, sırasıyla; içinde grup kalmasa da silinmez. Sekme yoksa raporlardaki adlardan çıkarılır.
     HR.anaSekmeVar = !!an;
     HR.analar = an ? an.slice(1).map(r => String(r[0] || '').trim()).filter(Boolean) : null;
+    // Gruplar da kendi sekmesinde (Grup, Ana Başlık): içinde rapor kalmasa da silinmez (raporlu grupların ana başlığı raporlardan).
+    HR.grupSekmeVar = !!gr;
+    HR.gruplarSekme = gr ? gr.slice(1).map(r => ({ ad: String(r[0] || '').trim(), ana: String(r[1] || '').trim() })).filter(x => x.ad) : [];
     HR.liste = hrTablo(l).filter(r => r['RAPOR'] && r['ÜRETİCİ'] && (r['AKTİF'] === undefined || r['AKTİF'] === '' || dogruMu(r['AKTİF'])))
       .sort((a, b) => (parseFloat(a['SIRA']) || 999) - (parseFloat(b['SIRA']) || 999));
     HR.sablonlar = {};   // üretici → [{ ad, yukleyen, tarih, veri, satir }] (bir rapora birden çok şablon, 11.12.2026)
@@ -1393,112 +1397,133 @@ function hrGrupTasi(ad, yon){
   [g[i], g[j]] = [g[j], g[i]];
   hrSiraUygula(g);
 }
-// ----- Hazır Rapor Ayarları (12.12.2026, Zafer): sol menüde ayrı sekme. Ana başlık, grup ve rapor adları ile grubun ana başlığı
-// buradan değişir. Ana başlık / grup adı o başlıktaki bütün satırlara, rapor adı kendi satırına yazılır (HAZIR RAPORLAR › Ana Başlık /
-// Grup / Rapor sütunları). Grubun ana başlığına listedeki bir ad ya da yeni bir ad yazılır (yeni ad → yeni ana başlık; boş → ana
-// başlıksız); ana başlığı değişen grup o başlığın en altına geçer, Sıra yeniden yazılır. Hiç grubu kalmayan ana başlık kaybolur.
-// Tercihler ve şablonlar üreticiye bağlı olduğu için ad değişince kaybolmaz. Boş ad kaydedilmez; aynı ad iki ana başlığa / iki gruba verilemez.
+// ----- Hazır Rapor Ayarları (12.12.2026, Zafer): sol menüde ayrı sekme; ana başlık › grup › rapor düzeni bütünüyle panelden.
+// Ana başlıklar (HAZIR RAPOR ANA BAŞLIKLAR sekmesi, sırasıyla) ve gruplar (HAZIR RAPOR GRUPLAR sekmesi: Grup, Ana Başlık) kalıcı
+// listelerdir; içleri boşalsa da kaybolmaz. Ekle / sil (yalnız boşken) / ad değiştir; ana başlık ▲▼ sırası ana sayfadaki sıradır.
+// Grubun ana başlığı ve raporun grubu açılır listeden seçilir; taşınan grup / rapor hedefinin en altına geçer, Sıra yeniden yazılır.
+// Raporlara Grup / Ana Başlık / Rapor sütunları yazılır. Tercih ve şablonlar üreticiye bağlı, ad değişince kaybolmaz.
+// Ana sayfada içinde rapor olmayan grup ve ana başlık görünmez.
+function hrAyarGruplari(){   // raporlu gruplar (sırasıyla) + sekmedeki boş gruplar (kendi ana başlığının sonuna)
+  const g = hrGruplar().map(x => ({ ad: x.ad, ana: x.ana, l: x.l }));
+  (HR.gruplarSekme || []).forEach(t => {
+    if (g.some(x => x.ad === t.ad)) return;
+    let son = -1; g.forEach((y, k) => { if (y.ana === t.ana) son = k; });
+    g.splice(son < 0 ? g.length : son + 1, 0, { ad: t.ad, ana: t.ana, l: [] });
+  });
+  const analar = hrAnaListesi(); g.forEach(x => { if (x.ana && !analar.includes(x.ana)) analar.push(x.ana); });
+  return { g: [...analar, ''].flatMap(a => g.filter(x => x.ana === a)), analar };
+}
 function hrAdlarCiz(mesaj){
-  const el = document.getElementById('hrAdlar'), g = hrGruplar();
-  const analar = hrAnaListesi();
-  const kullanan = a => g.filter(x => x.ana === a).length;
-  let no = 0;
-  const anaSatir = a => `<div class="hr-ad-satir ana" data-hranarow data-hradeski="${esc(a)}" data-hrno="a${no++}"><span>${a ? esc(a) + ` <span class="hr-soluk">(${kullanan(a)} grup)</span>` : '<i>Yeni ana başlık</i>'}</span><div class="hr-ana-satir-ic"><input data-hradtur="ana" value="${esc(a)}" maxlength="80" placeholder="Ana başlık adı"><button class="hr-ok-btn" data-hranayon="-1" title="Yukarı">▲</button><button class="hr-ok-btn" data-hranayon="1" title="Aşağı">▼</button><button class="y-btn" data-hranasil title="Yalnız içinde grup yoksa silinir">Sil</button></div></div>`;
-  el.innerHTML = `<h3>Ana başlıklar</h3><div class="hr-ad-not">Sıra Hazır Raporlar sayfasındaki sıradır. İçinde grup olan ana başlık silinmez; önce gruplarını başka başlığa alın.</div>
-    <div data-hranaliste>${analar.map(anaSatir).join('')}</div>
+  const el = document.getElementById('hrAdlar'), { g, analar } = hrAyarGruplari();
+  const anaNo = {}; analar.forEach((a, i) => { anaNo[a] = 'a' + i; });
+  const grupNo = {}; g.forEach((x, i) => { grupNo[x.ad] = 'g' + i; });
+  el.innerHTML = `<h3>Ana başlıklar</h3><div class="hr-ad-not">Sıra, Hazır Raporlar sayfasındaki sıradır. İçinde grup olan ana başlık silinmez; önce gruplarını başka başlığa alın.</div>
+    <div data-hranaliste>${analar.map(a => hrAnaSatirHtml(anaNo[a], a)).join('')}</div>
     <button class="y-btn" data-hranaekle style="margin-top:6px">+ Ana başlık ekle</button>
-    <h3>Gruplar</h3><div class="hr-ad-satir grup hr-ad-bas"><span></span><span>Grup adı</span><span>Ana başlığı</span></div>
-    ${g.map(x => `<div class="hr-ad-satir grup"><span>${esc(x.ad)}</span><input data-hradtur="grup" data-hradeski="${esc(x.ad)}" value="${esc(x.ad)}" maxlength="80"><div class="hr-ana-secim"><select data-hradtur="grupanasec" data-hradeski="${esc(x.ad)}" data-hranaeski="${esc(x.ana)}">${analar.map(a => `<option value="${esc(a)}"${a === x.ana ? ' selected' : ''}>${esc(a)}</option>`).join('')}<option value=""${!x.ana ? ' selected' : ''}>— Ana başlık yok —</option></select></div></div>`).join('')}
-    <h3>Raporlar</h3>${HR.liste.map((r, i) => `<div class="hr-ad-satir"><span>${esc((r['GRUP'] || 'Diğer') + ' › ' + r['RAPOR'])}</span><input data-hradtur="rapor" data-hradno="${i}" value="${esc(r['RAPOR'])}" maxlength="120"></div>`).join('')}
+    <h3>Gruplar</h3><div class="hr-ad-not">İçinde rapor olan grup silinmez; önce raporlarını başka gruba alın.</div>
+    <div class="hr-ad-satir grup hr-ad-bas"><span></span><span>Grup adı</span><span>Ana başlığı</span></div>
+    <div data-hrgrupliste>${g.map(x => hrGrupSatirHtml(grupNo[x.ad], x.ad, x.ana ? anaNo[x.ana] : '')).join('')}</div>
+    <button class="y-btn" data-hrgrupekle style="margin-top:6px">+ Grup ekle</button>
+    <h3>Raporlar</h3><div class="hr-ad-satir grup hr-ad-bas"><span></span><span>Rapor adı</span><span>Grubu</span></div>
+    ${HR.liste.map((r, i) => `<div class="hr-ad-satir grup"><span>${esc(r['RAPOR'])}</span><input data-hradtur="rapor" data-hradno="${i}" value="${esc(r['RAPOR'])}" maxlength="120"><select data-hrrapgrup data-hradno="${i}" data-hrilk="${grupNo[r['GRUP'] || 'Diğer']}" data-hrsecno="${grupNo[r['GRUP'] || 'Diğer']}"></select></div>`).join('')}
     <div class="hr-ad-alt"><button class="y-btn ana-btn" data-hradlarkaydet>Kaydet</button><button class="y-btn" data-hradlargeri>Değişiklikleri Geri Al</button><span class="hr-ad-hata"></span></div>`;
-  hrAnaSatirlariGuncelle();
+  hrAyarGuncelle();
   if (mesaj) el.querySelector('.hr-ad-hata').textContent = mesaj;
 }
-// Ana başlık satırları değişince (ekle / sil / sıra / ad) grupların listesi ve düğmeler güncellenir; kaydetmeden önce de seçilebilsin
-function hrAnaSatirlariGuncelle(){
+function hrAnaSatirHtml(no, ad){
+  return `<div class="hr-ad-satir ana" data-hranarow data-hrno="${no}" data-hradeski="${esc(ad)}"><span>${ad ? esc(ad) : '<i>Yeni ana başlık</i>'}</span><div class="hr-ana-satir-ic"><input data-hradtur="ana" value="${esc(ad)}" maxlength="80" placeholder="Ana başlık adı"><button class="hr-ok-btn" data-hranayon="-1" title="Yukarı">▲</button><button class="hr-ok-btn" data-hranayon="1" title="Aşağı">▼</button><button class="y-btn" data-hranasil>Sil</button></div></div>`;
+}
+function hrGrupSatirHtml(no, ad, anaNo){
+  return `<div class="hr-ad-satir grup" data-hrgruprow data-hrno="${no}" data-hradeski="${esc(ad)}"><span>${ad ? esc(ad) : '<i>Yeni grup</i>'}</span><input data-hradtur="grup" value="${esc(ad)}" maxlength="80" placeholder="Grup adı"><div class="hr-ana-satir-ic"><select data-hrgrupana data-hrsecno="${anaNo}"></select><button class="y-btn" data-hrgrupsil>Sil</button></div></div>`;
+}
+// Satırlar değişince (ekle / sil / sıra / ad / seçim) açılır listeler ve Sil düğmeleri güncellenir; kaydetmeden önce de seçilebilsin.
+// Seçimler satırın kalıcı numarasına bağlıdır, ad değişse de kaybolmaz.
+function hrAyarGuncelle(){
   const el = document.getElementById('hrAdlar');
-  const satirlar = [...el.querySelectorAll('[data-hranarow]')];
-  satirlar.forEach((s, i) => { s.querySelector('[data-hranayon="-1"]').disabled = i === 0; s.querySelector('[data-hranayon="1"]').disabled = i === satirlar.length - 1; });
-  const secili = sec => sec.value === '' ? null : sec.selectedOptions[0] && sec.selectedOptions[0].dataset.hrsatir;
-  el.querySelectorAll('[data-hradtur="grupanasec"]').forEach(sec => {
-    // seçenek ↔ satır bağı: her satıra kalıcı bir no verilir (ad değişse de seçim kaybolmaz)
-    const eskiNo = sec.dataset.hrsecno || (() => { const r = satirlar.find(s => s.dataset.hradeski === sec.dataset.hranaeski && sec.dataset.hranaeski); return r ? r.dataset.hrno : ''; })();
-    sec.innerHTML = satirlar.map(s => `<option value="${esc(s.dataset.hrno)}" data-hrsatir="${esc(s.dataset.hrno)}">${esc(s.querySelector('input').value.trim() || '(adsız)')}</option>`).join('') + '<option value="">— Ana başlık yok —</option>';
-    sec.value = satirlar.some(s => s.dataset.hrno === eskiNo) ? eskiNo : '';
-    sec.dataset.hrsecno = sec.value;
+  const anaS = [...el.querySelectorAll('[data-hranarow]')], grpS = [...el.querySelectorAll('[data-hrgruprow]')];
+  const ad = s => s.querySelector('input').value.trim() || '(adsız)';
+  anaS.forEach((s, i) => { s.querySelector('[data-hranayon="-1"]').disabled = i === 0; s.querySelector('[data-hranayon="1"]').disabled = i === anaS.length - 1; });
+  el.querySelectorAll('[data-hrgrupana]').forEach(sec => {
+    sec.innerHTML = anaS.map(s => `<option value="${s.dataset.hrno}">${esc(ad(s))}</option>`).join('') + '<option value="">— Ana başlık yok —</option>';
+    sec.value = anaS.some(s => s.dataset.hrno === sec.dataset.hrsecno) ? sec.dataset.hrsecno : ''; sec.dataset.hrsecno = sec.value;
   });
-  satirlar.forEach(s => {
-    const no = s.dataset.hrno, n = [...el.querySelectorAll('[data-hradtur="grupanasec"]')].filter(x => x.value === no).length;
-    const b = s.querySelector('[data-hranasil]'); b.disabled = n > 0; b.title = n > 0 ? `İçinde ${n} grup var; önce gruplarını başka başlığa alın` : 'Sil';
+  el.querySelectorAll('[data-hrrapgrup]').forEach(sec => {
+    sec.innerHTML = grpS.map(s => `<option value="${s.dataset.hrno}">${esc(ad(s))}</option>`).join('');
+    if (grpS.some(s => s.dataset.hrno === sec.dataset.hrsecno)) sec.value = sec.dataset.hrsecno; sec.dataset.hrsecno = sec.value;
   });
+  anaS.forEach(s => { const n = [...el.querySelectorAll('[data-hrgrupana]')].filter(x => x.value === s.dataset.hrno).length, b = s.querySelector('[data-hranasil]'); b.disabled = n > 0; b.title = n ? `İçinde ${n} grup var; önce gruplarını başka başlığa alın` : 'Sil'; });
+  grpS.forEach(s => { const n = [...el.querySelectorAll('[data-hrrapgrup]')].filter(x => x.value === s.dataset.hrno).length, b = s.querySelector('[data-hrgrupsil]'); b.disabled = n > 0; b.title = n ? `İçinde ${n} rapor var; önce raporlarını başka gruba alın` : 'Sil'; });
 }
 function hrAdlarKaydet(){
   const el = document.getElementById('hrAdlar'), hata = el.querySelector('.hr-ad-hata'); hata.textContent = '';
   const temiz = v => v.trim().replace(/\s+/g, ' ');
-  const anaSat = [...el.querySelectorAll('[data-hranarow]')].map(s => ({ no: s.dataset.hrno, eski: s.dataset.hradeski, yeni: temiz(s.querySelector('input').value) }));
-  const oku = tur => [...el.querySelectorAll(`[data-hradtur="${tur}"]`)].map(i => ({ eski: i.dataset.hradeski, no: i.dataset.hradno, yeni: temiz(i.value) }));
-  const grup = oku('grup'), rapor = oku('rapor');
-  if ([...anaSat, ...grup, ...rapor].some(x => !x.yeni)){ hata.textContent = 'Boş ad bırakılamaz (yeni ana başlık satırına da ad yazın).'; return; }
-  const ayni = l => { const a = l.map(x => hrAnahtar(x.yeni)); return a.some((x, i) => a.indexOf(x) !== i); };
-  if (ayni(anaSat)){ hata.textContent = 'İki ana başlığa aynı ad verilemez.'; return; }
-  if (ayni(grup)){ hata.textContent = 'İki gruba aynı ad verilemez.'; return; }
-  const noAd = {}; anaSat.forEach(x => { noAd[x.no] = x.yeni; });
-  const yeniListe = anaSat.map(x => x.yeni);
-  const yaz = { 'ANA BAŞLIK': [], 'GRUP': [], 'RAPOR': [] };
-  // Grupların ana başlığı: listedeki satıra bağlı (ad değişirse yeni adı alır); elle değiştirilen grup o başlığın sonuna taşınır
-  const eskiAnaListe = hrAnaListesi();
-  const g = hrGruplar(), tasinan = [];
-  el.querySelectorAll('[data-hradtur="grupanasec"]').forEach(sec => {
-    const grp = g.find(y => y.ad === sec.dataset.hradeski); if (!grp) return;
-    const hedef = sec.value === '' ? '' : noAd[sec.value];
-    const eskiSatir = anaSat.find(x => x.eski && x.eski === grp.ana);
-    if (sec.value !== (eskiSatir ? eskiSatir.no : '')) tasinan.push(grp);
-    grp.ana = hedef;
+  const anaS = [...el.querySelectorAll('[data-hranarow]')].map(s => ({ no: s.dataset.hrno, ad: temiz(s.querySelector('input').value) }));
+  const grpS = [...el.querySelectorAll('[data-hrgruprow]')].map(s => ({ no: s.dataset.hrno, eski: s.dataset.hradeski, ad: temiz(s.querySelector('input').value), anaNo: s.querySelector('[data-hrgrupana]').value }));
+  const rapS = [...el.querySelectorAll('[data-hradtur="rapor"]')].map(i => ({ i: +i.dataset.hradno, ad: temiz(i.value), gNo: el.querySelector(`[data-hrrapgrup][data-hradno="${i.dataset.hradno}"]`).value, ilk: el.querySelector(`[data-hrrapgrup][data-hradno="${i.dataset.hradno}"]`).dataset.hrilk }));
+  if ([...anaS, ...grpS, ...rapS].some(x => !x.ad)){ hata.textContent = 'Boş ad bırakılamaz (yeni eklenen satırlara da ad yazın).'; return; }
+  const ayni = l => { const a = l.map(x => hrAnahtar(x.ad)); return a.some((x, i) => a.indexOf(x) !== i); };
+  if (ayni(anaS)){ hata.textContent = 'İki ana başlığa aynı ad verilemez.'; return; }
+  if (ayni(grpS)){ hata.textContent = 'İki gruba aynı ad verilemez.'; return; }
+  if (rapS.some(x => !grpS.some(g => g.no === x.gNo))){ hata.textContent = 'Her raporun bir grubu olmalı.'; return; }
+  if (!HR.anaSekmeVar || !HR.grupSekmeVar){ hata.textContent = `"${!HR.anaSekmeVar ? HR_ANA_SEKME : HR_GRUP_SEKME}" sekmesi bulunamadı.`; return; }
+  const anaAd = {}; anaS.forEach(x => { anaAd[x.no] = x.ad; });
+  const grup = {}; grpS.forEach((x, k) => { grup[x.no] = { ad: x.ad, ana: x.anaNo ? anaAd[x.anaNo] : '', sira: k }; });
+  // Yeni düzen: ana başlık sırası listeden; ana başlığı değişen grup hedefinin sonuna, grubu değişen rapor hedef grubun sonuna
+  const eski = hrAyarGruplari().g, eskiAna = {}; eski.forEach(x => { eskiAna[x.ad] = x.ana; });
+  const grpSira = [...anaS.map(a => a.ad), ''].flatMap(a => {
+    const l = grpS.filter(x => grup[x.no].ana === a);
+    const kalan = l.filter(x => x.eski && eskiAna[x.eski] === a), gelen = l.filter(x => !(x.eski && eskiAna[x.eski] === a));
+    return [...kalan, ...gelen];
   });
-  const sirali = [...yeniListe, ''].flatMap(a => g.filter(x => x.ana === a));   // ana başlık sırası listeden
-  tasinan.forEach(grp => { const i = sirali.indexOf(grp); sirali.splice(i, 1); let son = -1; sirali.forEach((y, k) => { if (y.ana === grp.ana) son = k; }); sirali.splice(son < 0 ? sirali.length : son + 1, 0, grp); });
-  sirali.forEach(grp => grp.l.forEach(r => { if ((r['ANA BAŞLIK'] || '') !== grp.ana){ r['ANA BAŞLIK'] = grp.ana; yaz['ANA BAŞLIK'].push([r._satir, grp.ana]); } }));
-  grup.filter(x => x.yeni !== x.eski).forEach(x => HR.liste.forEach(r => { if ((r['GRUP'] || 'Diğer') === x.eski){ r['GRUP'] = x.yeni; yaz['GRUP'].push([r._satir, x.yeni]); } }));
-  rapor.forEach(x => { const r = HR.liste[+x.no]; if (r && r['RAPOR'] !== x.yeni){ r['RAPOR'] = x.yeni; yaz['RAPOR'].push([r._satir, x.yeni]); } });
-  const veri = [];
-  for (const [ad, l] of Object.entries(yaz)){
-    if (!l.length) continue;
-    const sut = (HR.basliklar || []).findIndex(b => hrAnahtar(b) === ad);
-    if (sut < 0){ hata.textContent = `${HR_SEKME} sekmesinde "${ad}" sütunu bulunamadı.`; hrYukle().then(() => hrAdlarCiz(hata.textContent)); return; }
-    l.forEach(([satir, deger]) => veri.push({ range: `'${HR_SEKME}'!${sutunHarfi(sut)}${satir}`, values: [[deger]] }));
-  }
-  const listeDegisti = JSON.stringify(yeniListe) !== JSON.stringify(eskiAnaListe) || !HR.anaSekmeVar;
-  if (listeDegisti){
-    if (!HR.anaSekmeVar){ hata.textContent = `"${HR_ANA_SEKME}" sekmesi bulunamadı.`; return; }
-    const n = Math.max(yeniListe.length, (HR.analar || []).length) + 1;
-    veri.push({ range: `'${HR_ANA_SEKME}'!A2:A${n + 1}`, values: Array.from({ length: n }, (_, i) => [yeniListe[i] || '']) });
-    HR.analar = yeniListe.slice();
-  }
-  const siraDegisti = sirali.some((x, i) => g[i] !== x) || tasinan.length;
-  if (siraDegisti){ HR.liste = sirali.flatMap(x => x.l); HR.liste.forEach((r, i) => { r['SIRA'] = String(i + 1); }); }
+  const yeniListe = [];
+  grpSira.forEach(gx => {
+    const kalan = rapS.filter(r => r.gNo === gx.no && r.ilk === gx.no), gelen = rapS.filter(r => r.gNo === gx.no && r.ilk !== gx.no);
+    [...kalan, ...gelen].forEach(r => yeniListe.push(r));
+  });
+  const yaz = [], sut = ad => (HR.basliklar || []).findIndex(b => hrAnahtar(b) === ad);
+  for (const ad of ['GRUP', 'ANA BAŞLIK', 'RAPOR']) if (sut(ad) < 0){ hata.textContent = `${HR_SEKME} sekmesinde "${ad}" sütunu bulunamadı.`; return; }
+  const hucre = (ad, satir, deger) => yaz.push({ range: `'${HR_SEKME}'!${sutunHarfi(sut(ad))}${satir}`, values: [[deger]] });
+  yeniListe.forEach(x => {
+    const r = HR.liste[x.i], gx = grup[x.gNo];
+    if ((r['GRUP'] || 'Diğer') !== gx.ad){ r['GRUP'] = gx.ad; hucre('GRUP', r._satir, gx.ad); }
+    if ((r['ANA BAŞLIK'] || '') !== gx.ana){ r['ANA BAŞLIK'] = gx.ana; hucre('ANA BAŞLIK', r._satir, gx.ana); }
+    if (r['RAPOR'] !== x.ad){ r['RAPOR'] = x.ad; hucre('RAPOR', r._satir, x.ad); }
+  });
+  const anaYeni = anaS.map(a => a.ad), grpYeni = grpSira.map(x => [grup[x.no].ad, grup[x.no].ana]);
+  const n1 = Math.max(anaYeni.length, (HR.analar || []).length) + 1;
+  yaz.push({ range: `'${HR_ANA_SEKME}'!A2:A${n1 + 1}`, values: Array.from({ length: n1 }, (_, k) => [anaYeni[k] || '']) });
+  const n2 = Math.max(grpYeni.length, (HR.gruplarSekme || []).length) + 1;
+  yaz.push({ range: `'${HR_GRUP_SEKME}'!A2:B${n2 + 1}`, values: Array.from({ length: n2 }, (_, k) => grpYeni[k] || ['', '']) });
+  HR.analar = anaYeni; HR.gruplarSekme = grpYeni.map(([ad, ana]) => ({ ad, ana }));
+  const yeniSira = yeniListe.map(x => HR.liste[x.i]), siraDegisti = yeniSira.some((r, k) => HR.liste[k] !== r);
+  if (siraDegisti){ HR.liste = yeniSira; HR.liste.forEach((r, k) => { r['SIRA'] = String(k + 1); }); }
   hrCiz();
-  if (!veri.length && !siraDegisti){ hrAdlarCiz('Değişiklik yok.'); return; }
   hrAdlarCiz('Kaydediliyor…');
   if (siraDegisti) hrSiraYaz();
   HR.siraKuyruk = (HR.siraKuyruk || Promise.resolve()).then(async () => {
-    if (veri.length) await sheetsYaz(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values:batchUpdate`, 'POST', { valueInputOption: 'RAW', data: veri });
+    await sheetsYaz(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values:batchUpdate`, 'POST', { valueInputOption: 'RAW', data: yaz });
     const h = document.querySelector('#hrAdlar .hr-ad-hata'); if (h) h.textContent = '✓ Kaydedildi.';
   }).catch(e => { hrYukle().then(() => hrAdlarCiz('✗ Kaydedilemedi: ' + e.message)); });
 }
 document.getElementById('hrAdlar').addEventListener('change', e => {
-  const sec = e.target.closest('[data-hradtur="grupanasec"]'); if (sec){ sec.dataset.hrsecno = sec.value; hrAnaSatirlariGuncelle(); }
+  const sec = e.target.closest('[data-hrgrupana], [data-hrrapgrup]'); if (sec){ sec.dataset.hrsecno = sec.value; hrAyarGuncelle(); }
 });
-document.getElementById('hrAdlar').addEventListener('input', e => { if (e.target.closest('[data-hranarow]')) hrAnaSatirlariGuncelle(); });
+document.getElementById('hrAdlar').addEventListener('input', e => { if (e.target.closest('[data-hranarow], [data-hrgruprow]')) hrAyarGuncelle(); });
 document.getElementById('hrAdlar').addEventListener('click', e => {
-  const el = document.getElementById('hrAdlar');
+  const el = document.getElementById('hrAdlar'), yeniNo = h => h + Date.now() + Math.floor(Math.random() * 1000);
   if (e.target.closest('[data-hranaekle]')){
-    const l = el.querySelector('[data-hranaliste]');
-    l.insertAdjacentHTML('beforeend', `<div class="hr-ad-satir ana" data-hranarow data-hradeski="" data-hrno="y${Date.now()}"><span><i>Yeni ana başlık</i></span><div class="hr-ana-satir-ic"><input data-hradtur="ana" value="" maxlength="80" placeholder="Ana başlık adı"><button class="hr-ok-btn" data-hranayon="-1" title="Yukarı">▲</button><button class="hr-ok-btn" data-hranayon="1" title="Aşağı">▼</button><button class="y-btn" data-hranasil>Sil</button></div></div>`);
-    hrAnaSatirlariGuncelle(); l.lastElementChild.querySelector('input').focus(); return;
+    const l = el.querySelector('[data-hranaliste]'); l.insertAdjacentHTML('beforeend', hrAnaSatirHtml(yeniNo('y'), ''));
+    hrAyarGuncelle(); l.lastElementChild.querySelector('input').focus(); return;
+  }
+  if (e.target.closest('[data-hrgrupekle]')){
+    const l = el.querySelector('[data-hrgrupliste]'), ilkAna = el.querySelector('[data-hranarow]');
+    l.insertAdjacentHTML('beforeend', hrGrupSatirHtml(yeniNo('z'), '', ilkAna ? ilkAna.dataset.hrno : ''));
+    hrAyarGuncelle(); l.lastElementChild.querySelector('input').focus(); return;
   }
   const yon = e.target.closest('[data-hranayon]');
-  if (yon){ const s = yon.closest('[data-hranarow]'); if (+yon.dataset.hranayon < 0){ if (s.previousElementSibling) s.parentElement.insertBefore(s, s.previousElementSibling); } else if (s.nextElementSibling) s.parentElement.insertBefore(s.nextElementSibling, s); hrAnaSatirlariGuncelle(); return; }
-  const sil = e.target.closest('[data-hranasil]'); if (sil){ if (!sil.disabled){ sil.closest('[data-hranarow]').remove(); hrAnaSatirlariGuncelle(); } return; }
+  if (yon){ const s = yon.closest('[data-hranarow]'); if (+yon.dataset.hranayon < 0){ if (s.previousElementSibling) s.parentElement.insertBefore(s, s.previousElementSibling); } else if (s.nextElementSibling) s.parentElement.insertBefore(s.nextElementSibling, s); hrAyarGuncelle(); return; }
+  const sil = e.target.closest('[data-hranasil], [data-hrgrupsil]');
+  if (sil){ if (!sil.disabled){ sil.closest('[data-hranarow], [data-hrgruprow]').remove(); hrAyarGuncelle(); } return; }
   if (e.target.closest('[data-hradlarkaydet]')) hrAdlarKaydet();
   else if (e.target.closest('[data-hradlargeri]')) hrAdlarCiz();
 });
