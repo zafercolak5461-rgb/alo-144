@@ -2509,18 +2509,7 @@ html.gorunum-beyaz .nav-group-title::before, html.gorunum-beyaz .nav-group-title
   <div class="tab-content" id="pp-tab-kiyaslama">
     <div class="metrics" id="pp-cmpMetrics" style="margin-bottom:20px;"></div>
 
-    <div class="panel">
-      <div class="panel-head">
-        Seçili Personellerin Aylık Performans Puanları
-        <span class="count" id="pp-cmpRowCount"></span>
-      </div>
-      <div class="table-scroll">
-        <table id="ppXlsxCmp">
-          <thead><tr id="pp-cmpTableHead"></tr></thead>
-          <tbody id="pp-cmpTableBody"></tbody>
-        </table>
-      </div>
-    </div>
+    <div id="pp-cmpTables"></div>
   </div>
 
   <!-- SEKME 3: Personel Kartı -->
@@ -9146,18 +9135,20 @@ function isPersonInTop7(sicil, monthKey){
 
 // Tabloda/grafikte gösterilecek metrikler (Yazılı Uyarı Çarpanı ve Teşekkür Çağrısı
 // Çarpanı KASITLI OLARAK burada YOK - kullanıcı isteğiyle gösterilmiyor).
+// yon (12.12.2026, Aylar Arası Kıyaslama sıralaması): 'dusukIyi' → küçükten büyüğe; yoksa büyükten küçüğe.
+// Karne'deki inferDirection ile aynı ayrım (Tutanak = Yazılı Uyarı) + ACHT (düşük iyi).
 const PP_METRICS = [
-  { key:'kko', label:'KKO', type:'pct', agg:'avg' },
-  { key:'anket', label:'Anket Değerlendirmesi', type:'pct', agg:'avg' },
-  { key:'rapor', label:'Rapor/Ücretsiz İzin', type:'num', agg:'sum' },
-  { key:'gecLogin', label:'Geç Login/Eksik Staff', type:'num', agg:'sum' },
+  { key:'kko', label:'KKO', type:'pct', agg:'avg', yon:'yuksekIyi' },
+  { key:'anket', label:'Anket Değerlendirmesi', type:'pct', agg:'avg', yon:'yuksekIyi' },
+  { key:'rapor', label:'Rapor/Ücretsiz İzin', type:'num', agg:'sum', yon:'dusukIyi' },
+  { key:'gecLogin', label:'Geç Login/Eksik Staff', type:'num', agg:'sum', yon:'dusukIyi' },
   { key:'molaUyum', label:'Mola Planı Uyumu', type:'num', agg:'sum' },
   { key:'sinav', label:'Sınav Puanı', type:'pct', agg:'avg' },
-  { key:'acht', label:'ACHT', type:'num', agg:'avg' },
-  { key:'saatlikIzin', label:'Saatlik İzin', type:'num', agg:'sum' },
-  { key:'yaziliUyari', label:'Yazılı Uyarı', type:'num', agg:'sum' },
+  { key:'acht', label:'ACHT', type:'num', agg:'avg', yon:'dusukIyi' },
+  { key:'saatlikIzin', label:'Saatlik İzin', type:'num', agg:'sum', yon:'dusukIyi' },
+  { key:'yaziliUyari', label:'Yazılı Uyarı', type:'num', agg:'sum', yon:'dusukIyi' },
   { key:'tesekkur', label:'Teşekkür Çağrısı', type:'num', agg:'sum' },
-  { key:'performans', label:'Performans Puanı', type:'pct', agg:'avg' }
+  { key:'performans', label:'Performans Puanı', type:'pct', agg:'avg', yon:'yuksekIyi' }
 ];
 
 let PERF_RECORDS = []; // { sicil, personel, takim, ay:'YYYY-MM', kko, anket, rapor, gecLogin, molaUyum, sinav, acht, saatlikIzin, yaziliUyari, tesekkur:bool, performans }
@@ -9668,76 +9659,88 @@ const ppRankChart = createSlotChartPanel({
 });
 
 // ===== SEKME 2: Aylar Arası Kıyaslama =====
-// Grafik YOK - sadece seçili personellerin, seçili aylardaki Performans Puanı'nı ay ay
-// gösteren bir tablo (satır=personel, sütun=ay), + Takım/Lokasyon ortalaması satırı.
-// Aylar Arası Kıyaslama puanları: tam sayı düz, küsurat varsa bir basamak ve virgülle (100 · 99,8).
+// Grafik YOK. 12.12.2026 (Zafer onayı): soldaki Metrik Filtresi'nde seçilen HER metrik ayrı tablo —
+// satır = personel, sütun = ay, sağda Ortalama; altta Takım/Lokasyon ortalaması satırı. Her tablo kendi
+// metriğine göre sıralanır (düşük olanın iyi olduğu metriklerde küçükten büyüğe — PP_METRICS.yon).
+// Teşekkür Çağrısı Evet/Hayır olduğu için ortalama yerine Evet sayısı (Toplam) gösterilir.
+// Excel'e Aktar her tabloyu ayrı sayfa yapar (sayfa adı tablonun başlığı = metrik adı).
+// Performans puanı: tam sayı düz, küsurat varsa bir basamak ve virgülle (100 · 99,8).
 // Nokta kullanılmaz: Excel'e aktarım ekrandaki yazıyı okur ve noktayı binlik ayracı sayar (100.0 → 1000 hatası, 11.12.2026).
 function ppPuanYaz(v){
   const r = Math.round(v * 10) / 10;
   return Number.isInteger(r) ? String(r) : String(r).replace('.', ',');
 }
+function ppCmpHucre(m, v){                 // ay hücresi: ekrandaki diğer tablolarla aynı biçim
+  if (m.key === 'tesekkur') return v === null ? '—' : (v ? 'Evet' : 'Hayır');
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  return m.key === 'performans' ? ppPuanYaz(v) : formatMetricValuePP(v, m);
+}
+function ppCmpOrt(m, v){                   // ortalama hücresi
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  if (m.key === 'tesekkur') return String(v);
+  if (m.type === 'pct' && m.key !== 'performans') return formatMetricValuePP(v, m);
+  return ppPuanYaz(v);
+}
 
 function renderComparisonView(){
-  const head = document.getElementById('pp-cmpTableHead');
-  const body = document.getElementById('pp-cmpTableBody');
-  const countEl = document.getElementById('pp-cmpRowCount');
+  const wrap = document.getElementById('pp-cmpTables');
   const metricsEl = document.getElementById('pp-cmpMetrics');
+  const bos = msg => { wrap.innerHTML = `<div class="panel"><div class="table-scroll"><table><tbody><tr><td class="empty-state" colspan="99">${msg}</td></tr></tbody></table></div></div>`; metricsEl.innerHTML = ''; };
 
   const monthsSorted = [...selectedMonths].sort();
-  if (monthsSorted.length < 2){
-    head.innerHTML = '';
-    body.innerHTML = `<tr><td class="empty-state" colspan="99">Kıyaslamak için Ay Seçimi'nden en az 2 ay seçin.</td></tr>`;
-    countEl.textContent = '';
-    metricsEl.innerHTML = '';
-    return;
-  }
+  if (monthsSorted.length < 2){ bos("Kıyaslamak için Ay Seçimi'nden en az 2 ay seçin."); return; }
+  const activeMetrics = PP_METRICS.filter(m => selectedMetricsPP && selectedMetricsPP.has(m.key));
+  if (!activeMetrics.length){ bos('Metrik Filtresi\'nden en az bir metrik seçin.'); return; }
 
   const monthLabels = monthsSorted.map(mk => { const m = AVAILABLE_MONTHS.find(x => x.key === mk); return m ? m.label : mk; });
-
-  const personRows = [...selectedPersons].map(sicil => {
-    const personRecs = PERF_RECORDS.filter(r => r.sicil === sicil && monthsSorted.includes(r.ay));
-    if (!personRecs.length) return null;
-    const perMonth = monthsSorted.map(mk => {
-      const rec = personRecs.find(r => r.ay === mk);
-      return rec ? rec.performans : null;
-    });
-    const valid = perMonth.filter(v => v !== null);
-    return {
-      sicil, personel: personRecs[0].personel, takim: personRecs[personRecs.length - 1].takim,
-      perMonth, ortalama: valid.length ? avg(valid) : null
-    };
+  const kisiler = [...selectedPersons].map(sicil => {
+    const recs = PERF_RECORDS.filter(r => r.sicil === sicil && monthsSorted.includes(r.ay));
+    if (!recs.length) return null;
+    return { sicil, personel: recs[0].personel, takim: recs[recs.length - 1].takim, ay: mk => recs.find(r => r.ay === mk) || null };
   }).filter(Boolean);
+  if (!kisiler.length){ bos('Seçili filtrelerde veri yok.'); return; }
 
-  if (!personRows.length){
-    head.innerHTML = '';
-    body.innerHTML = `<tr><td class="empty-state" colspan="99">Seçili filtrelerde veri yok.</td></tr>`;
-    countEl.textContent = '';
-    metricsEl.innerHTML = '';
-    return;
-  }
-
-  personRows.sort((a,b) => (b.ortalama ?? -Infinity) - (a.ortalama ?? -Infinity));
-
-  head.innerHTML = `<th>Personel</th><th>Takım Lideri</th>` + monthLabels.map(l => `<th>${l}</th>`).join('') + `<th>Ortalama</th>`;
-
-  let bodyHtml = personRows.map(p => {
-    const cells = p.perMonth.map(v => `<td>${v !== null ? ppPuanYaz(v) : '—'}</td>`).join('');
-    return `<tr><td class="date">${p.personel}</td><td>${p.takim}</td>${cells}<td style="font-weight:600; color:var(--accent);">${p.ortalama !== null ? ppPuanYaz(p.ortalama) : '—'}</td></tr>`;
-  }).join('');
-
-  const monthAverages = monthsSorted.map((mk, i) => {
-    const vals = personRows.map(p => p.perMonth[i]).filter(v => v !== null);
-    return vals.length ? avg(vals) : null;
-  });
-  const grandAvgVals = personRows.map(p => p.ortalama).filter(v => v !== null);
-  const grandAvgVal = grandAvgVals.length ? avg(grandAvgVals) : null;
-  const totalCells = monthAverages.map(v => `<td style="font-weight:700; color:var(--accent);">${v !== null ? ppPuanYaz(v) : '—'}</td>`).join('');
   const compareLabel = selectedTeamLeader === 'ALL' ? 'Lokasyon' : selectedTeamLeader;
-  bodyHtml += `<tr style="border-top:2px solid var(--line);"><td class="date" style="font-weight:700;">${compareLabel} Ortalaması</td><td></td>${totalCells}<td style="font-weight:700; color:var(--accent);">${grandAvgVal !== null ? ppPuanYaz(grandAvgVal) : '—'}</td></tr>`;
-  body.innerHTML = bodyHtml;
+  const html = activeMetrics.map(m => {
+    const tesekkur = m.key === 'tesekkur';
+    const rows = kisiler.map(k => {
+      const perMonth = monthsSorted.map(mk => { const r = k.ay(mk); if (!r) return null; return tesekkur ? (r.tesekkur ? 1 : 0) : (r[m.key] ?? null); });
+      const valid = perMonth.filter(v => v !== null && !isNaN(v));
+      return { k, perMonth, ozet: valid.length ? (tesekkur ? valid.reduce((a, b) => a + b, 0) : avg(valid)) : null };
+    });
+    const dusuk = m.yon === 'dusukIyi';
+    rows.sort((a, b) => {
+      if (a.ozet === null && b.ozet === null) return a.k.personel.localeCompare(b.k.personel, 'tr');
+      if (a.ozet === null) return 1;
+      if (b.ozet === null) return -1;
+      return (dusuk ? a.ozet - b.ozet : b.ozet - a.ozet) || a.k.personel.localeCompare(b.k.personel, 'tr');
+    });
+    const ozetAd = tesekkur ? 'Toplam' : 'Ortalama';
+    const head = `<th>Personel</th><th>Takım Lideri</th>` + monthLabels.map(l => `<th>${l}</th>`).join('') + `<th>${ozetAd}</th>`;
+    let body = rows.map(p => {
+      const cells = p.perMonth.map(v => `<td>${ppCmpHucre(m, tesekkur && v !== null ? !!v : v)}</td>`).join('');
+      return `<tr><td class="date">${p.k.personel}</td><td>${p.k.takim}</td>${cells}<td style="font-weight:600; color:var(--accent);">${ppCmpOrt(m, p.ozet)}</td></tr>`;
+    }).join('');
+    const ayOzet = monthsSorted.map((mk, i) => {
+      const vals = rows.map(p => p.perMonth[i]).filter(v => v !== null && !isNaN(v));
+      return vals.length ? (tesekkur ? vals.reduce((a, b) => a + b, 0) : avg(vals)) : null;
+    });
+    const genelVals = tesekkur ? ayOzet.filter(v => v !== null) : rows.map(p => p.ozet).filter(v => v !== null);
+    const genel = genelVals.length ? (tesekkur ? genelVals.reduce((a, b) => a + b, 0) : avg(genelVals)) : null;
+    body += `<tr style="border-top:2px solid var(--line);"><td class="date" style="font-weight:700;">${compareLabel} ${tesekkur ? 'Toplamı' : 'Ortalaması'}</td><td></td>`
+      + ayOzet.map(v => `<td style="font-weight:700; color:var(--accent);">${ppCmpOrt(m, v)}</td>`).join('')
+      + `<td style="font-weight:700; color:var(--accent);">${ppCmpOrt(m, genel)}</td></tr>`;
+    return `<div class="panel" style="margin-bottom:16px;">
+      <div class="panel-head">${m.label}<span class="count">${rows.length} personel</span></div>
+      <div class="table-scroll"><table class="pp-cmp-tablo" data-metrik="${m.key}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
+    </div>`;
+  }).join('');
+  wrap.innerHTML = html;
 
-  countEl.textContent = `${personRows.length} personel`;
-  metricsEl.innerHTML = `<div class="metric"><div class="label">${compareLabel} Genel Ortalama</div><div class="value ok" data-count-target="${grandAvgVal !== null ? grandAvgVal : ''}" data-count-decimals="1">0</div></div>`;
+  // Üstteki kart: Performans Puanı genel ortalaması (önceki gibi)
+  const perfOrt = kisiler.map(k => { const v = monthsSorted.map(mk => { const r = k.ay(mk); return r ? r.performans : null; }).filter(x => x !== null); return v.length ? avg(v) : null; }).filter(v => v !== null);
+  const grandAvgVal = perfOrt.length ? avg(perfOrt) : null;
+  metricsEl.innerHTML = `<div class="metric"><div class="label">${compareLabel} Performans Genel Ortalaması</div><div class="value ok" data-count-target="${grandAvgVal !== null ? grandAvgVal : ''}" data-count-decimals="1">0</div></div>`;
   playCountAnimations(metricsEl);
 }
 
@@ -10008,7 +10011,7 @@ initMetricsPP();
 renderTeamListPP();
 renderPersonListPP();
 document.getElementById('pp-rankTableBody').innerHTML = `<tr><td class="empty-state" colspan="99">Veriyi görüntülemek için "Yenile"ye basın.</td></tr>`;
-document.getElementById('pp-cmpTableBody').innerHTML = `<tr><td class="empty-state" colspan="99">Veriyi görüntülemek için "Yenile"ye basın.</td></tr>`;
+document.getElementById('pp-cmpTables').innerHTML = `<div class="panel"><div class="table-scroll"><table><tbody><tr><td class="empty-state" colspan="99">Veriyi görüntülemek için "Yenile"ye basın.</td></tr></tbody></table></div></div>`;
 document.getElementById('pp-cardContent').innerHTML = `<div class="panel"><div class="empty-state" style="padding:40px;">Veriyi görüntülemek için "Yenile"ye basın.</div></div>`;
 
 // ===== GÜNCELLEME (veri girişi/güncelleme) — sadece yetkili kullanıcıya görünür =====
@@ -10295,6 +10298,82 @@ window.HAZIR_RAPOR_URET['pp-siralama'] = async (secim) => {
     sel.innerHTML = eski.secenekler; sel.value = eski.ay;
     try { renderTeamListPP(); renderPersonListPP(); renderMetricListPP(); renderAllViewsPP(); } catch(e){}
   }
+};
+// Aylar Arası Kıyaslama ve Personel Kartı için ortak: ekran seçimlerini (ay, lider, personel, metrik) geçici
+// uygular, uret() çalışır, ekran her durumda kendi seçimiyle geri çizilir.
+function hrPpAylar(secim){
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(a) || !/^\d{4}-\d{2}$/.test(b)) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const [k1, k2] = a <= b ? [a, b] : [b, a];
+  return AVAILABLE_MONTHS.filter(m => m.key >= k1 && m.key <= k2).map(m => m.key);
+}
+async function hrPpUygula(secim, kisiler, uret){
+  const met = hrPpFiltre(secim, 'METRİK');
+  const eski = { tl: selectedTeamLeader, kisi: new Set(selectedPersons), met: selectedMetricsPP ? new Set(selectedMetricsPP) : null, ay: new Set(selectedMonths) };
+  try {
+    selectedTeamLeader = kisiler.tl;
+    selectedPersons = new Set(kisiler.siciller);
+    selectedMetricsPP = new Set(Array.isArray(met) && met.length ? PP_METRICS.map(m => m.key).filter(k => met.includes(k)) : PP_METRICS.map(m => m.key));
+    selectedMonths = new Set(hrPpAylar(secim));
+    return await uret();
+  } finally {
+    selectedTeamLeader = eski.tl; selectedPersons = eski.kisi; selectedMetricsPP = eski.met; selectedMonths = eski.ay;
+    try { renderTeamListPP(); renderPersonListPP(); renderMetricListPP(); renderMonthChipsPP(); renderAllViewsPP(); } catch(e){}
+  }
+}
+function hrPpSayfaAdi(t){ return String(t).replace(/[\\/*?:[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Tablo'; }
+
+// --- Aylar Arası Kıyaslama: seçilen her metrik ayrı sayfa (ekrandaki tablolar). En az 2 ay. ---
+window.HAZIR_RAPOR_SECIM['pp-kiyaslama'] = window.HAZIR_RAPOR_SECIM['pp-siralama'];
+window.HAZIR_RAPOR_URET['pp-kiyaslama'] = async (secim) => {
+  await hrPpVeri();
+  const tl0 = hrPpFiltre(secim, 'TAKIM LİDERİ'), kisi = hrPpFiltre(secim, 'PERSONEL');
+  const tl = tl0 && TEAMS.includes(tl0) ? tl0 : 'ALL';
+  const ekip = (tl === 'ALL' ? PERSONS : PERSONS.filter(p => p.takim === tl)).map(p => p.sicil);
+  const isaretli = Array.isArray(kisi) && kisi.length ? new Set(kisi.map(String)) : null;
+  const siciller = isaretli ? ekip.filter(s => isaretli.has(s)) : ekip;
+  if (!siciller.length) throw new Error('Seçilen lider ve personelde kimse yok.');
+  return hrPpUygula(secim, { tl, siciller }, async () => {
+    selectedMonths = new Set([...selectedMonths].filter(mk => PERF_RECORDS.some(r => r.ay === mk && selectedPersons.has(r.sicil))));   // verisi olmayan ay sütun olmasın
+    if (selectedMonths.size < 2) throw new Error('Kıyaslama için verisi olan en az 2 ay gerekir.');
+    renderComparisonView();
+    const tablolar = [...document.querySelectorAll('#pp-cmpTables table.pp-cmp-tablo')];
+    if (!tablolar.length) throw new Error('Seçilen dönemde veri yok.');
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
+    const kullanilan = new Set();
+    for (const t of tablolar){
+      const m = PP_METRICS.find(x => x.key === t.dataset.metrik);
+      let ad = hrPpSayfaAdi(m ? m.label : 'Tablo'), n = 2;
+      while (kullanilan.has(ad)) ad = hrPpSayfaAdi(`${m.label} ${n++}`);
+      kullanilan.add(ad);
+      const ws = await efBuildWorksheetFromTable(wb, t, ad);
+      hrPpTurDuzelt(ws);
+    }
+    return await wb.xlsx.writeBuffer();
+  });
+};
+
+// --- Personel Kartı: tek personel, seçilen aylar satır, seçilen metrikler sütun (ekrandaki tablo). ---
+window.HAZIR_RAPOR_SECIM['pp-kart'] = async () => {
+  await hrPpVeri();
+  return [
+    { ad: 'Personel', tur: 'tek', secenekler: [{ deger: '', ad: '— Personel seçin —' }, ...PERSONS.map(p => ({ deger: p.sicil, ad: `${p.personel} (${p.sicil})` }))], varsayilan: '' },
+    { ad: 'Metrik', tur: 'coklu', secenekler: PP_METRICS.map(m => ({ deger: m.key, ad: m.label })), bos: 'Tüm metrikler' }
+  ];
+};
+window.HAZIR_RAPOR_URET['pp-kart'] = async (secim) => {
+  await hrPpVeri();
+  const s = String(hrPpFiltre(secim, 'PERSONEL') || '').trim();
+  const p = PERSONS.find(x => x.sicil === s);
+  if (!p) throw new Error('Personel seçin (kartın Filtreler kısmında).');
+  return hrPpUygula(secim, { tl: 'ALL', siciller: [s] }, async () => {
+    if (!selectedMonths.size) throw new Error('Seçilen dönemde veri yok.');
+    renderPersonCard();
+    const t = document.getElementById('ppXlsxCard');
+    if (!t) throw new Error('Seçilen dönemde bu personele ait veri yok.');
+    return await hrTablodanExcel(t, 'Personel Kartı', hrPpTurDuzelt);
+  });
 };
 })();
 </script>

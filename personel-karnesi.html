@@ -13316,6 +13316,85 @@ async function performFotoSave(){
 }
 </script>
 <script>
+/* ===== HAZIR RAPORLAR (Panel › Hazır Raporlar, 12.12.2026) =====
+   Panel bir rapor ister ({tur:'rapor-uret'|'rapor-secim', uretici, secim}); program raporu kendi verisinden üretir,
+   ekrana dokunmaz ve düz Excel'i (ArrayBuffer) geri yollar. Şablonu panel uygular. Dashboard'daki köprünün aynısı.
+   Üreticiler: window.HAZIR_RAPOR_URET[kimlik] = async secim => ArrayBuffer; filtre listeleri: window.HAZIR_RAPOR_SECIM[kimlik]. */
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+window.HAZIR_RAPOR_SECIM = window.HAZIR_RAPOR_SECIM || {};
+// Düz sayfa: 1. satır başlık, altında veri (şablon motoru bu düzeni bekler). Tam sayı #,##0; küsuratlı sayı olduğu gibi (sona sıfır yok).
+function hrKarneSayfa(wb, ad, basliklar, satirlar){
+  const ws = wb.addWorksheet(String(ad).replace(/[\\/*?:[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Tablo');
+  basliklar.forEach((t, i) => { ws.getCell(1, i + 1).value = t; });
+  satirlar.forEach((r, ri) => r.forEach((v, i) => {
+    const c = ws.getCell(ri + 2, i + 1);
+    c.value = v === null || v === undefined || v === '' ? null : v;
+    if (typeof v === 'number') c.numFmt = Number.isInteger(v) ? '#,##0' : 'General';
+  }));
+  for (let c = 1; c <= basliklar.length; c++){
+    let en = 8;
+    ws.eachRow(row => { const v = row.getCell(c).value; if (v !== null && v !== undefined && v !== '') en = Math.max(en, String(v).length); });
+    ws.getColumn(c).width = Math.min(en + 2, 40);
+  }
+  return ws;
+}
+function hrKarneAylar(secim){   // 'YYYY-MM' → Karne'nin ay numarası (yıl*12+ay)
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(a) || !/^\d{4}-\d{2}$/.test(b)) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const abs = k => asAbs(+k.slice(0, 4), +k.slice(5, 7) - 1);
+  const x = abs(a), y = abs(b);
+  return x <= y ? [x, y] : [y, x];
+}
+// --- Uzman Performansı: Uzman Performansı sayfasındaki "Excel'e Aktar"ın aynı içeriği.
+// Aralıktaki her ay ayrı sayfa (verisi olmayan ay atlanır) + "Puan Seyri" (aralıktaki aylar). ---
+window.HAZIR_RAPOR_URET['uzman-performans'] = async (secim) => {
+  const U = await uzmVeriAl();
+  const [x, y] = hrKarneAylar(secim);
+  const aylar = U.aylar.filter(a => a >= x && a <= y && (U.perf.get(a) || new Map()).size).sort((a, b) => a - b);
+  if (!aylar.length) throw new Error('Seçilen dönemde uzman performans kaydı yok.');
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
+  const b1 = ['Uzman', 'Sicil'].concat(U.olcek.params.map(p => p.param)).concat(U.ekSut.map(k => uzmEtiket(k))).concat(['Performans Puanı']);
+  aylar.forEach(M => {
+    const kayitlar = [...(U.perf.get(M) || new Map()).values()].sort((a, b) => (b.puan || 0) - (a.puan || 0));
+    hrKarneSayfa(wb, asLabelOf(M), b1, kayitlar.map(r => [uzmAd(U, r.sicil), asNum(r.sicil) === null ? r.sicil : asNum(r.sicil)]
+      .concat(U.olcek.params.map(p => { const i = r.params[p.col]; if (!i) return ''; if (typeof i.ham === 'string' && i.ham.trim() && asNum(i.ham) === null) return i.ham.trim(); return i.deger === null ? '' : i.deger; }))
+      .concat(U.ekSut.map(k => { const n = asNum(r.ek ? r.ek[k] : ''); return n === null ? (r.ek ? r.ek[k] : '') : n; }))
+      .concat([uzmGecerli(r) ? r.puan : uzmDurum(r)])));
+  });
+  const kisiler = [...new Set([].concat(...aylar.map(a => [...(U.perf.get(a) || new Map()).keys()])))].sort((a, b) => uzmAd(U, a).localeCompare(uzmAd(U, b), 'tr'));
+  hrKarneSayfa(wb, 'Puan Seyri', ['Uzman'].concat(aylar.map(asLabelOf)),
+    kisiler.map(s => [uzmAd(U, s)].concat(aylar.map(a => { const r = uzmKayit(U, a, s); return uzmGecerli(r) ? r.puan : ''; }))));
+  return await wb.xlsx.writeBuffer();
+};
+// Panel köprüsü: istekleri sırayla üretir (Dashboard'daki ile aynı)
+(function(){
+  if (window.parent === window) return;
+  let sira = Promise.resolve();
+  window.addEventListener('message', e => {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    const m = e.data || {};
+    if (m.kaynak !== 'alo144-panel' || (m.tur !== 'rapor-uret' && m.tur !== 'rapor-secim')) return;
+    const cevap = o => { try { window.parent.postMessage(Object.assign({ kaynak:'alo144-panel', tur:'rapor-sonuc', no: m.no }, o), '/', o.buf ? [o.buf] : undefined); } catch(err){} };
+    sira = sira.then(async () => {
+      try {
+        const f = (m.tur === 'rapor-secim' ? window.HAZIR_RAPOR_SECIM : window.HAZIR_RAPOR_URET)[m.uretici];
+        if (!f) throw new Error(m.tur === 'rapor-secim' ? 'Bu raporun filtre listesi programda tanımlı değil (Ctrl+F5).' : 'Bu rapor programda tanımlı değil (program güncel olmayabilir, Ctrl+F5).');
+        const bas = Date.now();
+        while (!accessToken){   // panelin giriş izni gelene kadar bekle
+          if (Date.now() - bas > 20000) throw new Error('Program girişi tamamlanmadı.');
+          await new Promise(r => setTimeout(r, 200));
+        }
+        if (m.tur === 'rapor-secim'){ cevap({ secimler: await f() }); return; }
+        const buf = await f(m.secim || {});
+        cevap({ buf: buf instanceof ArrayBuffer ? buf : (buf.buffer || buf) });
+      } catch(err){ cevap({ hata: err.message || String(err) }); }
+    });
+  });
+})();
+</script>
+
+<script>
 /* ===== PANEL KÖPRÜSÜ =====
    Bu program alo-144/panel.html içinde (iframe + ?panel=1) açıldığında devreye girer:
    - kendi sol menüsünü ve giriş ekranını gizler; Google girişini panelden alır,
