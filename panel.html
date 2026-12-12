@@ -1687,11 +1687,17 @@ function hrKosullar(ws, basliklar, tema){
       const co = (rule.style && rule.style.fill && (rule.style.fill.fgColor || rule.style.fill.bgColor)) || null;
       const dolgu = hrRenk(co, tema) || 'FFFF00';
       const yazi = rule.style && rule.style.font && rule.style.font.color ? hrRenk(rule.style.font.color, tema) : null;
-      const ara = !rule.type && (rule.formulae || [])[0] && String(rule.formulae[0]).match(/SEARCH\(\s*"([^"]*)"/i);
+      // "Metin içerir": aranan metin kuralın formülünden (SEARCH("…")) alınır — ExcelJS çoğu dosyada kuralın kendi metnini
+      // vermiyor; boş metin her hücreye uyup bütün hücreleri boyuyordu (12.12.2026, Günlük Detay'da görüldü).
+      const ara = (rule.formulae || [])[0] && String(rule.formulae[0]).match(/SEARCH\(\s*"((?:[^"]|"")*)"/i);
       for (let c = c1; c <= c2; c++){
         const bas = basliklar[c]; if (!bas) continue;
         let e = null;
-        if (rule.type === 'containsText' || ara) e = { op: 'İÇERİR', m: rule.type === 'containsText' ? (rule.text || '') : ara[1] };
+        if (rule.type === 'containsText' || (!rule.type && ara)){
+          const metin = rule.text || (ara ? ara[1].replace(/""/g, '"') : '');
+          if (!metin) continue;   // aranan metin okunamadıysa kural alınmaz (her hücreyi boyamasın)
+          e = { op: 'İÇERİR', m: metin };
+        }
         else if (rule.type === 'cellIs' || (!rule.type && rule.operator)){
           const op = HR_OP[rule.operator]; if (!op) continue;
           const f = rule.formulae || [];
@@ -1705,7 +1711,7 @@ function hrKosullar(ws, basliklar, tema){
   return out;
 }
 function hrKuralUyar(k, v){
-  if (k.op === 'İÇERİR') return v != null && hrAnahtar(hrMetin(v)).includes(hrAnahtar(k.m));
+  if (k.op === 'İÇERİR') return !!k.m && v != null && hrAnahtar(hrMetin(v)).includes(hrAnahtar(k.m));   // boş metinli eski kayıt hiçbir hücreyi boyamaz
   if (typeof v !== 'number'){
     if ((k.op === '=' || k.op === '≠') && k.v1 === null){ const es = hrAnahtar(hrMetin(v)) === hrAnahtar(k.m); return k.op === '=' ? es : !es; }
     return false;
