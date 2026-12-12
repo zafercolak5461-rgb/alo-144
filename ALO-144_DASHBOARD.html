@@ -10226,6 +10226,76 @@ document.querySelectorAll('#page-personel-performans .tab[data-pptab="islem"]').
 });
 renderPpIslemSelectors();
 renderPpIslemFields();
+
+// ===== Hazır Raporlar: Personel Performans › Aylık Sıralama (12.12.2026) =====
+// Ay kartı: aralıktaki her ay kendi sıralamasıyla ayrı sayfa (verisi olmayan ay atlanır). Filtreler Vardiya düzeninde:
+// Takım Lideri (tek) + Personel (çoklu, hiç seçilmezse bütün ekip) + Metrik (çoklu, hiç seçilmezse hepsi). Eşleşme Sicil ile.
+window.HAZIR_RAPOR_SECIM = window.HAZIR_RAPOR_SECIM || {};
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+async function hrPpVeri(){
+  if (PERF_RECORDS.length && PERSONS.length) return;
+  await loadPersonelPerformans();
+  if (!PERF_RECORDS.length) throw new Error('Personel performans verisi okunamadı.' + (ppErrorBox.style.display !== 'none' && ppErrorBox.textContent ? ' ' + ppErrorBox.textContent : ''));
+}
+function hrPpFiltre(secim, ad){
+  const f = secim.filtreler || {};
+  const k = Object.keys(f).find(x => x.toLocaleUpperCase('tr-TR') === ad);
+  return k ? f[k] : undefined;
+}
+window.HAZIR_RAPOR_SECIM['pp-siralama'] = async () => {
+  await hrPpVeri();
+  return [
+    { ad: 'Takım Lideri', tur: 'tek', secenekler: [{ deger: 'ALL', ad: 'Tümü' }, ...TEAMS.map(t => ({ deger: t, ad: t }))], varsayilan: 'ALL' },
+    { ad: 'Personel', tur: 'coklu', secenekler: PERSONS.map(p => ({ deger: p.sicil, ad: `${p.personel} (${p.sicil})` })), bos: 'Bütün ekip' },
+    { ad: 'Metrik', tur: 'coklu', secenekler: PP_METRICS.map(m => ({ deger: m.key, ad: m.label })), bos: 'Tüm metrikler' }
+  ];
+};
+// Excel'de sayılar sayı olarak, ekrandaki basamakla (sona sıfır eklenmez); "—" boş; Evet/Hayır metin kalır.
+function hrPpTurDuzelt(ws){
+  for (let c = 1; c <= ws.columnCount; c++){
+    for (let r = 2; r <= ws.rowCount; r++){
+      const cell = ws.getCell(r, c), v = cell.value;
+      if (typeof v === 'string'){ const t = v.trim(); if (t === '—' || t === '-') cell.value = null; continue; }
+      if (typeof v === 'number') cell.numFmt = Number.isInteger(v) ? '#,##0' : 'General';
+    }
+  }
+}
+window.HAZIR_RAPOR_URET['pp-siralama'] = async (secim) => {
+  await hrPpVeri();
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(a) || !/^\d{4}-\d{2}$/.test(b)) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const [k1, k2] = a <= b ? [a, b] : [b, a];
+  const tl = hrPpFiltre(secim, 'TAKIM LİDERİ'), kisi = hrPpFiltre(secim, 'PERSONEL'), met = hrPpFiltre(secim, 'METRİK');
+  const sel = document.getElementById('pp-rankMonthSelect');
+  const eski = { tl: selectedTeamLeader, kisi: new Set(selectedPersons), met: selectedMetricsPP ? new Set(selectedMetricsPP) : null, ay: sel.value, secenekler: sel.innerHTML };
+  try {
+    selectedTeamLeader = tl && TEAMS.includes(tl) ? tl : 'ALL';
+    const ekip = visiblePersonsForTeamPP().map(p => p.sicil);
+    const isaretli = Array.isArray(kisi) && kisi.length ? new Set(kisi.map(String)) : null;
+    selectedPersons = new Set(isaretli ? ekip.filter(s => isaretli.has(s)) : ekip);
+    if (!selectedPersons.size) throw new Error('Seçilen lider ve personelde kimse yok.');
+    selectedMetricsPP = new Set(Array.isArray(met) && met.length ? PP_METRICS.map(m => m.key).filter(k => met.includes(k)) : PP_METRICS.map(m => m.key));
+    const aylar = AVAILABLE_MONTHS.filter(m => m.key >= k1 && m.key <= k2)
+      .filter(m => PERF_RECORDS.some(r => r.ay === m.key && selectedPersons.has(r.sicil)));
+    if (!aylar.length) throw new Error('Seçilen dönemde veri yok.');
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
+    for (const m of aylar){
+      sel.innerHTML = `<option value="${m.key}">${m.label}</option>`; sel.value = m.key;
+      try { renderRankingView(); } catch(e){ console.warn('Aylık Sıralama grafiği:', e); }
+      const tablo = document.getElementById('ppXlsxRank');
+      if (!tablo.tBodies[0] || !tablo.tBodies[0].rows.length || tablo.tBodies[0].querySelector('.empty-state')) continue;
+      const ws = await efBuildWorksheetFromTable(wb, tablo, m.label.slice(0, 31));
+      hrPpTurDuzelt(ws);
+    }
+    if (!wb.worksheets.length) throw new Error('Seçilen dönemde veri yok.');
+    return await wb.xlsx.writeBuffer();
+  } finally {
+    selectedTeamLeader = eski.tl; selectedPersons = eski.kisi; selectedMetricsPP = eski.met;
+    sel.innerHTML = eski.secenekler; sel.value = eski.ay;
+    try { renderTeamListPP(); renderPersonListPP(); renderMetricListPP(); renderAllViewsPP(); } catch(e){}
+  }
+};
 })();
 </script>
 
