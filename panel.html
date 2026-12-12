@@ -275,6 +275,7 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-coklu-liste label{ display:flex; gap:8px; align-items:center; padding:3px 2px; cursor:pointer; color:var(--text); }
 .hr-coklu-dug{ display:flex; gap:8px; padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid var(--line); }
 .hr-coklu-dug .y-btn{ flex:1; padding:4px 8px; font-size:11px; }
+.hr-coklu-ara{ background:var(--bg); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:5px 8px; font-size:12.5px; margin-bottom:6px; }   /* Dashboard'daki "Personel ara…" kutusu gibi (12.12.2026) */
 /* Grup bandında "Aylar ayrı ▾" listesi (12.12.2026): o gruptaki raporlarda "Aylar ayrı" kutusu çıksın mı (Aylık Sayfa sütunu) */
 .hr-ayliste{ position:relative; margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; }
 .hr-ayliste > summary{ list-style:none; cursor:pointer; border:1px solid rgba(255,255,255,.45); border-radius:6px; padding:3px 10px; font-size:12px; }
@@ -1442,7 +1443,7 @@ function hrFiltreCiz(kart){
     if (t.tur === 'coklu'){
       const v = Array.isArray(deg[ad]) ? deg[ad] : [];
       return `<div class="hr-filtre">${esc(ad)}: <details class="hr-coklu" data-hrfiltre="${esc(ad)}"><summary>${esc(v.length ? `${v.length} seçili` : (t.bos || 'Tümü'))} ▾</summary>
-        <div class="hr-coklu-liste"><div class="hr-coklu-dug"><button class="y-btn" data-hrcokluhepsi>Hepsini Seç</button><button class="y-btn" data-hrcoklutemizle>Hepsini Sil</button></div>${t.secenekler.map(o => `<label><input type="checkbox" value="${esc(o.deger)}"${v.includes(o.deger) ? ' checked' : ''}> ${esc(o.ad)}</label>`).join('')}</div></details></div>`;
+        <div class="hr-coklu-liste"><div class="hr-coklu-dug"><button class="y-btn" data-hrcokluhepsi>Hepsini Seç</button><button class="y-btn" data-hrcoklutemizle>Hepsini Sil</button></div><input class="hr-coklu-ara" data-hrcokluara placeholder="${esc(ad)} ara…">${t.secenekler.map(o => `<label><input type="checkbox" value="${esc(o.deger)}"${v.includes(o.deger) ? ' checked' : ''}> ${esc(o.ad)}</label>`).join('')}</div></details></div>`;
     }
     const v = deg[ad] !== undefined ? deg[ad] : t.varsayilan;
     return `<div class="hr-filtre">${esc(ad)}: <select data-hrfiltre="${esc(ad)}">${t.secenekler.map(o => `<option value="${esc(o.deger)}"${o.deger === v ? ' selected' : ''}>${esc(o.ad)}</option>`).join('')}</select></div>`;
@@ -1721,6 +1722,7 @@ function hrBirlesim(ref){   // "A1:O1" → {r1,c1,r2,c2}
   const kol = l => { let n = 0; for (const ch of l.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n; };
   return { r1: +m[2], c1: kol(m[1]), r2: +m[4], c2: kol(m[3]) };
 }
+function hrAraBaslikMi(a){ return a.length > 1 && hrMetin(a[0]).trim() !== '' && a.slice(1).every(v => hrMetin(v).trim() === ''); }   // yalnız ilk hücre dolu
 async function hrSablonOku(dosya){
   await hrKutuphaneler();
   const buf = await dosya.arrayBuffer();
@@ -1739,17 +1741,20 @@ async function hrSablonOku(dosya){
   const satirStili = r => { const a = []; for (let c = 1; c <= son; c++) a.push(hrHucreStili(ws.getCell(r, c), tema)); return a; };
   const ust = [];
   for (let r = 1; r < h; r++){ const a = []; for (let c = 1; c <= son; c++){ const cell = ws.getCell(r, c); a.push({ v: anaMi(cell) ? (hrMetin(cell.value) || null) : null, s: hrHucreStili(cell, tema) }); } ust.push({ yuk: ws.getRow(r).height || null, h: a }); }
-  const veri = []; let toplam = null, toplamYuk = null;
+  const veri = []; let toplam = null, toplamYuk = null, araBaslik = null, araYuk = null;
   for (let r = h + 1; r <= maxRow; r++){
     const a = degerler(r); if (!dolu(a)) break;
     if (hrToplamMi(a.slice(0, son))){ toplam = satirStili(r); toplamYuk = ws.getRow(r).height || null; continue; }
+    // Ara başlık satırı (12.12.2026): yalnız ilk hücresi dolu (ör. Günlük Detay'da personel adı) — biçimi ayrı saklanır,
+    // veri satırlarının sırasına girmez; böylece kişi/ay sayısı değişse de isimler hep kendi biçimini alır.
+    if (hrAraBaslikMi(a.slice(0, son))){ if (!araBaslik){ araBaslik = satirStili(r); araYuk = ws.getRow(r).height || null; } continue; }
     if (veri.length < 6) veri.push(satirStili(r));
   }
   const birlesim = ((ws.model && ws.model.merges) || []).map(hrBirlesim).filter(m => m && m.r2 < h);
   const gorunum = (ws.views && ws.views[0]) || {};
   const genislik = []; for (let c = 1; c <= son; c++) genislik.push(ws.getColumn(c).width || null);
   return { surum: 1, h, ust, birlesim, basliklar, baslik: satirStili(h), baslikYuk: ws.getRow(h).height || null, veri, toplam, toplamYuk,
-    genislik, izgara: gorunum.showGridLines !== false, donuk: gorunum.state === 'frozen', dondur: gorunum.state === 'frozen' ? { x: gorunum.xSplit || 0, y: gorunum.ySplit || 0 } : null, kosullar: hrKosullar(ws, basliklar, tema) };
+    araBaslik, araYuk, genislik, izgara: gorunum.showGridLines !== false, donuk: gorunum.state === 'frozen', dondur: gorunum.state === 'frozen' ? { x: gorunum.xSplit || 0, y: gorunum.ySplit || 0 } : null, kosullar: hrKosullar(ws, basliklar, tema) };
 }
 
 // ----- Her ay ayrı sayfa: programın bütün aralık Excel'i + her ayın Excel'i → tek dosya (sayfa adı "Ekim 2026").
@@ -1824,9 +1829,11 @@ async function hrSablonUygula(buf, s, ek){
     for (let r = 2; r <= (src.rowCount || 1); r++){
       const vals = []; for (let c = 1; c <= n; c++) vals.push(src.getCell(r, c).value);
       const top = hrToplamMi(vals);
+      const ara = !top && s.araBaslik && hrAraBaslikMi(vals);   // şablonda ara başlık biçimi varsa (yoksa eskisi gibi)
       const R = h + r - 1, row = ws.getRow(R);
-      const stiller = top && s.toplam ? s.toplam : (s.veri.length ? s.veri[k % s.veri.length] : null);
+      const stiller = top && s.toplam ? s.toplam : ara ? s.araBaslik : (s.veri.length ? s.veri[k % s.veri.length] : null);
       if (top && s.toplamYuk) row.height = s.toplamYuk;
+      if (ara && s.araYuk) row.height = s.araYuk;
       vals.forEach((v, i) => {
         const cell = row.getCell(i + 1); cell.value = v;
         if (stiller) hrStilUygula(cell, stiller[es[i]]);
@@ -1837,7 +1844,7 @@ async function hrSablonUygula(buf, s, ek){
           if (kural){ cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + kural.d } }; if (kural.y) cell.font = Object.assign({}, cell.font, { color: { argb: 'FF' + kural.y } }); }
         }
       });
-      if (!top) k++;
+      if (ara) k = 0; else if (!top) k++;   // her ara başlıktan sonra satır biçimleri baştan başlar (her kişinin ilk ayı aynı)
     }
     bas.forEach((b, i) => { const g = s.genislik[es[i]]; ws.getColumn(i + 1).width = g || Math.max(10, Math.min(40, b.length + 4)); });
   });
@@ -2012,8 +2019,8 @@ document.getElementById('hrListe').addEventListener('click', e => {
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
   const kt = e.target.closest('[data-hrkarttasi]'); if (kt){ if (!kt.disabled) hrKartTasi(kart, +kt.dataset.hrkarttasi); return; }
   if (e.target.closest('[data-hrkatla]')){ const acik = kart.classList.toggle('acik'); hrTercih(HR.liste[+kart.dataset.hr]['ÜRETİCİ'], { acik }); if (acik) hrFiltreYukle(kart); return; }
-  if (e.target.closest('[data-hrcokluhepsi]')){ const d = e.target.closest('[data-hrfiltre]'); const v = [...d.querySelectorAll('input')].map(x => { x.checked = true; return x.value; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, v); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
-  if (e.target.closest('[data-hrcoklutemizle]')){ const d = e.target.closest('[data-hrfiltre]'); d.querySelectorAll('input').forEach(x => { x.checked = false; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, []); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
+  if (e.target.closest('[data-hrcokluhepsi]')){ const d = e.target.closest('[data-hrfiltre]'); const v = [...d.querySelectorAll('input[type=checkbox]')].map(x => { x.checked = true; return x.value; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, v); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
+  if (e.target.closest('[data-hrcoklutemizle]')){ const d = e.target.closest('[data-hrfiltre]'); d.querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = false; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, []); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
   const hz = e.target.closest('[data-hrhizli]');
   const sc = e.target.closest('[data-hrsec]');
   if (sc){ sc.parentElement.querySelectorAll('[data-hrsec]').forEach(b => b.classList.toggle('ana-btn', b === sc)); return; }
@@ -2033,11 +2040,19 @@ document.getElementById('hrListe').addEventListener('keydown', e => {
   const kart = inp.closest('.hr-kart');
   if (e.key === 'Enter'){ e.preventDefault(); hrAdKaydet(kart); } else if (e.key === 'Escape') hrAdFormu(kart, '');
 });
+// Çoklu filtre listesinde arama (Dashboard'daki "Personel ara…" gibi): yazılan metni içermeyen seçenekler gizlenir.
+// Hepsini Seç / Hepsini Sil Dashboard'daki gibi bütün listeye uygulanır.
+document.getElementById('hrListe').addEventListener('input', e => {
+  const ara = e.target.closest('[data-hrcokluara]'); if (!ara) return;
+  const q = ara.value.trim().toLocaleLowerCase('tr-TR');
+  ara.closest('.hr-coklu-liste').querySelectorAll('label').forEach(lb => { lb.style.display = !q || lb.textContent.toLocaleLowerCase('tr-TR').includes(q) ? '' : 'none'; });
+});
 document.getElementById('hrListe').addEventListener('change', e => {
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
   const u = HR.liste[+kart.dataset.hr]['ÜRETİCİ'];
   if (e.target.closest('[data-hrsablonsec]')){ hrTercih(u, { sablon: e.target.value }); hrKartKutulari(kart); return; }
   const fs = e.target.closest('select[data-hrfiltre]'); if (fs){ hrFiltreKaydet(kart, fs.dataset.hrfiltre, fs.value); return; }
+  if (e.target.closest('[data-hrcokluara]')) return;   // arama kutusu seçim değil
   const fc = e.target.closest('details[data-hrfiltre]');
   if (fc){ const v = [...fc.querySelectorAll('input:checked')].map(x => x.value); hrFiltreKaydet(kart, fc.dataset.hrfiltre, v);
     const sec = (HR.filtreSec[u] || []).find(x => hrAnahtar(x.ad) === hrAnahtar(fc.dataset.hrfiltre));
