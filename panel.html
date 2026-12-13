@@ -1508,7 +1508,8 @@ function hrAdlarKaydet(){
 document.getElementById('hrAdlar').addEventListener('change', e => {
   const sec = e.target.closest('[data-hrgrupana], [data-hrrapgrup]'); if (sec){ sec.dataset.hrsecno = sec.value; hrAyarGuncelle(); }
 });
-document.getElementById('hrAdlar').addEventListener('input', e => { if (e.target.closest('[data-hranarow], [data-hrgruprow]')) hrAyarGuncelle(); });
+// Yalnız ad kutuları: açılır liste de 'input' olayı verir (change'den önce) ve listeler yeniden kurulunca yeni seçim kayboluyordu (13.12.2026).
+document.getElementById('hrAdlar').addEventListener('input', e => { if (e.target.matches('input') && e.target.closest('[data-hranarow], [data-hrgruprow]')) hrAyarGuncelle(); });
 document.getElementById('hrAdlar').addEventListener('click', e => {
   const el = document.getElementById('hrAdlar'), yeniNo = h => h + Date.now() + Math.floor(Math.random() * 1000);
   if (e.target.closest('[data-hranaekle]')){
