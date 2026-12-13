@@ -5727,6 +5727,18 @@ async function presGenerate(selectedMonths){
   await pres.writeFile({ fileName: `ALO144-Gelen-Arama-Sunum-${new Date().toISOString().slice(0,10)}.pptx` });
 }
 
+// ----- Hazır Sunumlar (Panel, 13.12.2026): "Sunum Oluştur"un aynısı; kartın ay aralığındaki veri olan aylar seçili sayılır. -----
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+window.HAZIR_RAPOR_URET['sunum-gelen'] = async (secim) => {
+  await hrGelenVeri();
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!a || !b) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const [k1, k2] = a <= b ? [a, b] : [b, a];
+  const aylar = getAvailableMonths().filter(mk => mk >= k1 && mk <= k2);
+  if (!aylar.length) throw new Error('Seçilen aylarda veri yok.');
+  return hsSunumYakala(() => presGenerate(aylar));
+};
+
 // --- Events ---
 // NOT: Tarih filtresi (preset/yıl-ay/özel aralık) olayları artık `gelenAramaFilter`
 // kontrolcüsünün kendi içinde bağlanıyor (bkz. shared-global/date-filter.js) - burada
@@ -8926,6 +8938,36 @@ async function ihPresGeneratePerson(sicil, year){
   const fname = `ALO144-IzinHaritasi-${safeName}-Sunum-${fmtDate(new Date())}.pptx`;
   await pres.writeFile({ fileName: fname });
 }
+
+// ----- Hazır Sunumlar (Panel, 13.12.2026): İzin Haritası "📊 Sunum"unun iki kapsamı (Lokasyon / Personel), aynı kodla.
+// Yıl filtresi (Tüm Yıllar ya da bir yıl); durum seçimi İzin Haritası ekranındaki gibi. -----
+window.HAZIR_RAPOR_SECIM = window.HAZIR_RAPOR_SECIM || {};
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+function hsIhYillar(){ return [{ deger: 'all', ad: 'Tüm Yıllar' }].concat([...new Set(VARDIYA_RECORDS.map(r => r.tarih.getFullYear()))].sort().map(y => ({ deger: String(y), ad: String(y) }))); }
+function hsIhYil(secim){ const y = hrVdFiltre(secim, 'YIL'); return y && y !== 'all' ? String(y) : 'all'; }   // pencere de yılı metin olarak veriyor
+window.HAZIR_RAPOR_SECIM['sunum-ih-lokasyon'] = async () => {
+  await hrVdVeri();
+  return [{ ad: 'Yıl', tur: 'tek', secenekler: hsIhYillar(), varsayilan: String(new Date().getFullYear()) }];
+};
+window.HAZIR_RAPOR_URET['sunum-ih-lokasyon'] = async (secim) => {
+  await hrVdVeri(); await ihEnsureCallsLoaded();
+  return hsSunumYakala(() => ihPresGenerateLocation(hsIhYil(secim)));
+};
+window.HAZIR_RAPOR_SECIM['sunum-ih-personel'] = async () => {
+  await hrVdVeri();
+  const kisiler = PERSONS.slice().sort((a, b) => String(a.personel).localeCompare(String(b.personel), 'tr'));
+  return [
+    { ad: 'Personel', tur: 'tek', secenekler: [{ deger: '', ad: '— Personel seçin —' }].concat(kisiler.map(p => ({ deger: String(p.sicil), ad: `${String(p.personel).toLocaleUpperCase('tr-TR')} (${p.sicil})` }))), varsayilan: '' },
+    { ad: 'Yıl', tur: 'tek', secenekler: hsIhYillar(), varsayilan: String(new Date().getFullYear()) }
+  ];
+};
+window.HAZIR_RAPOR_URET['sunum-ih-personel'] = async (secim) => {
+  await hrVdVeri(); await ihEnsureCallsLoaded();
+  const s = String(hrVdFiltre(secim, 'PERSONEL') || '');
+  const p = PERSONS.find(x => String(x.sicil) === s);
+  if (!p) throw new Error('Personel seçin.');
+  return hsSunumYakala(() => ihPresGeneratePerson(p.sicil, hsIhYil(secim)));
+};
 
 // --- Sayfa içi sekme geçişi ---
 document.querySelectorAll('#page-vardiya .tab').forEach(tab => {
@@ -13189,6 +13231,35 @@ async function presAnalizGenerate(from, to){
   await pres.writeFile({ fileName: fname });
 }
 
+// ----- Hazır Sunumlar (Panel, 13.12.2026): Analiz "Sunum Oluştur"un aynısı. Ay aralığı = seçilen ayların ilk günü – son günü.
+// İl ve Kategori kartın filtrelerinden (boşsa Tüm İller / Genel); ekranın kendi İl / Kategori seçimi üretimden sonra geri gelir. -----
+async function hsAnalizVeri(){ if (!CALLS_ROWS.length && !GTD_ROWS.length) await loadData(false); if (!CALLS_ROWS.length && !GTD_ROWS.length) throw new Error('Analiz verisi okunamadı.'); }
+function hsAnalizFiltre(secim, ad){ const f = secim.filtreler || {}; const k = Object.keys(f).find(x => x.toLocaleUpperCase('tr-TR') === ad); return k ? f[k] : undefined; }
+window.HAZIR_RAPOR_SECIM = window.HAZIR_RAPOR_SECIM || {};
+window.HAZIR_RAPOR_URET = window.HAZIR_RAPOR_URET || {};
+window.HAZIR_RAPOR_SECIM['sunum-analiz'] = async () => {
+  await hsAnalizVeri();
+  const ils = [...new Set(GTD_ROWS.map(r => r.il))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'tr'));
+  return [
+    { ad: 'İl', tur: 'tek', secenekler: [{ deger: 'all', ad: 'Tüm İller' }].concat(ils.map(il => ({ deger: il, ad: il }))), varsayilan: 'all' },
+    { ad: 'Kategori', tur: 'coklu', secenekler: GTD_CATEGORIES.map(c => ({ deger: c.name, ad: c.name })), bos: 'Genel (tüm kategoriler)' }
+  ];
+};
+window.HAZIR_RAPOR_URET['sunum-analiz'] = async (secim) => {
+  await hsAnalizVeri();
+  const a = String(secim.bas || '').slice(0, 7), b = String(secim.bit || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(a) || !/^\d{4}-\d{2}$/.test(b)) throw new Error('Başlangıç ve bitiş ayı seçin.');
+  const [k1, k2] = a <= b ? [a, b] : [b, a];
+  const [y1, m1] = k1.split('-').map(Number), [y2, m2] = k2.split('-').map(Number);
+  const il = hsAnalizFiltre(secim, 'İL'), kat = hsAnalizFiltre(secim, 'KATEGORİ');
+  const eskiIl = currentIl, eskiKat = currentKat.slice();
+  try {
+    currentIl = il && il !== 'all' ? il : 'all';
+    currentKat = Array.isArray(kat) && kat.length ? GTD_CATEGORIES.map((c, i) => kat.includes(c.name) ? i : -1).filter(i => i >= 0) : [];
+    return await hsSunumYakala(() => presAnalizGenerate(monthBounds(y1, m1).from, monthBounds(y2, m2).to));
+  } finally { currentIl = eskiIl; currentKat = eskiKat; }
+};
+
 // ================= Sunum: Yıl/Ay Seçim Modalı =================
 // Gelen Arama Dağılımı'ndaki "Sunum İçin Yıl/Ay Seçin" modalıyla AYNI görsel/etkileşim
 // deseni (bkz. presModalOverlay/presYearFilter/presMonthChips) - kod tekrarı ama kasıtlı:
@@ -14062,6 +14133,22 @@ async function hrTablodanExcel(tableEl, sayfaAdi, turDuzelt){   // turDuzelt(ws)
   const ws = await efBuildWorksheetFromTable(wb, tableEl, sayfaAdi || 'Tablo 1');
   if (turDuzelt) turDuzelt(ws);
   return await wb.xlsx.writeBuffer();
+}
+// ===== HAZIR SUNUMLAR (Panel › Hazır Sunumlar, 13.12.2026) =====
+// Sayfaların "Sunum Oluştur" kodu aynen çalışır; pptxgenjs'in indirdiği dosya yakalanıp panele (ArrayBuffer) gider.
+// Üreticiler HAZIR_RAPOR_URET['sunum-…'] olarak her sayfanın kendi bloğunda; köprü Hazır Raporlar'la ortak.
+async function hsSunumYakala(f){
+  const blobs = new Map(), eskiUrl = URL.createObjectURL, eskiTik = HTMLAnchorElement.prototype.click, eskiAlert = window.alert;
+  let dosya = null, uyari = null;
+  URL.createObjectURL = function(b){ const u = eskiUrl.call(URL, b); blobs.set(u, b); return u; };
+  HTMLAnchorElement.prototype.click = function(){ if (this.download && blobs.has(this.href)){ dosya = blobs.get(this.href); return; } return eskiTik.call(this); };
+  window.alert = m => { uyari = String(m); };
+  try {
+    if (typeof PptxGenJS === 'undefined') throw new Error('Sunum kütüphanesi (pptxgenjs) yüklenemedi; Dashboard\'u yenileyip tekrar deneyin.');
+    await f();
+  } finally { URL.createObjectURL = eskiUrl; HTMLAnchorElement.prototype.click = eskiTik; window.alert = eskiAlert; }
+  if (!dosya) throw new Error(uyari || 'Sunum üretilemedi.');
+  return await dosya.arrayBuffer();
 }
 (function(){
   if (window.parent === window) return;

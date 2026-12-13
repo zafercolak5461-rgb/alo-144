@@ -13499,6 +13499,77 @@ window.HAZIR_RAPOR_URET['personel-raporu'] = async (secim) => {
   const { buf } = await prExcelOlustur(sicil, A, B, () => {});
   return buf;
 };
+// ===== HAZIR SUNUMLAR (Panel › Hazır Sunumlar, 13.12.2026) =====
+// Karne'deki "Sunum Oluştur" penceresinin iki sunumu panelden istenir; seçimler pencereyle aynı, sunum aynı kodla üretilir.
+// Dosya indirilmek yerine yakalanır ve panele (ArrayBuffer) gider; dosya adını panel verir.
+async function hsSunumYakala(f){
+  const blobs = new Map(), eskiUrl = URL.createObjectURL, eskiTik = HTMLAnchorElement.prototype.click, eskiAlert = window.alert;
+  let dosya = null, uyari = null;
+  URL.createObjectURL = function(b){ const u = eskiUrl.call(URL, b); blobs.set(u, b); return u; };
+  HTMLAnchorElement.prototype.click = function(){ if (this.download && blobs.has(this.href)){ dosya = blobs.get(this.href); return; } return eskiTik.call(this); };
+  window.alert = m => { uyari = String(m); };
+  try {
+    if (typeof PptxGenJS === 'undefined') throw new Error('Sunum kütüphanesi (pptxgenjs) yüklenemedi; Karne\'yi yenileyip tekrar deneyin.');
+    await f();
+  } finally { URL.createObjectURL = eskiUrl; HTMLAnchorElement.prototype.click = eskiTik; window.alert = eskiAlert; }
+  if (!dosya) throw new Error(uyari || 'Sunum üretilemedi.');
+  return await dosya.arrayBuffer();
+}
+function hsSecenek(secim, ad){ const s = secim.secenekler || {}; const k = Object.keys(s).find(x => x.toLocaleUpperCase('tr-TR') === ad); return k ? String(s[k]).toLocaleUpperCase('tr-TR') : ''; }
+function hsTema(secim){ return hsSecenek(secim, 'TEMA').includes('BANT') ? 'bantli' : 'beyaz'; }
+function hsEvet(secim, ad){ return hsSecenek(secim, ad) === 'EVET'; }
+// Personel Sunumu: kişi + dönem (en çok 12 ay), Kişiye gönderilecek / İç kullanım, tema; "Yıllık karne" seçilirse o yılların karne slaytları ek olarak girer.
+window.HAZIR_RAPOR_SECIM['sunum-personel'] = async () => {
+  await hrKarneHazir();
+  return [
+    { ad: 'Personel', tur: 'tek', secenekler: hrKarnePersonelSecenek(), varsayilan: '' },
+    { ad: 'Yıllık karne', tur: 'coklu', secenekler: exportYearsList().map(y => ({ deger: String(y), ad: String(y) })), bos: 'Eklenmez' }
+  ];
+};
+window.HAZIR_RAPOR_URET['sunum-personel'] = async (secim) => {
+  await hrKarneHazir();
+  const s = hrKarneKisi(secim);
+  const p = PERSONNEL.find(x => String(x.sicil) === s);
+  const [A, B] = hrKarneAylar(secim);
+  if (B - A > 11) throw new Error('Dönem en fazla 12 ay olabilir.');
+  const yl = hrKarneFiltre(secim, 'YILLIK KARNE');
+  const yillar = (Array.isArray(yl) ? yl : []).map(Number).filter(n => !isNaN(n)).sort((a, b) => a - b);
+  const mod = hsSecenek(secim, 'MOD').includes('İÇ') ? 'ic' : 'kisiye';
+  const eski = selectedSicil;
+  try {
+    selectedSicil = p.sicil;   // ek yıllık karne slaytları seçili personelden üretilir
+    return await hsSunumYakala(() => generateKisiSunum(p.sicil, A, B, mod, hsTema(secim), yillar.length > 0, yillar, () => {}));
+  } finally { selectedSicil = eski; }
+};
+// Karne Analiz Sunumu: tek ay (başlangıç = bitiş) ya da dönem; Takım Lideri boşsa lokasyon geneli; Parametre seçilirse parametre odaklı.
+window.HAZIR_RAPOR_SECIM['sunum-karne-analiz'] = async () => {
+  await hrKarneHazir();
+  const aylar = (await asFetchTabTitles(PERF_SHEET_ID)).map(asParseKey).filter(a => a !== null).sort((a, b) => b - a);
+  let liderler = [];
+  if (aylar.length){   // Sunum penceresindeki gibi: son ayda değerlendirmesi olan personeli bulunan liderler (VARDİYA "Takım")
+    const abs = aylar[0];
+    const [rows, prows] = await Promise.all([asFetchValues(VARDIYA_SHEET_ID, `'${asKeyOf(abs)}'!A1:D1000`), asFetchValues(PERF_SHEET_ID, `'${asKeyOf(abs)}'!A1:C1000`)]);
+    const v = asParseVardiya(rows);
+    const degerli = new Set((prows || []).slice(1).filter(r => asNum(r[2]) !== null).map(r => String(r[0]).trim()));
+    liderler = [...new Set([...v.values()].filter(x => degerli.has(x.sicil)).map(x => x.takim))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'tr'));
+  }
+  const olcek = asParseOlcek(await asFetchValues(PERF_SHEET_ID, `'${AS_OLCEK_TAB}'!A1:Z500`));
+  const params = olcek.params.filter(p => p.tur === 'PUAN' || p.tur === 'KESİNTİ');
+  return [
+    { ad: 'Takım Lideri', tur: 'tek', secenekler: [{ deger: 'all', ad: 'Lokasyon geneli' }].concat(liderler.map(l => ({ deger: l, ad: asUp(l) }))), varsayilan: 'all' },
+    { ad: 'Parametre', tur: 'coklu', secenekler: params.map(p => ({ deger: p.col, ad: p.param })), bos: 'Genel analiz' }
+  ];
+};
+window.HAZIR_RAPOR_URET['sunum-karne-analiz'] = async (secim) => {
+  await hrKarneHazir();
+  const [A, B] = hrKarneAylar(secim);
+  if (B - A > 11) throw new Error('Dönem en fazla 12 ay olabilir.');
+  const tl = hrKarneFiltre(secim, 'TAKIM LİDERİ');
+  const kapsam = tl && tl !== 'all' ? { tip: 'takim', lider: tl } : { tip: 'lokasyon' };
+  const pr = hrKarneFiltre(secim, 'PARAMETRE');
+  const paramCols = Array.isArray(pr) && pr.length ? pr.slice() : null;
+  return hsSunumYakala(() => generateAnalizPresentation(B, kapsam, hsTema(secim), () => {}, A < B ? A : null, hsEvet(secim, 'EK SLAYTLAR'), paramCols, !paramCols && hsEvet(secim, 'TL ETKİSİ SLAYTI')));
+};
 // Panel köprüsü: istekleri sırayla üretir (Dashboard'daki ile aynı)
 (function(){
   if (window.parent === window) return;
