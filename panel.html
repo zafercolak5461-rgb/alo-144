@@ -1658,10 +1658,14 @@ function hrFiltreCiz(kart){
   }).join('');
   hrFiltreOzetYaz(kart);
 }
-async function hrFiltreYukle(kart){
+function hrFiltreYukle(kart){   // süren yükleme varsa aynı söz döner (Excel Al liste gelene kadar bekleyebilsin)
   const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'];
-  if (!hrFiltreAdlari(r).length || HR.filtreSec[u] || kart.__filtreYukleniyor) return;
-  kart.__filtreYukleniyor = true;
+  if (!hrFiltreAdlari(r).length || HR.filtreSec[u]) return Promise.resolve();
+  if (kart.__filtreSoz) return kart.__filtreSoz;
+  kart.__filtreSoz = hrFiltreYukleIc(kart, r, u).finally(() => { kart.__filtreSoz = null; });
+  return kart.__filtreSoz;
+}
+async function hrFiltreYukleIc(kart, r, u){
   try {
     const { prog, kimlik } = await hrProgramHazir(kart, r);
     hrKartDurum(kart, 'Filtre listeleri alınıyor…');
@@ -1670,7 +1674,6 @@ async function hrFiltreYukle(kart){
     hrKartDurum(kart, '');
     document.querySelectorAll('.hr-kart').forEach(k => { if (HR.liste[+k.dataset.hr]['ÜRETİCİ'] === u){ hrFiltreCiz(k); hrFiltreOzetYaz(k); } });
   } catch(e){ hrKartDurum(kart, '✗ Filtre listeleri alınamadı: ' + e.message, 'hata'); }
-  finally { kart.__filtreYukleniyor = false; }
 }
 function hrFiltreKaydet(kart, ad, deger){
   const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'];
@@ -1695,6 +1698,19 @@ async function hrUret(kart){
   const ob = kart.__onbellek;
   if (ob && ob.anahtar === anahtar && Date.now() - ob.zaman < 5 * 60 * 1000) return ob;
   const { prog, kimlik } = await hrProgramHazir(kart, r);
+  // Filtre listesi gelmeden rapor istenmez (13.12.2026): önce liste alınır; "— … seçin —" ile başlayan tek seçim boşsa program beklenmeden uyarılır.
+  if (hrFiltreAdlari(r).length && !HR.filtreSec[r['ÜRETİCİ']]){
+    hrKartDurum(kart, 'Filtre listeleri alınıyor…');
+    await hrFiltreYukle(kart);
+    if (!HR.filtreSec[r['ÜRETİCİ']]) throw new Error('Filtre listeleri alınamadı; biraz sonra tekrar deneyin.');
+    secim.filtreler = hrFiltreDegerleri(r);
+  }
+  for (const t of (HR.filtreSec[r['ÜRETİCİ']] || [])){
+    const ad = hrFiltreAdlari(r).find(a => hrAnahtar(a) === hrAnahtar(t.ad)); if (!ad || t.tur !== 'tek') continue;
+    const v = (secim.filtreler || {})[ad] !== undefined ? secim.filtreler[ad] : t.varsayilan;
+    const bos = t.secenekler.find(o => o.deger === '');
+    if ((v === '' || v == null) && bos){ if (!kart.classList.contains('acik')){ kart.classList.add('acik'); hrFiltreCiz(kart); } throw new Error(`${ad} seçin (kartın Filtreler kısmında).`); }
+  }
   hrKartDurum(kart, 'Hazırlanıyor…');
   const cevap = await hrIste(prog, kimlik, secim);
   let buf = cevap.buf;

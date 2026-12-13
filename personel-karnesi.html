@@ -13440,6 +13440,7 @@ async function hrIndirmeYakala(f){
 }
 async function hrKarneHazir(){   // karne verisi (Yenile'deki yükleme) gelene kadar bekle
   const bas = Date.now();
+  if (!(KARNE_METRICS.length && PERSONNEL.length) && !refreshBtn.disabled){ try { loadData(); } catch(e){} }   // yükleme başlamadıysa başlat
   while (!(KARNE_METRICS.length && PERSONNEL.length)){
     if (Date.now() - bas > 45000) throw new Error('Karne verisi yüklenemedi (Karne\'de "Yenile"ye basıp tekrar deneyin).');
     await new Promise(r => setTimeout(r, 300));
