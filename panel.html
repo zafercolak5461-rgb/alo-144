@@ -231,6 +231,10 @@ body:not(.girildi) .cati{ visibility:hidden; }
 #hrAdlar h3:first-child{ margin-top:0; }
 .hr-ad-satir{ display:grid; grid-template-columns:minmax(220px, 1fr) 2fr; gap:10px; align-items:center; padding:3px 0; }
 .hr-ad-satir.grup{ grid-template-columns:minmax(220px, 1fr) 1fr 1fr; }
+.hr-ad-satir.rapor{ grid-template-columns:minmax(220px, 1fr) 1fr 1fr 70px; }
+.hr-ad-satir.rapor .hr-gizle{ display:flex; gap:6px; align-items:center; justify-content:center; font-size:12.5px; color:var(--dim); cursor:pointer; }
+.hr-ad-satir.rapor.gizli > span{ opacity:.55; }
+.hr-ad-satir.rapor.gizli > span:first-child::after{ content:' · gizli'; font-style:italic; }
 #hrAdlar .hr-ad-not{ font-size:12px; color:var(--dim); margin:-2px 0 6px; }
 .hr-ad-satir.hr-ad-bas span{ font-size:11.5px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
 .hr-ana-secim{ display:flex; flex-direction:column; gap:6px; }
@@ -1182,8 +1186,10 @@ async function hrYukle(){
     // Gruplar da kendi sekmesinde (Grup, Ana Başlık): içinde rapor kalmasa da silinmez (raporlu grupların ana başlığı raporlardan).
     HR.grupSekmeVar = !!gr;
     HR.gruplarSekme = gr ? gr.slice(1).map(r => ({ ad: String(r[0] || '').trim(), ana: String(r[1] || '').trim() })).filter(x => x.ad) : [];
-    HR.liste = hrTablo(l).filter(r => r['RAPOR'] && r['ÜRETİCİ'] && (r['AKTİF'] === undefined || r['AKTİF'] === '' || dogruMu(r['AKTİF'])))
-      .sort((a, b) => (parseFloat(a['SIRA']) || 999) - (parseFloat(b['SIRA']) || 999));
+    const aktifMi = r => r['AKTİF'] === undefined || r['AKTİF'] === '' || dogruMu(r['AKTİF']);
+    const tum = hrTablo(l).filter(r => r['RAPOR'] && r['ÜRETİCİ']).sort((a, b) => (parseFloat(a['SIRA']) || 999) - (parseFloat(b['SIRA']) || 999));
+    HR.liste = tum.filter(aktifMi);
+    HR.gizliler = tum.filter(r => !aktifMi(r));   // Hazır Rapor Ayarları › Gizle ile kapatılanlar (13.12.2026): ana sayfada yok, ayarlarda soluk
     HR.sablonlar = {};   // üretici → [{ ad, yukleyen, tarih, veri, satir }] (bir rapora birden çok şablon, 11.12.2026)
     sb.slice(1).forEach((r, i) => {
       const u = String(r[0] || '').trim(); if (!u) return;
@@ -1428,8 +1434,10 @@ function hrAdlarCiz(mesaj){
     <div class="hr-ad-satir grup hr-ad-bas"><span></span><span>Grup adı</span><span>Ana başlığı</span></div>
     <div data-hrgrupliste>${g.map(x => hrGrupSatirHtml(grupNo[x.ad], x.ad, x.ana ? anaNo[x.ana] : '')).join('')}</div>
     <button class="y-btn" data-hrgrupekle style="margin-top:6px">+ Grup ekle</button>
-    <h3>Raporlar</h3><div class="hr-ad-satir grup hr-ad-bas"><span></span><span>Rapor adı</span><span>Grubu</span></div>
-    ${HR.liste.map((r, i) => `<div class="hr-ad-satir grup"><span>${esc(r['RAPOR'])}</span><input data-hradtur="rapor" data-hradno="${i}" value="${esc(r['RAPOR'])}" maxlength="120"><select data-hrrapgrup data-hradno="${i}" data-hrilk="${grupNo[r['GRUP'] || 'Diğer']}" data-hrsecno="${grupNo[r['GRUP'] || 'Diğer']}"></select></div>`).join('')}
+    <h3>Raporlar</h3><div class="hr-ad-not">"Gizle" işaretli rapor Hazır Raporlar'da görünmez; şablonu ve ayarları silinmez, işareti kaldırınca geri gelir.</div>
+    <div class="hr-ad-satir rapor hr-ad-bas"><span></span><span>Rapor adı</span><span>Grubu</span><span style="text-align:center">Gizle</span></div>
+    ${HR.liste.map((r, i) => `<div class="hr-ad-satir rapor"><span>${esc(r['RAPOR'])}</span><input data-hradtur="rapor" data-hradno="${i}" value="${esc(r['RAPOR'])}" maxlength="120"><select data-hrrapgrup data-hradno="${i}" data-hrilk="${grupNo[r['GRUP'] || 'Diğer']}" data-hrsecno="${grupNo[r['GRUP'] || 'Diğer']}"></select><label class="hr-gizle"><input type="checkbox" data-hrgizle="${i}"></label></div>`).join('')}
+    ${(HR.gizliler || []).map((r, j) => `<div class="hr-ad-satir rapor gizli"><span>${esc(r['RAPOR'])}</span><span>${esc(r['RAPOR'])}</span><span>${esc(r['GRUP'] || '')}</span><label class="hr-gizle"><input type="checkbox" data-hrgizlige="${j}" checked></label></div>`).join('')}
     <div class="hr-ad-alt"><button class="y-btn ana-btn" data-hradlarkaydet>Kaydet</button><button class="y-btn" data-hradlargeri>Değişiklikleri Geri Al</button><span class="hr-ad-hata"></span></div>`;
   hrAyarGuncelle();
   if (mesaj) el.querySelector('.hr-ad-hata').textContent = mesaj;
@@ -1456,7 +1464,7 @@ function hrAyarGuncelle(){
     if (grpS.some(s => s.dataset.hrno === sec.dataset.hrsecno)) sec.value = sec.dataset.hrsecno; sec.dataset.hrsecno = sec.value;
   });
   anaS.forEach(s => { const n = [...el.querySelectorAll('[data-hrgrupana]')].filter(x => x.value === s.dataset.hrno).length, b = s.querySelector('[data-hranasil]'); b.disabled = n > 0; b.title = n ? `İçinde ${n} grup var; önce gruplarını başka başlığa alın` : 'Sil'; });
-  grpS.forEach(s => { const n = [...el.querySelectorAll('[data-hrrapgrup]')].filter(x => x.value === s.dataset.hrno).length, b = s.querySelector('[data-hrgrupsil]'); b.disabled = n > 0; b.title = n ? `İçinde ${n} rapor var; önce raporlarını başka gruba alın` : 'Sil'; });
+  grpS.forEach(s => { const n = [...el.querySelectorAll('[data-hrrapgrup]')].filter(x => x.value === s.dataset.hrno).length + (HR.gizliler || []).filter(r => s.dataset.hradeski && (r['GRUP'] || 'Diğer') === s.dataset.hradeski).length, b = s.querySelector('[data-hrgrupsil]'); b.disabled = n > 0; b.title = n ? `İçinde ${n} rapor var (gizliler dahil); önce raporlarını başka gruba alın` : 'Sil'; });
 }
 function hrAdlarKaydet(){
   const el = document.getElementById('hrAdlar'), hata = el.querySelector('.hr-ad-hata'); hata.textContent = '';
@@ -1485,8 +1493,12 @@ function hrAdlarKaydet(){
     [...kalan, ...gelen].forEach(r => yeniListe.push(r));
   });
   const yaz = [], sut = ad => (HR.basliklar || []).findIndex(b => hrAnahtar(b) === ad);
-  for (const ad of ['GRUP', 'ANA BAŞLIK', 'RAPOR']) if (sut(ad) < 0){ hata.textContent = `${HR_SEKME} sekmesinde "${ad}" sütunu bulunamadı.`; return; }
+  for (const ad of ['GRUP', 'ANA BAŞLIK', 'RAPOR', 'AKTİF']) if (sut(ad) < 0){ hata.textContent = `${HR_SEKME} sekmesinde "${ad}" sütunu bulunamadı.`; return; }
   const hucre = (ad, satir, deger) => yaz.push({ range: `'${HR_SEKME}'!${sutunHarfi(sut(ad))}${satir}`, values: [[deger]] });
+  // Gizle (13.12.2026): AKTİF sütununa "FALSE" (gizli) / "TRUE" (görünür) metin yazılır; liste değişeceği için kayıttan sonra yeniden okunur.
+  let gizleDegisti = false;
+  el.querySelectorAll('[data-hrgizle]').forEach(c => { if (c.checked){ hucre('AKTİF', HR.liste[+c.dataset.hrgizle]._satir, 'FALSE'); gizleDegisti = true; } });
+  el.querySelectorAll('[data-hrgizlige]').forEach(c => { if (!c.checked){ hucre('AKTİF', HR.gizliler[+c.dataset.hrgizlige]._satir, 'TRUE'); gizleDegisti = true; } });
   yeniListe.forEach(x => {
     const r = HR.liste[x.i], gx = grup[x.gNo];
     if ((r['GRUP'] || 'Diğer') !== gx.ad){ r['GRUP'] = gx.ad; hucre('GRUP', r._satir, gx.ad); }
@@ -1506,6 +1518,7 @@ function hrAdlarKaydet(){
   if (siraDegisti) hrSiraYaz();
   HR.siraKuyruk = (HR.siraKuyruk || Promise.resolve()).then(async () => {
     await sheetsYaz(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values:batchUpdate`, 'POST', { valueInputOption: 'RAW', data: yaz });
+    if (gizleDegisti){ await hrYukle(); hrAdlarCiz('✓ Kaydedildi.'); return; }
     const h = document.querySelector('#hrAdlar .hr-ad-hata'); if (h) h.textContent = '✓ Kaydedildi.';
   }).catch(e => { hrYukle().then(() => hrAdlarCiz('✗ Kaydedilemedi: ' + e.message)); });
 }
