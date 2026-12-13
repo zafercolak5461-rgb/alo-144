@@ -2711,8 +2711,14 @@ let sunumAuthorized = false;
 let excelAuthorized = false;
 let AUTH_TABLE = [];
 
-function authFetch(url, token){
-  return fetch(url, { headers: { 'Authorization': 'Bearer ' + (token || accessToken) } });
+// 429 (Google'ın dakikalık okuma sınırı) ya da geçici sunucu hatasında bekleyip yeniden dener (13.12.2026; Karne'deki gibi).
+async function authFetch(url, token){
+  for (let deneme = 1; ; deneme++){
+    const r = await fetch(url, { headers: { 'Authorization': 'Bearer ' + (token || accessToken) } });
+    if (![429, 500, 502, 503, 504].includes(r.status) || deneme >= 7) return r;
+    const ra = parseFloat(r.headers.get('Retry-After'));
+    await new Promise(x => setTimeout(x, !isNaN(ra) && ra > 0 ? ra * 1000 : Math.min(2000 * Math.pow(2, deneme - 1), 20000)));
+  }
 }
 
 function showLoginError(msg){

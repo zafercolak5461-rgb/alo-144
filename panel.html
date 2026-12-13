@@ -681,7 +681,7 @@ function gorunumUygula(deger){
 async function gorunumOku(){
   try {
     const aralik = encodeURIComponent(`'${GORUNUM_SEKME}'!A1:B50`);
-    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${AUTH_SHEET_ID}/values/${aralik}`, { headers:{ Authorization:'Bearer ' + oturum.token } });
+    const r = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${AUTH_SHEET_ID}/values/${aralik}`, { headers:{ Authorization:'Bearer ' + oturum.token } });
     if (!r.ok) return null;
     const satirlar = (await r.json()).values || [];
     const i = satirlar.findIndex(x => trBuyuk(x[0]) === trBuyuk(GORUNUM_AYAR));
@@ -919,7 +919,7 @@ function trBuyuk(s){ return String(s == null ? '' : s).trim().toLocaleUpperCase(
 async function yetkiTablosuOku(){
   try {
     const aralik = encodeURIComponent(`'${YETKI_SEKME}'!A1:Z1000`);
-    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${AUTH_SHEET_ID}/values/${aralik}`, { headers:{ Authorization:'Bearer ' + oturum.token } });
+    const r = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${AUTH_SHEET_ID}/values/${aralik}`, { headers:{ Authorization:'Bearer ' + oturum.token } });
     const d = await r.json().catch(() => ({}));
     if (r.status === 403 || r.status === 404) return { durum:'izinYok' };
     if (!r.ok || d.error) return { durum:'hata', mesaj: (d.error && d.error.message) || ('HTTP ' + r.status) };
@@ -1162,8 +1162,22 @@ async function hrAyarEkraniAc(){
   if (HR.liste) hrAdlarCiz(); else document.getElementById('hrAdlar').innerHTML = `<div class="hr-ad-hata">${esc(document.getElementById('hrDurum').textContent || 'Liste okunamadı.')}</div>`;
 }
 
+// Google'ın "dakikada okuma" sınırı (429) ya da geçici sunucu hatasında kendiliğinden bekleyip yeniden dener (13.12.2026):
+// 2, 4, 8, 16, 20, 20 sn — toplam ~70 sn, dakikalık sınır bu sürede sıfırlanır. Beklerken hrDurum'da kısa not.
+async function gFetch(url, ayar){
+  for (let deneme = 1; ; deneme++){
+    const r = await fetch(url, ayar);
+    if (![429, 500, 502, 503, 504].includes(r.status) || deneme >= 7) return r;
+    const ra = parseFloat(r.headers.get('Retry-After'));
+    const ms = !isNaN(ra) && ra > 0 ? ra * 1000 : Math.min(2000 * Math.pow(2, deneme - 1), 20000);
+    const d = document.getElementById('hrDurum'), eski = d ? d.textContent : '';
+    if (d && r.status === 429) d.textContent = 'Google okuma sınırı doldu, birkaç saniye bekleniyor…';
+    await new Promise(x => setTimeout(x, ms));
+    if (d && r.status === 429 && d.textContent.startsWith('Google okuma sınırı')) d.textContent = eski;
+  }
+}
 async function hrOku(aralik){
-  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values/${encodeURIComponent(aralik)}?valueRenderOption=FORMATTED_VALUE`, { headers:{ Authorization:'Bearer ' + oturum.token } });
+  const r = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${RAPOR_AYAR_ID}/values/${encodeURIComponent(aralik)}?valueRenderOption=FORMATTED_VALUE`, { headers:{ Authorization:'Bearer ' + oturum.token } });
   const d = await r.json().catch(() => ({}));
   if (r.status === 403 || r.status === 404) throw new Error('RAPOR AYARLARI dosyası bu hesapla paylaşılmamış.');
   if (!r.ok || d.error) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
@@ -2374,7 +2388,7 @@ function yetkiEkraniCiz(){
 function sutunHarfi(i){ let s = ''; i++; while (i > 0){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
 async function sheetsYaz(url, yontem, govde){
   const token = await yazmaIzniAl();
-  const r = await fetch(url, { method: yontem, headers:{ Authorization:'Bearer ' + token, 'Content-Type':'application/json' }, body: JSON.stringify(govde) });
+  const r = await gFetch(url, { method: yontem, headers:{ Authorization:'Bearer ' + token, 'Content-Type':'application/json' }, body: JSON.stringify(govde) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.error){
     if (r.status === 403) throw new Error('Bu tabloda düzenleme izniniz yok (Drive paylaşımı).');
@@ -2468,7 +2482,7 @@ function yetkiSil(satir){
   yetkiIslem(async () => {
     const { k } = await guncelSatir(eski.gmail);
     if (!k) throw new Error('Kişi tabloda bulunamadı, liste yenilendi.');
-    const meta = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${AUTH_SHEET_ID}?fields=sheets.properties(sheetId,title)`, { headers:{ Authorization:'Bearer ' + oturum.token } }).then(r => r.json());
+    const meta = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${AUTH_SHEET_ID}?fields=sheets.properties(sheetId,title)`, { headers:{ Authorization:'Bearer ' + oturum.token } }).then(r => r.json());
     const sayfa = (meta.sheets || []).find(s => s.properties.title === YETKI_SEKME);
     if (!sayfa) throw new Error('Sekme bulunamadı.');
     await sheetsYaz(`https://sheets.googleapis.com/v4/spreadsheets/${AUTH_SHEET_ID}:batchUpdate`, 'POST',
@@ -2525,7 +2539,7 @@ async function ozelDurumUyarisi(){
   if (!gorunur || !gorunur.has(OZEL_UYARI_PROGRAM) || !oturum.token) return;
   try {
     const q = [`'PERSONEL'!A1:Z2000`, `'AYARLAR'!A1:B200`].map(a => 'ranges=' + encodeURIComponent(a)).join('&');
-    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${YOKLAMA_SHEET_ID}/values:batchGet?${q}`, { headers:{ Authorization:'Bearer ' + oturum.token } });
+    const r = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${YOKLAMA_SHEET_ID}/values:batchGet?${q}`, { headers:{ Authorization:'Bearer ' + oturum.token } });
     if (!r.ok) return;                       // tablo bu hesapla paylaşılmamış ya da geçici hata: uyarı yok
     const d = await r.json();
     const [per, ayar] = (d.valueRanges || []).map(v => v.values || []);

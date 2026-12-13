@@ -13391,7 +13391,7 @@ window.HAZIR_RAPOR_URET['kalite-genel'] = async (secim) => {
   return hrKqYakala(() => kqOzetExcel(D, aylar));
 };
 window.HAZIR_RAPOR_SECIM['kalite-kart'] = async () => {
-  const D = await kqVeriAl('TUM');
+  const D0 = await kqTemelAl(); const D = await kqVeriAl(D0.yillar.filter(y => y >= D0.sonYil - 1));   // liste son 2 yıldan (bütün yıllar çok okuma yapıyordu, 13.12.2026)
   const sonAd = new Map(); D.kayit.forEach(k => { if (k.sicil && k.ad) sonAd.set(String(k.sicil), k.ad); });   // sicilsiz ayrılanlarda iç kod (AYR-…) değil rapordaki ad
   const s = [...new Set(D.kayit.filter(k => k.sicil).map(k => String(k.sicil)))].map(sc => ({ deger: sc, ad: `${asUp(kqKisiAd(D, sc, sonAd.get(sc)))}${kqSicilGoster(sc) ? ' (' + sc + ')' : ''}${kqCalisiyor(sc) ? '' : ' · çalışmıyor'}` }))
     .sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
@@ -13406,7 +13406,7 @@ window.HAZIR_RAPOR_URET['kalite-kart'] = async (secim) => {
   return hrKqYakala(() => kqKisiExcel(D, sicil, aylar, H));
 };
 window.HAZIR_RAPOR_SECIM['kalite-degerlendirici'] = async () => {
-  const D = await kqVeriAl('TUM');
+  const D0 = await kqTemelAl(); const D = await kqVeriAl(D0.yillar.filter(y => y >= D0.sonYil - 1));   // liste son 2 yıldan (bütün yıllar çok okuma yapıyordu, 13.12.2026)
   const evler = [...new Set(D.kayit.filter(k => k.biz).map(k => k.ev))].filter(Boolean)
     .sort((x, y) => (D.evTip.get(x) === 'TL' ? 0 : 1) - (D.evTip.get(y) === 'TL' ? 0 : 1) || x.localeCompare(y, 'tr'));
   return [{ ad: 'Değerlendiren', tur: 'tek', secenekler: [{ deger: '', ad: '— Değerlendiren seçin —' }].concat(evler.map(e => ({ deger: e, ad: `${e} (${D.evTip.get(e) === 'TL' ? 'TL' : 'Kalite'})` }))), varsayilan: '' }];
