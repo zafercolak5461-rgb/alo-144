@@ -302,6 +302,10 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-coklu-liste label{ display:flex; gap:8px; align-items:center; padding:3px 2px; cursor:pointer; color:var(--text); }
 .hr-coklu-dug{ display:flex; gap:8px; padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid var(--line); }
 .hr-coklu-dug .y-btn{ flex:1; padding:4px 8px; font-size:11px; }
+.hr-tek .hr-coklu-liste label{ display:block; padding:4px 6px; border-radius:6px; }
+.hr-tek .hr-coklu-liste label:hover{ background:var(--bg); }
+.hr-tek .hr-coklu-liste label.secili{ font-weight:700; color:var(--accent); }
+.hr-tek > summary{ max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .hr-coklu-ara{ background:var(--bg); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:5px 8px; font-size:12.5px; margin-bottom:6px; }   /* Dashboard'daki "Personel ara…" kutusu gibi (12.12.2026) */
 /* Grup bandında "Aylar ayrı ▾" listesi (12.12.2026): o gruptaki raporlarda "Aylar ayrı" kutusu çıksın mı (Aylık Sayfa sütunu) */
 .hr-ayliste{ position:relative; margin-left:auto; text-transform:none; letter-spacing:0; font-weight:600; }
@@ -1646,8 +1650,11 @@ function hrFiltreCiz(kart){
       return `<div class="hr-filtre">${esc(ad)}: <details class="hr-coklu" data-hrfiltre="${esc(ad)}"><summary>${esc(v.length ? `${v.length} seçili` : (t.bos || 'Tümü'))} ▾</summary>
         <div class="hr-coklu-liste"><div class="hr-coklu-dug"><button class="y-btn" data-hrcokluhepsi>Hepsini Seç</button><button class="y-btn" data-hrcoklutemizle>Hepsini Sil</button></div><input class="hr-coklu-ara" data-hrcokluara placeholder="${esc(ad)} ara…">${t.secenekler.map(o => `<label><input type="checkbox" value="${esc(o.deger)}"${v.includes(o.deger) ? ' checked' : ''}> ${esc(o.ad)}</label>`).join('')}</div></details></div>`;
     }
+    // Tek seçim de aramalı açılır liste (13.12.2026, Zafer: "isminden birkaç harf yazsak" — bütün filtre listelerinde arama olur)
     const v = deg[ad] !== undefined ? deg[ad] : t.varsayilan;
-    return `<div class="hr-filtre">${esc(ad)}: <select data-hrfiltre="${esc(ad)}">${t.secenekler.map(o => `<option value="${esc(o.deger)}"${o.deger === v ? ' selected' : ''}>${esc(o.ad)}</option>`).join('')}</select></div>`;
+    const secili = t.secenekler.find(o => o.deger === v) || t.secenekler[0] || { ad: '' };
+    return `<div class="hr-filtre">${esc(ad)}: <details class="hr-coklu hr-tek" data-hrfiltre="${esc(ad)}"><summary title="${esc(secili.ad)}">${esc(secili.ad)} ▾</summary>
+      <div class="hr-coklu-liste"><input class="hr-coklu-ara" data-hrcokluara placeholder="${esc(ad)} ara…">${t.secenekler.map(o => `<label data-hrtekdeger="${esc(o.deger)}"${o.deger === v ? ' class="secili"' : ''}>${esc(o.ad)}</label>`).join('')}</div></details></div>`;
   }).join('');
   hrFiltreOzetYaz(kart);
 }
@@ -2226,6 +2233,8 @@ document.getElementById('hrListe').addEventListener('click', e => {
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
   const kt = e.target.closest('[data-hrkarttasi]'); if (kt){ if (!kt.disabled) hrKartTasi(kart, +kt.dataset.hrkarttasi); return; }
   if (e.target.closest('[data-hrkatla]')){ const acik = kart.classList.toggle('acik'); hrTercih(HR.liste[+kart.dataset.hr]['ÜRETİCİ'], { acik }); if (acik) hrFiltreYukle(kart); return; }
+  const tk = e.target.closest('[data-hrtekdeger]');
+  if (tk){ const d = tk.closest('[data-hrfiltre]'); hrFiltreKaydet(kart, d.dataset.hrfiltre, tk.dataset.hrtekdeger); hrFiltreCiz(kart); return; }
   if (e.target.closest('[data-hrcokluhepsi]')){ const d = e.target.closest('[data-hrfiltre]'); const v = [...d.querySelectorAll('input[type=checkbox]')].map(x => { x.checked = true; return x.value; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, v); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
   if (e.target.closest('[data-hrcoklutemizle]')){ const d = e.target.closest('[data-hrfiltre]'); d.querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = false; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, []); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
   const hz = e.target.closest('[data-hrhizli]');
@@ -2242,6 +2251,16 @@ document.getElementById('hrListe').addEventListener('click', e => {
 });
 // Çoklu seçim listesi dışarı tıklanınca kapanır
 document.addEventListener('click', e => { if (!e.target.isConnected) return; document.querySelectorAll('#hrListe details.hr-coklu[open], #hrListe details.hr-ayliste[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+// Liste açılınca imleç arama kutusuna gelir; tek seçimde Enter görünen ilk seçeneği seçer.
+document.getElementById('hrListe').addEventListener('toggle', e => {
+  const d = e.target; if (!d.matches || !d.matches('details.hr-coklu') || !d.open) return;
+  const i = d.querySelector('[data-hrcokluara]'); if (i){ i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); setTimeout(() => i.focus(), 0); }
+}, true);
+document.getElementById('hrListe').addEventListener('keydown', e => {
+  const ara = e.target.closest('[data-hrcokluara]'); if (!ara || e.key !== 'Enter') return;
+  e.preventDefault();
+  const ilk = [...ara.closest('.hr-coklu-liste').querySelectorAll('label[data-hrtekdeger]')].find(l => l.style.display !== 'none'); if (ilk) ilk.click();
+});
 // Çoklu filtre listesinde arama (Dashboard'daki "Personel ara…" gibi): yazılan metni içermeyen seçenekler gizlenir.
 // Hepsini Seç / Hepsini Sil Dashboard'daki gibi bütün listeye uygulanır.
 document.getElementById('hrListe').addEventListener('input', e => {

@@ -11641,7 +11641,7 @@ function kqXlKkoKosul(ws, ref, D, ay){
   ws.addConditionalFormatting({ ref, rules: kurallar });
 }
 async function kqKisiExcel(D, sicil, aylar, H){
-  const wb = new ExcelJS.Workbook(); const ad = kqKisiAd(D, sicil);
+  const wb = new ExcelJS.Workbook(); const ad = kqKisiAd(D, sicil, (H.R[H.R.length - 1] || {}).ad);   // sicilsiz ayrılanda iç kod (AYR-…) değil rapordaki ad
   const ws = wb.addWorksheet(ad.slice(0, 31), { views: [{ showGridLines: false, state: 'frozen', xSplit: 1, ySplit: 5 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   const AN = aylar.length, son = 2 + AN * 2; // A + 2*AN ay sütunu, sonra Toplam, Tekrar
   const L = n => ws.getColumn(n).letter;
@@ -13392,7 +13392,8 @@ window.HAZIR_RAPOR_URET['kalite-genel'] = async (secim) => {
 };
 window.HAZIR_RAPOR_SECIM['kalite-kart'] = async () => {
   const D = await kqVeriAl('TUM');
-  const s = [...new Set(D.kayit.filter(k => k.sicil).map(k => String(k.sicil)))].map(sc => ({ deger: sc, ad: `${asUp(kqKisiAd(D, sc))}${kqSicilGoster(sc) ? ' (' + sc + ')' : ''}${kqCalisiyor(sc) ? '' : ' · çalışmıyor'}` }))
+  const sonAd = new Map(); D.kayit.forEach(k => { if (k.sicil && k.ad) sonAd.set(String(k.sicil), k.ad); });   // sicilsiz ayrılanlarda iç kod (AYR-…) değil rapordaki ad
+  const s = [...new Set(D.kayit.filter(k => k.sicil).map(k => String(k.sicil)))].map(sc => ({ deger: sc, ad: `${asUp(kqKisiAd(D, sc, sonAd.get(sc)))}${kqSicilGoster(sc) ? ' (' + sc + ')' : ''}${kqCalisiyor(sc) ? '' : ' · çalışmıyor'}` }))
     .sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
   return [{ ad: 'Personel', tur: 'tek', secenekler: [{ deger: '', ad: '— Personel seçin —' }].concat(s), varsayilan: '' }];
 };
