@@ -11419,6 +11419,7 @@ async function kqDegRaporExcel(D, aylar, mod){
   });
   dw.autoFilter = { from: 'A1', to: 'F1' }; dw.views = [{ state: 'frozen', ySplit: 1 }];
   const buf = await wb.xlsx.writeBuffer();
+  if (window.__hrKqYakala){ window.__hrKqYakala.buf = buf; return; }   // Hazır Raporlar: indirme yerine panele
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = `Osmaniye Alo 144 ${etiket} Yapılan Değerlendirmeler.xlsx`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -11759,7 +11760,9 @@ async function kqXlIndir(wb, ad){
       if (r === 1) ws.getRow(1).height = 22;
     });
   });
+  wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
   const buf = await wb.xlsx.writeBuffer();
+  if (window.__hrKqYakala){ window.__hrKqYakala.buf = buf; return; }   // Hazır Raporlar: indirme yerine panele
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = ad; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
@@ -13366,6 +13369,60 @@ window.HAZIR_RAPOR_URET['uzman-performans'] = async (secim) => {
   hrKarneSayfa(wb, 'Puan Seyri', ['Uzman'].concat(aylar.map(asLabelOf)),
     kisiler.map(s => [uzmAd(U, s)].concat(aylar.map(a => { const r = uzmKayit(U, a, s); return uzmGecerli(r) ? r.puan : ''; }))));
   return await wb.xlsx.writeBuffer();
+};
+// --- Çağrı Kalitesi (13.12.2026, Zafer): Karne'deki "Excel'e aktar" düğmelerinin ürettiği dosyanın AYNISI (kendi biçimi,
+// formüller, koşullu renkler). Şablon yok (HAZIR RAPORLAR › Şablon "Hayır"); ince ayarları Zafer çıktıya bakıp bildirir.
+// Kapsam: kartın ay aralığındaki veri olan aylar (Karne'deki gibi değerlendirme kaydı olan aylar). Ekrandaki seçimlere dokunulmaz.
+async function hrKqVeri(secim){
+  const [x, y] = hrKarneAylar(secim);
+  const D = await kqVeriAl(kqYilAraligi(x, y));
+  const aylar = D.aylarTum.filter(a => a >= x && a <= y);
+  if (!aylar.length) throw new Error('Seçilen dönemde çağrı kalitesi değerlendirmesi yok.');
+  return { D, aylar };
+}
+async function hrKqYakala(f){   // Karne'nin Excel fonksiyonu indirmek yerine dosyayı buraya bırakır
+  window.__hrKqYakala = {};
+  try { await f(); const buf = window.__hrKqYakala.buf; if (!buf) throw new Error('Excel üretilemedi.'); return buf; }
+  finally { window.__hrKqYakala = null; }
+}
+function hrKarneFiltre(secim, ad){ const f = secim.filtreler || {}; const k = Object.keys(f).find(x => x.toLocaleUpperCase('tr-TR') === ad); return k ? f[k] : undefined; }
+window.HAZIR_RAPOR_URET['kalite-genel'] = async (secim) => {
+  const { D, aylar } = await hrKqVeri(secim);
+  return hrKqYakala(() => kqOzetExcel(D, aylar));
+};
+window.HAZIR_RAPOR_SECIM['kalite-kart'] = async () => {
+  const D = await kqVeriAl('TUM');
+  const s = [...new Set(D.kayit.filter(k => k.sicil).map(k => String(k.sicil)))].map(sc => ({ deger: sc, ad: `${asUp(kqKisiAd(D, sc))}${kqSicilGoster(sc) ? ' (' + sc + ')' : ''}${kqCalisiyor(sc) ? '' : ' · çalışmıyor'}` }))
+    .sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+  return [{ ad: 'Personel', tur: 'tek', secenekler: [{ deger: '', ad: '— Personel seçin —' }].concat(s), varsayilan: '' }];
+};
+window.HAZIR_RAPOR_URET['kalite-kart'] = async (secim) => {
+  const sicil = String(hrKarneFiltre(secim, 'PERSONEL') || '').trim();
+  if (!sicil) throw new Error('Personel seçin (kartın Filtreler kısmında).');
+  const { D, aylar } = await hrKqVeri(secim);
+  const H = kqKisiHesap(D, sicil, aylar);
+  if (!H.R.length) throw new Error('Seçilen dönemde bu personel için değerlendirme yok.');
+  return hrKqYakala(() => kqKisiExcel(D, sicil, aylar, H));
+};
+window.HAZIR_RAPOR_SECIM['kalite-degerlendirici'] = async () => {
+  const D = await kqVeriAl('TUM');
+  const evler = [...new Set(D.kayit.filter(k => k.biz).map(k => k.ev))].filter(Boolean)
+    .sort((x, y) => (D.evTip.get(x) === 'TL' ? 0 : 1) - (D.evTip.get(y) === 'TL' ? 0 : 1) || x.localeCompare(y, 'tr'));
+  return [{ ad: 'Değerlendiren', tur: 'tek', secenekler: [{ deger: '', ad: '— Değerlendiren seçin —' }].concat(evler.map(e => ({ deger: e, ad: `${e} (${D.evTip.get(e) === 'TL' ? 'TL' : 'Kalite'})` }))), varsayilan: '' }];
+};
+window.HAZIR_RAPOR_URET['kalite-degerlendirici'] = async (secim) => {
+  const ev = String(hrKarneFiltre(secim, 'DEĞERLENDİREN') || '').trim();
+  if (!ev) throw new Error('Değerlendiren seçin (kartın Filtreler kısmında).');
+  const { D, aylar } = await hrKqVeri(secim);
+  if (!D.kayit.some(k => k.biz && k.ev === ev && aylar.includes(k.ay))) throw new Error('Seçilen dönemde bu değerlendiricinin değerlendirmesi yok.');
+  return hrKqYakala(() => kqDegExcel(D, ev, aylar));
+};
+// Yapılan Değerlendirmeler: Karne'deki üç düzen kartta "Düzen" seçeneği (HAZIR RAPORLAR › Seçenekler).
+window.HAZIR_RAPOR_URET['kalite-degerlendirmeler'] = async (secim) => {
+  const { D, aylar } = await hrKqVeri(secim);
+  const d = String((secim.secenekler || {})['Düzen'] || (secim.secenekler || {})['DÜZEN'] || '').toLocaleUpperCase('tr-TR');
+  const mod = d.includes('İKİSİ') ? 'IKISI' : d.includes('ÖZET') ? 'OZET' : 'AY';
+  return hrKqYakala(() => kqDegRaporExcel(D, aylar, mod));
 };
 // Panel köprüsü: istekleri sırayla üretir (Dashboard'daki ile aynı)
 (function(){
