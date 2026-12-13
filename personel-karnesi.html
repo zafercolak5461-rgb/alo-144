@@ -2353,7 +2353,7 @@ async function exportSelectedMetricsToExcel(selectedKeys){
     const totalCols = Math.max(monthColCount, yearColCount);
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'ALO 144 Osmaniye';
+    wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak';
     wb.created = new Date();
     const ws = wb.addWorksheet('Karne');
 
@@ -2656,7 +2656,7 @@ async function exportTleToExcel(A, B, sadeceDegisen){
     const kisiler = T.kisiler.filter(k => !sadeceDegisen || k.degisti)
       .sort((a, b) => (b.degisti - a.degisti) || a.tB.localeCompare(b.tB, 'tr') || a.ad.localeCompare(b.ad, 'tr'));
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'ALO 144 Osmaniye'; wb.lastModifiedBy = 'ALO 144 Osmaniye'; wb.created = new Date();
+    wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak'; wb.created = new Date();
     const cols = tleXlsxSutunlar(T);
     const colMap = {}; cols.forEach(c => { colMap[c.h.trim().toLocaleUpperCase('tr')] = c; });
 
@@ -13424,6 +13424,79 @@ window.HAZIR_RAPOR_URET['kalite-degerlendirmeler'] = async (secim) => {
   const d = String((secim.secenekler || {})['Düzen'] || (secim.secenekler || {})['DÜZEN'] || '').toLocaleUpperCase('tr-TR');
   const mod = d.includes('İKİSİ') ? 'IKISI' : d.includes('ÖZET') ? 'OZET' : 'AY';
   return hrKqYakala(() => kqDegRaporExcel(D, aylar, mod));
+};
+// --- Personel Karnesi / Takım Lideri Etkisi / Personel Raporu (13.12.2026, Zafer: kalanlar da Karne'deki Excel'in aynısı, şablon yok) ---
+// Karne'nin kendi Excel fonksiyonu çalışır; indirme anında dosya yakalanıp panele verilir (alert → hata mesajı).
+async function hrIndirmeYakala(f){
+  const blobs = new Map(), eskiUrl = URL.createObjectURL, eskiTik = HTMLAnchorElement.prototype.click, eskiAlert = window.alert;
+  let dosya = null, uyari = null;
+  URL.createObjectURL = function(b){ const u = eskiUrl.call(URL, b); blobs.set(u, b); return u; };
+  HTMLAnchorElement.prototype.click = function(){ if (this.download && blobs.has(this.href)){ dosya = blobs.get(this.href); return; } return eskiTik.call(this); };
+  window.alert = m => { uyari = String(m); };
+  try { await f(); }
+  finally { URL.createObjectURL = eskiUrl; HTMLAnchorElement.prototype.click = eskiTik; window.alert = eskiAlert; }
+  if (!dosya) throw new Error(uyari || 'Excel üretilemedi.');
+  return await dosya.arrayBuffer();
+}
+async function hrKarneHazir(){   // karne verisi (Yenile'deki yükleme) gelene kadar bekle
+  const bas = Date.now();
+  while (!(KARNE_METRICS.length && PERSONNEL.length)){
+    if (Date.now() - bas > 45000) throw new Error('Karne verisi yüklenemedi (Karne\'de "Yenile"ye basıp tekrar deneyin).');
+    await new Promise(r => setTimeout(r, 300));
+  }
+}
+function hrKarnePersonelSecenek(){
+  return [{ deger: '', ad: '— Personel seçin —' }].concat(PERSONNEL.slice().sort((a, b) => asUp(a.adSoyad).localeCompare(asUp(b.adSoyad), 'tr')).map(p => ({ deger: String(p.sicil), ad: `${asUp(p.adSoyad)} (${p.sicil})` })));
+}
+function hrKarneKisi(secim){
+  const s = String(hrKarneFiltre(secim, 'PERSONEL') || '').trim();
+  if (!s) throw new Error('Personel seçin (kartın Filtreler kısmında).');
+  if (!PERSONNEL.some(p => String(p.sicil) === s)) throw new Error('Seçilen personel Karne personel listesinde yok.');
+  return s;
+}
+// Personel Karnesi: Karne'deki "Excel'e Aktar" (parametre seçimi → Metrik filtresi). Karne yıl bazlıdır: kartın aralığındaki yıllar çıkar.
+window.HAZIR_RAPOR_SECIM['karne'] = async () => {
+  await hrKarneHazir();
+  return [
+    { ad: 'Personel', tur: 'tek', secenekler: hrKarnePersonelSecenek(), varsayilan: '' },
+    { ad: 'Metrik', tur: 'coklu', secenekler: KARNE_METRICS.map(m => ({ deger: m.key, ad: m.label })), bos: 'Bütün parametreler' }
+  ];
+};
+window.HAZIR_RAPOR_URET['karne'] = async (secim) => {
+  await hrKarneHazir();
+  const sicil = hrKarneKisi(secim);
+  const [x, y] = hrKarneAylar(secim);
+  const yillar = []; for (let a = Math.floor(x / 12); a <= Math.floor(y / 12); a++) yillar.push(a);
+  const met = hrKarneFiltre(secim, 'METRİK');
+  const anahtar = Array.isArray(met) && met.length ? KARNE_METRICS.map(m => m.key).filter(k => met.includes(k)) : KARNE_METRICS.map(m => m.key);
+  const eskiSicil = selectedSicil, eskiYil = exportYearsList;
+  try {
+    selectedSicil = sicil;
+    exportYearsList = () => yillar.slice();
+    return await hrIndirmeYakala(() => exportSelectedMetricsToExcel(anahtar));
+  } finally { selectedSicil = eskiSicil; exportYearsList = eskiYil; }
+};
+// Takım Lideri Etkisi: kartın başlangıç ayı = önceki ay, bitiş ayı = sonraki ay (Karne'deki iki ay seçimi). Kapsam seçeneği.
+window.HAZIR_RAPOR_URET['tl-etkisi'] = async (secim) => {
+  await hrKarneHazir();
+  const [A, B] = hrKarneAylar(secim);
+  if (!(A < B)) throw new Error('Takım Lideri Etkisi iki ayı karşılaştırır: başlangıç ayı (önceki) bitiş ayından (sonraki) önce olmalı.');
+  if (B - A > 11) throw new Error('İki ay arası en fazla 12 ay olabilir.');
+  const k = String((secim.secenekler || {})['Kapsam'] || '').toLocaleUpperCase('tr-TR');
+  return hrIndirmeYakala(() => exportTleToExcel(A, B, k.includes('DEĞİŞEN')));
+};
+// Personel Raporu (tek): Karne'deki 8 sayfalık rapor (kendi biçim şablonuyla).
+window.HAZIR_RAPOR_SECIM['personel-raporu'] = async () => {
+  await hrKarneHazir();
+  return [{ ad: 'Personel', tur: 'tek', secenekler: hrKarnePersonelSecenek(), varsayilan: '' }];
+};
+window.HAZIR_RAPOR_URET['personel-raporu'] = async (secim) => {
+  await hrKarneHazir();
+  const sicil = hrKarneKisi(secim);
+  const [A, B] = hrKarneAylar(secim);
+  if (B - A > 11) throw new Error('Aralık en fazla 12 ay olabilir.');
+  const { buf } = await prExcelOlustur(sicil, A, B, () => {});
+  return buf;
 };
 // Panel köprüsü: istekleri sırayla üretir (Dashboard'daki ile aynı)
 (function(){
