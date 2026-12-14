@@ -1940,7 +1940,9 @@ function hrMetin(v){
   if (typeof v === 'object'){ if (v.richText) return v.richText.map(t => t.text).join(''); if (v.text) return String(v.text); if (v.result !== undefined) return String(v.result); if (v instanceof Date) return v.toISOString(); }
   return String(v);
 }
-const HR_TOPLAM = /^(GENEL\s+)?(TOPLAM|ORTALAMA)/;
+// Özet satırı: "Toplam…" / "Ortalama…" ile başlayan ya da "… Toplamı" / "… Ortalaması" ile biten ilk hücre
+// (14.12.2026: Aylar Arası Kıyaslama'daki "Lokasyon Ortalaması", "ATİLLA RANA Ortalaması", "Lokasyon Toplamı").
+const HR_TOPLAM = /^(GENEL\s+)?(TOPLAM|ORTALAMA)|\s(TOPLAMI|ORTALAMASI)$/;
 function hrToplamMi(degerler){ const ilk = degerler.find(v => hrMetin(v).trim() !== ''); return !!ilk && HR_TOPLAM.test(hrAnahtar(hrMetin(ilk))); }
 const HR_OP = { greaterThan: '>', lessThan: '<', greaterThanOrEqual: '>=', lessThanOrEqual: '<=', equal: '=', notEqual: '≠', between: 'ARALIK' };
 function hrKosullar(ws, basliklar, tema){
