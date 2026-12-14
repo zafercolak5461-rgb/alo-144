@@ -13332,7 +13332,7 @@ function hrKarneSayfa(wb, ad, basliklar, satirlar){
   satirlar.forEach((r, ri) => r.forEach((v, i) => {
     const c = ws.getCell(ri + 2, i + 1);
     c.value = v === null || v === undefined || v === '' ? null : v;
-    if (typeof v === 'number') c.numFmt = Number.isInteger(v) ? '#,##0' : 'General';
+    if (typeof v === 'number') c.numFmt = asUp(basliklar[i]) === 'SİCİL' ? '0' : Number.isInteger(v) ? '#,##0' : 'General';   // sicilde binlik ayracı yok
   }));
   for (let c = 1; c <= basliklar.length; c++){
     let en = 8;

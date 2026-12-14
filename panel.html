@@ -2161,6 +2161,8 @@ async function hrSablonUygula(buf, s, ek){
         // Şablonun sayı biçimi değerin basamaklarını kırpıyorsa (ör. KKO sayfasından gelen "#,##0" Anket'te 4,9704'ü 5 gösteriyordu,
         // 14.12.2026) programın biçimi kalır: sayı tablodaki haliyle görünür, basamak kesilmez.
         if (typeof v === 'number' && cell.numFmt && hrBicimKirpar(cell.numFmt, v)) cell.numFmt = kf || 'General';
+        // Sicil sayıdır ama binlik ayracı almaz (10828 → "10.828" görünüyordu, 14.12.2026)
+        if (typeof v === 'number' && hrAnahtar(bas[i]) === 'SİCİL') cell.numFmt = '0';
         if (!top){
           const kural = (s.kosullar[hrAnahtar(bas[i])] || []).find(x => hrKuralUyar(x, v));
           if (kural){ cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + kural.d } }; if (kural.y) cell.font = Object.assign({}, cell.font, { color: { argb: 'FF' + kural.y } }); }
