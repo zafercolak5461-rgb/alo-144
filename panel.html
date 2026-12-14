@@ -173,22 +173,34 @@ body:not(.girildi) .cati{ visibility:hidden; }
   font-weight:700; font-size:12.5px; padding:7px 12px; cursor:pointer;
 }
 /* --- Özel durum bitiş uyarısı (Veri Hazırlama > Yoklama > Personel Listesi'nden) --- */
-#ozelUyari{
-  position:fixed; top:14px; right:16px; z-index:55; width:340px; max-width:calc(100vw - 32px);
+#sagUyarilar{ position:fixed; top:14px; right:16px; z-index:55; width:360px; max-width:calc(100vw - 32px);
+  display:flex; flex-direction:column; gap:10px; pointer-events:none; }
+#sagUyarilar > *{ pointer-events:auto; }
+#ozelUyari, #pkUyari{
   background:var(--panel); border:1px solid var(--accent); border-radius:12px;
   box-shadow:0 10px 34px rgba(0,0,0,.5); display:none; font-size:13px;
 }
-#ozelUyari.var{ display:block; }
-#ozelUyari .ou-bas{ display:flex; align-items:center; gap:8px; padding:11px 12px 9px 14px; border-bottom:1px solid var(--line); }
-#ozelUyari .ou-bas b{ flex:1; color:var(--accent); font-size:13px; }
-#ozelUyari .ou-kapat{ background:none; border:none; color:var(--dim); font-size:18px; line-height:1; cursor:pointer; padding:2px 4px; }
-#ozelUyari .ou-kapat:hover{ color:var(--text); }
-#ozelUyari .ou-liste{ max-height:50vh; overflow-y:auto; padding:6px; }
+#ozelUyari.var, #pkUyari.var{ display:block; }
+/* --- Listelerde eksik personel (VARDİYA'da olup Puantaj / Yoklama / Personel Listesi'nde olmayan, 14.12.2026) --- */
+#pkUyari .pk-kisi{ padding:8px 8px 10px; border-bottom:1px solid var(--line); }
+#pkUyari .pk-kisi:last-of-type{ border-bottom:none; }
+#pkUyari .pk-eksik{ margin-top:6px; padding-left:10px; border-left:2px solid var(--accent); }
+#pkUyari .pk-eksik a, #pkUyari .pk-git{ color:var(--accent); text-decoration:none; background:none; border:none; padding:0; font:inherit; font-weight:600; cursor:pointer; text-align:left; }
+#pkUyari .pk-eksik a:hover, #pkUyari .pk-git:hover{ text-decoration:underline; }
+#pkUyari .pk-bilgi{ color:var(--dim); font-size:12px; margin-top:1px; }
+#pkUyari .pk-not{ color:var(--dim); font-size:12px; padding:6px 8px 4px; }
+#pkUyari .pk-yenile{ background:none; border:1px solid var(--line); color:var(--dim); border-radius:6px; font-size:11.5px; padding:2px 7px; cursor:pointer; }
+#pkUyari .pk-yenile:hover{ color:var(--text); }
+#ozelUyari .ou-bas, #pkUyari .ou-bas{ display:flex; align-items:center; gap:8px; padding:11px 12px 9px 14px; border-bottom:1px solid var(--line); }
+#ozelUyari .ou-bas b, #pkUyari .ou-bas b{ flex:1; color:var(--accent); font-size:13px; }
+#ozelUyari .ou-kapat, #pkUyari .ou-kapat{ background:none; border:none; color:var(--dim); font-size:18px; line-height:1; cursor:pointer; padding:2px 4px; }
+#ozelUyari .ou-kapat:hover, #pkUyari .ou-kapat:hover{ color:var(--text); }
+#ozelUyari .ou-liste, #pkUyari .ou-liste{ max-height:50vh; overflow-y:auto; padding:6px; }
 #ozelUyari .ou-kisi{ display:block; width:100%; text-align:left; background:none; border:none; color:var(--text);
   padding:8px 8px; border-radius:8px; cursor:pointer; font:inherit; }
 #ozelUyari .ou-kisi:hover{ background:rgba(232,165,61,.10); }
-#ozelUyari .ou-ad{ font-weight:600; }
-#ozelUyari .ou-alt{ color:var(--dim); font-size:12px; margin-top:2px; }
+#ozelUyari .ou-ad, #pkUyari .ou-ad{ font-weight:600; }
+#ozelUyari .ou-alt, #pkUyari .ou-alt{ color:var(--dim); font-size:12px; margin-top:2px; }
 #ozelUyari .ou-kalan{ color:var(--accent); font-weight:600; }
 /* --- Yetkilendirme ekranı (yalnız Süper Yetkili) --- */
 .ayrac{ height:1px; background:var(--line); margin:12px 18px; }
@@ -446,10 +458,11 @@ html.gorunum-beyaz #girisHata{ color:#B91C1C; }
 /* --- Uyarılar --- */
 html.gorunum-beyaz #uyari{ background:#FFFBEB; border-color:#F59E0B; color:#78350F; box-shadow:0 10px 30px -12px rgba(17,24,39,.3); }
 html.gorunum-beyaz #uyari button{ background:var(--accent); color:#FFFFFF; }
-html.gorunum-beyaz #ozelUyari{ background:#FFFFFF; border-color:#F59E0B; box-shadow:0 18px 40px -16px rgba(17,24,39,.35); }
-html.gorunum-beyaz #ozelUyari .ou-bas{ border-bottom-color:var(--line); }
-html.gorunum-beyaz #ozelUyari .ou-bas b, html.gorunum-beyaz #ozelUyari .ou-kalan{ color:#B45309; }
-html.gorunum-beyaz #ozelUyari .ou-kisi{ color:#111827; }
+html.gorunum-beyaz #ozelUyari, html.gorunum-beyaz #pkUyari{ background:#FFFFFF; border-color:#F59E0B; box-shadow:0 18px 40px -16px rgba(17,24,39,.35); }
+html.gorunum-beyaz #ozelUyari .ou-bas, html.gorunum-beyaz #pkUyari .ou-bas{ border-bottom-color:var(--line); }
+html.gorunum-beyaz #ozelUyari .ou-bas b, html.gorunum-beyaz #ozelUyari .ou-kalan, html.gorunum-beyaz #pkUyari .ou-bas b, html.gorunum-beyaz #pkUyari .pk-eksik a, html.gorunum-beyaz #pkUyari .pk-git{ color:#B45309; }
+html.gorunum-beyaz #ozelUyari .ou-kisi, html.gorunum-beyaz #pkUyari .ou-ad{ color:#111827; }
+html.gorunum-beyaz #pkUyari .pk-eksik{ border-left-color:#F59E0B; }
 html.gorunum-beyaz #ozelUyari .ou-kisi:hover{ background:#FFFBEB; }
 
 /* --- Yetkilendirme ekranı --- */
@@ -493,9 +506,15 @@ html.gorunum-beyaz .alt-grup::before, html.gorunum-beyaz .alt-grup::after{ conte
   <div id="girisHata"></div>
 </div>
 <div id="uyari"><span id="uyariYazi"></span><button id="uyariBtn"></button></div>
+<div id="sagUyarilar">
 <div id="ozelUyari" role="alert">
   <div class="ou-bas"><span>⏳</span><b id="ozelUyariBaslik">Özel durumu bitiyor</b><button class="ou-kapat" id="ozelUyariKapat" title="Kapat">×</button></div>
   <div class="ou-liste" id="ozelUyariListe"></div>
+</div>
+<div id="pkUyari" role="alert">
+  <div class="ou-bas"><span>👤</span><b id="pkUyariBaslik">Listelerde eksik personel</b><button class="pk-yenile" id="pkUyariYenile" title="Listeleri yeniden oku">↻ Kontrol et</button><button class="ou-kapat" id="pkUyariKapat" title="Kapat">×</button></div>
+  <div class="ou-liste" id="pkUyariListe"></div>
+</div>
 </div>
 <div class="cati" id="cati">
   <button id="acBtn" title="Menüyü Göster">☰</button>
@@ -616,7 +635,21 @@ const KOPRU_BEKLEME_MS = 4000;
 const YOKLAMA_SHEET_ID = '1QqUxdK_A2uTjXCwd9BKkf4SKTxlXsJgxpVhZXIvB010';
 const OZEL_UYARI_AYAR = 'Özel Durum Uyarı Günü';
 const OZEL_UYARI_PROGRAM = 'veri';                 // uyarıyı bu programa yetkisi olan görür
-const OZEL_UYARI_SAYFA = 'yoklama:personel';      // kişiye tıklayınca açılan sayfa // program yüklendikten sonra bu süre içinde menü bildirmezse uyarı gösterilir
+const OZEL_UYARI_SAYFA = 'yoklama:personel';
+// Listelerde eksik personel (14.12.2026, yalnız Süper Yetkili): bu ayın VARDİYA sekmesindeki kişiler Sicil ile
+// aşağıdaki listelerde aranır; olmayan için hangi dosyaya / sekmeye neyin girileceği yazılır. Takım liderleri
+// (VARDİYA'nın Takım sütununda lider olarak geçenler) bu listelerde yer almadığı için kontrol dışı. Yalnız okuma.
+const PK_VARDIYA_ID = '1OxOBP7oodSFx7LuRvOmBlmHZx7xWDi32BL_5OZChmQQ';
+const PK_LISTELER = [
+  { ad:'Puantaj referans', id:'1YvcmSZZlyplOGvcQgiOponjszkZJGdnbxVCmYfQxiCA', sekme:'Sayfa1', sicil:'SİCİL',
+    bilgi:'ADI SOYADI, TCKN, SİCİL, UNVAN (unvan diğer satırlardaki yazılışla) — puantaj için' },
+  { ad:'Yoklama Personel Listesi', id: YOKLAMA_SHEET_ID, sekme:'PERSONEL', sicil:'Sicil', panel:['veri', 'yoklama:personel'],
+    panelAd:'Veri Hazırlama › Yoklama › Personel Listesi',
+    bilgi:'Sicil, Tegsoft adı, Ad Soyad, Görev, Takım lideri (varsa Özel durum) — yoklama ve Günlük Veri için' },
+  { ad:'PERSONEL LİSTESİ-OSMANİYE', id:'1dqGIn5ILyMjCOogkc1ucBk7j2iMJI_cj5lX20gjATMI', sekme:'PERSONEL LİSTESİ', sicil:'SİCİL',
+    bilgi:'SİCİL, ADI SOYADI, TAKIM LİDERİ (diğerleri biliniyorsa) — Karne ve Personel Performans için' }
+];
+const PK_AYLAR = ['OCAK','ŞUBAT','MART','NİSAN','MAYIS','HAZİRAN','TEMMUZ','AĞUSTOS','EYLÜL','EKİM','KASIM','ARALIK'];      // kişiye tıklayınca açılan sayfa // program yüklendikten sonra bu süre içinde menü bildirmezse uyarı gösterilir
 
 // Her programın durumu: iframe, gelen alt menü, yüklenme bilgisi
 const durum = {};
@@ -1040,6 +1073,7 @@ function okumaIzniGeldi(resp){
       gorunumGiristeOku();
       if (!adrestenGit()) sonSayfayiAc();
       ozelDurumUyarisi();
+      personelListeKontrolu();
       sendLog('giris');
       if (!cikisKaydiKuruldu){
         cikisKaydiKuruldu = true;
@@ -3056,6 +3090,91 @@ document.getElementById('ozelUyariListe').addEventListener('click', e => {
     geriYukle.id = OZEL_UYARI_PROGRAM; geriYukle.sayfa = OZEL_UYARI_SAYFA;
     programAc(OZEL_UYARI_PROGRAM);
   }
+});
+
+// ===== Listelerde eksik personel =====
+async function pkOku(id, aralik){
+  const r = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(aralik)}`, { headers:{ Authorization:'Bearer ' + oturum.token } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.error) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
+  return d.values || [];
+}
+async function pkDosyaBilgisi(id){
+  const r = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=${encodeURIComponent('properties.title,sheets.properties(sheetId,title)')}`, { headers:{ Authorization:'Bearer ' + oturum.token } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.error) return null;
+  return { ad: d.properties && d.properties.title, sekmeler: (d.sheets || []).map(x => x.properties) };
+}
+const pkSicil = v => String(v == null ? '' : v).replace(/\s+/g, '').replace(/\.0+$/, '');
+const pkAd = v => trBuyuk(v).replace(/\s+/g, ' ');
+const pkBaslik = (bas, ad) => (bas || []).findIndex(h => trBuyuk(h) === trBuyuk(ad));
+// VARDİYA satırları + listelerdeki sicil kümeleri → eksikler (ayrı fonksiyon: sahte veriyle denenebilsin)
+function pkEksikleriBul(vardiya, listeler){
+  const bas = vardiya[0] || [];
+  const cS = pkBaslik(bas, 'Sicil'), cA = pkBaslik(bas, 'Personel'), cT = pkBaslik(bas, 'Takım'), cG = pkBaslik(bas, 'İşe Giriş Tarihi');
+  if (cS < 0) return [];
+  const satirlar = vardiya.slice(1).filter(r => pkSicil(r[cS]));
+  const liderler = new Set(cT < 0 ? [] : satirlar.map(r => pkAd(r[cT])).filter(Boolean));
+  const out = [], gorulen = new Set();
+  satirlar.forEach(r => {
+    const sicil = pkSicil(r[cS]), ad = cA < 0 ? '' : pkAd(r[cA]);
+    if (gorulen.has(sicil) || (ad && liderler.has(ad))) return;
+    gorulen.add(sicil);
+    const eksik = listeler.filter(l => l.siciller && !l.siciller.has(sicil));
+    if (eksik.length) out.push({ sicil, ad, takim: cT < 0 ? '' : pkAd(r[cT]), giris: cG < 0 ? '' : String(r[cG] || '').trim(), eksik });
+  });
+  return out;
+}
+async function personelListeKontrolu(){
+  const kutu = document.getElementById('pkUyari');
+  if (!superMi || !oturum.token) return;
+  try {
+    const b = new Date();
+    let vardiya = null, sekme = '';
+    for (let geri = 0; geri < 2 && !vardiya; geri++){       // bu ayın sekmesi yoksa (ay başı) bir önceki ay
+      const t = new Date(b.getFullYear(), b.getMonth() - geri, 1);
+      sekme = PK_AYLAR[t.getMonth()] + '-' + t.getFullYear();
+      try { vardiya = await pkOku(PK_VARDIYA_ID, `'${sekme}'!A1:D1500`); } catch(e){ vardiya = null; }
+    }
+    if (!vardiya) return;
+    const listeler = await Promise.all(PK_LISTELER.map(async l => {
+      const o = Object.assign({}, l, { siciller: null });
+      try {
+        const [rows, bilgi] = await Promise.all([pkOku(l.id, `'${l.sekme}'!A1:Z5000`), pkDosyaBilgisi(l.id)]);
+        const c = pkBaslik(rows[0], l.sicil);
+        if (c < 0) throw new Error(`"${l.sicil}" başlığı yok`);
+        o.siciller = new Set(rows.slice(1).map(r => pkSicil(r[c])).filter(Boolean));
+        if (bilgi){
+          if (bilgi.ad) o.dosyaAd = bilgi.ad;
+          const sk = bilgi.sekmeler.find(x => x.title === l.sekme);
+          if (sk) o.gid = sk.sheetId;
+        }
+      } catch(e){ o.hata = e.message; }
+      return o;
+    }));
+    const kisiler = pkEksikleriBul(vardiya, listeler);
+    const okunamayan = listeler.filter(l => !l.siciller);
+    if (!kisiler.length && !okunamayan.length){ kutu.classList.remove('var'); return; }
+    document.getElementById('pkUyariBaslik').textContent = kisiler.length ? `${kisiler.length} kişi listelerde eksik` : 'Listeler okunamadı';
+    const link = l => {
+      if (l.panel) return `<button class="pk-git" data-program="${esc(l.panel[0])}" data-sayfa="${esc(l.panel[1])}">Panelden: ${esc(l.panelAd)}</button>`;
+      const url = `https://docs.google.com/spreadsheets/d/${l.id}/edit` + (l.gid != null ? `#gid=${l.gid}` : '');
+      return `<a href="${url}" target="_blank" rel="noopener">${esc(l.dosyaAd || l.ad)} › ${esc(l.sekme)}</a>`;
+    };
+    document.getElementById('pkUyariListe').innerHTML = kisiler.map(k =>
+      `<div class="pk-kisi"><div class="ou-ad">${esc(k.ad)} (${esc(k.sicil)})</div>` +
+      `<div class="ou-alt">${esc(k.takim ? k.takim + ' ekibi' : 'takım yok')}${k.giris ? ' · işe giriş ' + esc(k.giris) : ''}</div>` +
+      k.eksik.map(l => `<div class="pk-eksik">${link(l)}<div class="pk-bilgi">${esc(l.bilgi)}</div></div>`).join('') + '</div>').join('') +
+      `<div class="pk-not">Kaynak: VARDİYA › ${esc(sekme)} (Sicil ile).` +
+      (okunamayan.length ? ` Okunamayan liste: ${okunamayan.map(l => esc(l.ad)).join(', ')}.` : '') + '</div>';
+    kutu.classList.add('var');
+  } catch(e){}
+}
+document.getElementById('pkUyariKapat').addEventListener('click', () => document.getElementById('pkUyari').classList.remove('var'));
+document.getElementById('pkUyariYenile').addEventListener('click', () => { document.getElementById('pkUyariBaslik').textContent = 'Kontrol ediliyor…'; personelListeKontrolu(); });
+document.getElementById('pkUyariListe').addEventListener('click', e => {
+  const b = e.target.closest('.pk-git'); if (!b) return;
+  sayfayaGit(b.dataset.program, b.dataset.sayfa);
 });
 
 window.addEventListener('message', e => {
