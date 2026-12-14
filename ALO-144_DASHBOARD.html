@@ -9214,6 +9214,26 @@ const ppStatusText = document.getElementById('pp-statusText');
 const ppErrorBox = document.getElementById('pp-errorBox');
 const ppRefreshBtn = document.getElementById('pp-refreshBtn');
 
+// Performans sekmesinde sayı olmayan hücrelerin yazısı (Teşekkür'de Evet/Hayır dışı). Sütun sırası fetchPerformansMonth ile aynı.
+const PP_SUTUN = { kko:2, anket:3, rapor:4, gecLogin:5, molaUyum:6, sinav:7, acht:8, saatlikIzin:9, yaziliUyari:10, tesekkur:12, performans:14 };
+function ppYazilar(row){
+  const y = {};
+  Object.entries(PP_SUTUN).forEach(([k, i]) => {
+    const t = String(row[i] == null ? '' : row[i]).trim();
+    if (!t) return;
+    if (k === 'tesekkur'){ if (t !== 'Evet' && t !== 'Hayır') y[k] = t; return; }
+    if (parseNum(t) === null) y[k] = t;
+  });
+  return y;
+}
+// Tablo hücresi: sayı varsa biçimli sayı; yoksa Drive'daki yazı (RAPOR, EĞİTİM…); o da yoksa "—".
+function ppHucreYaz(r, m){
+  const y = r && r.yazi && r.yazi[m.key];
+  if (m.key === 'tesekkur') return y ? y : (r.tesekkur ? 'Evet' : 'Hayır');
+  const v = r[m.key];
+  if ((v === null || v === undefined || isNaN(v)) && y) return y;
+  return formatMetricValuePP(v, m);
+}
 function formatMetricValuePP(v, m){
   if (v === null || v === undefined || isNaN(v)) return '—';
   if (m.type === 'pct'){
@@ -9311,7 +9331,10 @@ async function fetchPerformansMonth(monthInfo){
       // L (index 11) = Yazılı Uyarı Çarpanı - KASITLI ATLANDI
       tesekkur: (row[12] || '').trim() === 'Evet',
       // N (index 13) = Teşekkür Çağrısı Çarpanı - KASITLI ATLANDI
-      performans: parseNum(row[14])
+      performans: parseNum(row[14]),
+      // 14.12.2026: sayı olmayan hücreler (RAPOR, EĞİTİM, DOĞUM İZNİ…) boş görünmesin diye yazıları saklanır;
+      // hesaplara (ortalama, sıralama) yalnız sayılar girer. Teşekkür'de Evet/Hayır dışındaki yazı da burada.
+      yazi: ppYazilar(row)
     });
   });
   return records;
@@ -9666,10 +9689,7 @@ function renderRankingView(){
   head.innerHTML = `<th>Sıra</th><th>Personel</th><th>Takım Lideri</th>` + activeMetrics.map(m => `<th>${m.label}</th>`).join('');
 
   body.innerHTML = sorted.map((r, i) => {
-    const cells = activeMetrics.map(m => {
-      if (m.key === 'tesekkur') return `<td>${r.tesekkur ? 'Evet' : 'Hayır'}</td>`;
-      return `<td>${formatMetricValuePP(r[m.key], m)}</td>`;
-    }).join('');
+    const cells = activeMetrics.map(m => `<td>${ppHucreYaz(r, m)}</td>`).join('');
     return `<tr><td class="date">${i+1}</td><td>${r.personel}</td><td>${r.takim}</td>${cells}</tr>`;
   }).join('');
 
@@ -9754,7 +9774,8 @@ function renderComparisonView(){
     const rows = kisiler.map(k => {
       const perMonth = monthsSorted.map(mk => { const r = k.ay(mk); if (!r) return null; return tesekkur ? (r.tesekkur ? 1 : 0) : (r[m.key] ?? null); });
       const valid = perMonth.filter(v => v !== null && !isNaN(v));
-      return { k, perMonth, ozet: valid.length ? (tesekkur ? valid.reduce((a, b) => a + b, 0) : avg(valid)) : null };
+      const recs = monthsSorted.map(mk => k.ay(mk));
+      return { k, perMonth, recs, ozet: valid.length ? (tesekkur ? valid.reduce((a, b) => a + b, 0) : avg(valid)) : null };
     });
     const dusuk = m.yon === 'dusukIyi';
     rows.sort((a, b) => {
@@ -9766,7 +9787,11 @@ function renderComparisonView(){
     const ozetAd = tesekkur ? 'Toplam' : 'Ortalama';
     const head = `<th>Personel</th><th>Takım Lideri</th>` + monthLabels.map(l => `<th>${l}</th>`).join('') + `<th>${ozetAd}</th>`;
     let body = rows.map(p => {
-      const cells = p.perMonth.map(v => `<td>${ppCmpHucre(m, tesekkur && v !== null ? !!v : v)}</td>`).join('');
+      const cells = p.perMonth.map((v, i) => {
+        const y = p.recs[i] && p.recs[i].yazi && p.recs[i].yazi[m.key];   // RAPOR, EĞİTİM… (Drive'daki yazı)
+        if (y && (tesekkur || v === null || isNaN(v))) return `<td>${y}</td>`;
+        return `<td>${ppCmpHucre(m, tesekkur && v !== null ? !!v : v)}</td>`;
+      }).join('');
       return `<tr><td class="date">${p.k.personel}</td><td>${p.k.takim}</td>${cells}<td style="font-weight:600; color:var(--accent);">${ppCmpOrt(m, p.ozet)}</td></tr>`;
     }).join('');
     const ayOzet = monthsSorted.map((mk, i) => {
@@ -9857,10 +9882,7 @@ function renderPersonCard(){
   const activeMetrics = PP_METRICS.filter(m => selectedMetricsPP.has(m.key));
   document.getElementById('pp-cardTableHead').innerHTML = `<th>Ay</th>` + activeMetrics.map(m => `<th>${m.label}</th>`).join('');
   document.getElementById('pp-cardTableBody').innerHTML = personRecs.map(r => {
-    const cells = activeMetrics.map(m => {
-      if (m.key === 'tesekkur') return `<td>${r.tesekkur ? 'Evet' : 'Hayır'}</td>`;
-      return `<td>${formatMetricValuePP(r[m.key], m)}</td>`;
-    }).join('');
+    const cells = activeMetrics.map(m => `<td>${ppHucreYaz(r, m)}</td>`).join('');
     const monthInfo = AVAILABLE_MONTHS.find(x => x.key === r.ay);
     return `<tr><td class="date">${monthInfo ? monthInfo.label : r.ay}</td>${cells}</tr>`;
   }).join('');
