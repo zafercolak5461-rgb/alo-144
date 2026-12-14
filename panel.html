@@ -2014,6 +2014,15 @@ function hrKosullar(ws, basliklar, tema){
   Object.values(out).forEach(l => l.sort((a, b) => a.p - b.p));
   return out;
 }
+// Sayı biçimi (ör. "#,##0", "0.00", "0.0%") bu değeri ondalık basamak kaybıyla mı gösterir?
+function hrBicimKirpar(bicim, v){
+  const f = String(bicim).split(';')[0].replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '');
+  if (!/[0#]/.test(f) || /[dmyhs]/i.test(f)) return false;          // genel / tarih / süre biçimleri: dokunma
+  const yuzde = f.includes('%'), m = f.match(/\.([0#]+)/), izin = m ? m[1].length : 0;
+  const x = Math.abs(v) * (yuzde ? 100 : 1);
+  let gerek = 0; while (gerek < 10 && Math.abs(Math.round(x * Math.pow(10, gerek)) - x * Math.pow(10, gerek)) > 1e-7) gerek++;
+  return gerek > izin;
+}
 function hrKuralUyar(k, v){
   if (k.op === 'İÇERİR') return !!k.m && v != null && hrAnahtar(hrMetin(v)).includes(hrAnahtar(k.m));   // boş metinli eski kayıt hiçbir hücreyi boyamaz
   if (typeof v !== 'number'){
@@ -2149,6 +2158,9 @@ async function hrSablonUygula(buf, s, ek){
         if (stiller) hrStilUygula(cell, stiller[es[i]]);
         const kf = src.getCell(r, i + 1).numFmt;   // şablon sayı biçimi vermediyse programın biçimi (tarih, süre, %) kalır
         if (kf && kf !== 'General' && (!stiller || !(stiller[es[i]] || {}).n)) cell.numFmt = kf;
+        // Şablonun sayı biçimi değerin basamaklarını kırpıyorsa (ör. KKO sayfasından gelen "#,##0" Anket'te 4,9704'ü 5 gösteriyordu,
+        // 14.12.2026) programın biçimi kalır: sayı tablodaki haliyle görünür, basamak kesilmez.
+        if (typeof v === 'number' && cell.numFmt && hrBicimKirpar(cell.numFmt, v)) cell.numFmt = kf || 'General';
         if (!top){
           const kural = (s.kosullar[hrAnahtar(bas[i])] || []).find(x => hrKuralUyar(x, v));
           if (kural){ cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + kural.d } }; if (kural.y) cell.font = Object.assign({}, cell.font, { color: { argb: 'FF' + kural.y } }); }
