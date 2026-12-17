@@ -11851,6 +11851,7 @@ async function kqTopluExcel(D, aylar){
   const sayfa = (ad, x, y, dikey) => wb.addWorksheet(ad, { views: [{ showGridLines: false, state: 'frozen', xSplit: x, ySplit: y }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .6, bottom: .6, header: .3, footer: .3 } } });
   const AD = { lok: 'LOKASYON ÖZETİ', per: 'PERSONEL ÖZETİ', sir: 'SIRALAMALAR', sis: 'SİSTEMATİK KESİNTİLER', kes: 'KESİNTİLİ ÇAĞRILAR', sif: 'SIFIRLANAN ÇAĞRILAR', veri: 'VERİ' };
   const w1 = sayfa(AD.lok, 0, 2), w2 = sayfa(AD.per, 2, 2), w3 = sayfa(AD.sir, 0, 2), w7 = sayfa(AD.sis, 2, 4), w4 = sayfa(AD.kes, 2, 3), w5 = sayfa(AD.sif, 2, 3), w6 = sayfa(AD.veri, 0, 2);
+  w6.state = 'hidden';   // hesap sayfası; Excel'de sayfa adına sağ tık › Göster ile açılır (Zafer, 17.12.2026)
   // Sütun düzeni: ana başlık (görünür) + alt başlıkları (gruplu, kapalı)
   const sut = []; H.analar.forEach((a, i) => { sut.push({ a, i, alt: null, ad: U(a.ad) }); a.altlar.forEach(x => sut.push({ a, i, alt: x, ad: x.ad })); });
   const NC = sut.length, sabit = ['SİCİL', 'PERSONEL', 'TAKIM LİDERİ', 'AY', 'DEĞERLENDİRME TARİHİ', 'DEĞERLENDİREN', 'PUAN', 'NOT'];
