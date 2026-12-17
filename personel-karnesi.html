@@ -11998,6 +11998,7 @@ async function kqExcelTamamla(buf, plan){
   for (const p of plan){
     const st = (wbx.match(/<sheet [^>]*>/g) || []).find(t => attr(t, 'name') === p.sayfa), rt = (rel.match(/<Relationship [^>]*>/g) || []).find(t => attr(t, 'Id') === attr(st, 'r:id'));
     const yol = 'xl/' + attr(rt, 'Target').replace(/^\/?(xl\/)?/, ''); let x = await oku(yol);
+    x = x.replace(/(<pageSetUpPr[^>]*\/>)(<outlinePr[^>]*\/>)/, '$2$1');   // ExcelJS bu ikisini ters yazıyor; Excel "onarılsın mı" diye soruyordu (17.12.2026)
     if (p.satir) x = x.replace(/<row ([^>]*?)(\/?)>/g, (_, g, s) => { g = g.replace(/\s*collapsed="[^"]*"/, ''); return `<row ${g}${p.satir.includes(+attr(g, 'r')) ? ' collapsed="1"' : ''}${s}>`; });
     if (p.sutun) x = x.replace(/<cols>.*?<\/cols>/s, t => '<cols>' + (t.match(/<col [^>]*>/g) || []).map(c => {
       const temiz = c.replace(/\s*collapsed="[^"]*"/, ''), a = +attr(c, 'min'), b = +attr(c, 'max'); let out = '';
