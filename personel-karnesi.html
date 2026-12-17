@@ -11905,7 +11905,7 @@ const kqYuv = (n, d) => { const c = Math.pow(10, d); return Math.round(n * c + 1
 
 // Excel: Lokasyon Özeti, Personel Özeti, Sıralamalar, Sistematik Kesintiler, Kesintili Çağrılar, Sıfırlanan Çağrılar, VERİ.
 // Özetler formüllü; ilk sayfadaki BAŞLANGIÇ / BİTİŞ listesine göre yeniden hesaplanır. Çağrı listeleri Excel tablosu + dilimleyici.
-async function kqTopluExcel(D, aylar){
+async function kqTopluExcel(D, aylar, birlesik){
   await kqGuncelTakimAl(D);
   const H = kqTopluHesap(D, aylar);
   if (!H.kisiler.length) throw new Error('Seçilen dönemde çalışan personelin değerlendirmesi yok.');
@@ -11920,7 +11920,7 @@ async function kqTopluExcel(D, aylar){
   const GRI = 'FFD9D9D9', ACIK = 'FFF2F2F2', SARI = 'FFFFF2CC', KIRMIZI = 'FFF4B6B6';
   const ince = { style: 'thin', color: { argb: 'FF000000' } }, cerceve = { top: ince, left: ince, bottom: ince, right: ince };
   const kap = new Map();   // aynı biçim nesnesi paylaşılır (binlerce hücre)
-  const S = o => { const key = JSON.stringify(o); if (!kap.has(key)){ const s = { font: { name: 'Arial', size: o.sz || 10, bold: !!o.b }, alignment: { horizontal: o.al || 'center', vertical: 'middle', wrapText: o.sar !== 0, indent: o.gir || undefined } }; if (!o.cizgisiz) s.border = cerceve; if (o.z) s.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.z } }; if (o.f) s.numFmt = o.f; kap.set(key, s); } return kap.get(key); };
+  const S = o => { const key = JSON.stringify(o); if (!kap.has(key)){ const s = { font: Object.assign({ name: 'Arial', size: o.sz || 10, bold: !!o.b }, o.bag ? { color: { argb: 'FF0563C1' }, underline: true } : {}), alignment: { horizontal: o.al || 'center', vertical: 'middle', wrapText: o.sar !== 0, indent: o.gir || undefined } }; if (!o.cizgisiz) s.border = cerceve; if (o.z) s.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.z } }; if (o.f) s.numFmt = o.f; kap.set(key, s); } return kap.get(key); };
   const L = n => { let s = ''; while (n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; } return s; };
   const yaz = (ws, r, c, v, o) => { const x = ws.getCell(r, c); if (v !== undefined) x.value = v; x.style = S(o || {}); return x; };
   const F = (formula, result) => ({ formula, result: result === undefined || result === null ? '' : result });
@@ -11929,15 +11929,19 @@ async function kqTopluExcel(D, aylar){
   const gen = (ws, c1, W) => W.forEach((w, i) => { ws.getColumn(c1 + i).width = w; });
   const YUZDE = '0.0%', yuzde = (ws, ref) => { const a = ref.split(':')[0]; ws.addConditionalFormatting({ ref, rules: [{ type: 'expression', priority: 1, formulae: [`AND(ISNUMBER(${a}),ROUND(${a}*1000,0)=ROUND(${a}*100,0)*10)`], style: { numFmt: '0%' } }] }); };
   const kirmizi = (ws, ref, sifir) => ws.addConditionalFormatting({ ref, rules: [{ type: 'cellIs', operator: sifir ? 'equal' : 'greaterThan', priority: 2, formulae: ['0'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: KIRMIZI } } } }] });
-  const sayfa = (ad, x, y, dikey) => wb.addWorksheet(ad, { views: [{ showGridLines: false, state: 'frozen', xSplit: x, ySplit: y }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .6, bottom: .6, header: .3, footer: .3 } } });
-  const AD = { lok: 'LOKASYON ÖZETİ', per: 'PERSONEL ÖZETİ', sir: 'SIRALAMALAR', sis: 'SİSTEMATİK KESİNTİLER', kes: 'KESİNTİLİ ÇAĞRILAR', sif: 'SIFIRLANAN ÇAĞRILAR', veri: 'VERİ' };
-  const w1 = sayfa(AD.lok, 0, 2), w2 = sayfa(AD.per, 2, 2), w3 = sayfa(AD.sir, 0, 2), w7 = sayfa(AD.sis, 2, 4), w4 = sayfa(AD.kes, 2, 3), w5 = sayfa(AD.sif, 2, 3), w6 = sayfa(AD.veri, 0, 2);
+  const sayfa = (ad, x, y, renk) => wb.addWorksheet(ad, { properties: renk ? { tabColor: { argb: renk } } : {}, views: [{ showGridLines: false, state: 'frozen', xSplit: x, ySplit: y }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .6, bottom: .6, header: .3, footer: .3 } } });
+  // Birleşik dosya (17.12.2026): ÖZET → konu sayfaları → çağrı listeleri; sekme rengi kademeye göre, sayfalar arası bağlantılı.
+  const BR = !!birlesik, R1 = BR ? 'FF1F4E78' : '', R2 = BR ? 'FF548235' : '', R3 = BR ? 'FFC55A11' : '';
+  const AD = { lok: BR ? 'ÖZET' : 'LOKASYON ÖZETİ', deg: 'DEĞERLENDİRİCİLER', per: BR ? 'PERSONEL' : 'PERSONEL ÖZETİ', sir: 'SIRALAMALAR', sis: 'SİSTEMATİK KESİNTİLER', kes: 'KESİNTİLİ ÇAĞRILAR', sif: 'SIFIRLANAN ÇAĞRILAR', veri: 'VERİ' };
+  const w1 = sayfa(AD.lok, 0, 2, R1), w8 = BR ? sayfa(AD.deg, 1, 2, R2) : null, w2 = sayfa(AD.per, 2, 2, R2), w3 = sayfa(AD.sir, 0, 2, R2), w7 = sayfa(AD.sis, 2, 4, R2), w4 = sayfa(AD.kes, 2, 3, R3), w5 = sayfa(AD.sif, 2, 3, R3), w6 = sayfa(AD.veri, 0, 2);
+  const bag = new Map(), bagla = (ws, hucre, sayfaAd, hedef) => { if (!bag.has(ws.name)) bag.set(ws.name, []); bag.get(ws.name).push({ ref: hucre, hedef: `'${sayfaAd}'!${hedef || 'A1'}` }); };
+  const bs = (ws, c2, ilk) => { if (!BR) return ilk || 1; baslik(ws, 1, 1, c2, '← ÖZET', { b: 1, sz: 11, bag: 1 }); bagla(ws, 'A1', AD.lok); return c2 + 1; };   // sol üstte dönüş bağlantısı; sayfa başlığının ilk sütununu döner
   w6.state = 'hidden';   // hesap sayfası; Excel'de sayfa adına sağ tık › Göster ile açılır (Zafer, 17.12.2026)
   // Sütun düzeni: ana başlık (görünür) + alt başlıkları (gruplu, kapalı)
   const sut = []; H.analar.forEach((a, i) => { sut.push({ a, i, alt: null, ad: U(a.ad) }); a.altlar.forEach(x => sut.push({ a, i, alt: x, ad: x.ad })); });
-  const NC = sut.length, sabit = ['SİCİL', 'PERSONEL', 'TAKIM LİDERİ', 'AY', 'DEĞERLENDİRME TARİHİ', 'DEĞERLENDİREN', 'PUAN', 'NOT'];
+  const NC = sut.length, sabit = ['SİCİL', 'PERSONEL', 'TAKIM LİDERİ', 'AY', 'DEĞERLENDİRME TARİHİ', 'DEĞERLENDİREN'].concat(BR ? ['TİP'] : [], ['PUAN', 'NOT']);
   { const gor = new Set(), ek = t => [t.toLocaleUpperCase('tr-TR'), t.toUpperCase()]; const var_ = t => ek(t).some(x => gor.has(x)), koy = t => ek(t).forEach(x => gor.add(x));   // tablo başlıkları tek olmalı
-    sabit.forEach(koy); sut.filter(s => !s.alt).forEach(s => { if (var_(s.ad)) s.ad += ' (BAŞLIK)'; koy(s.ad); });
+    sabit.concat(BR ? ['AYIN TAKIM LİDERİ'] : []).forEach(koy); sut.filter(s => !s.alt).forEach(s => { if (var_(s.ad)) s.ad += ' (BAŞLIK)'; koy(s.ad); });
     sut.filter(s => s.alt).forEach(s => { let t = s.ad, n = 2; if (var_(t)) t = `${s.ad} – ${s.a.ad}`; while (var_(t)) t = `${s.ad} ${n++}`; s.ad = t; koy(t); }); }
   const grupla = (ws, ilk) => sut.forEach((s, j) => { const c = ws.getColumn(ilk + j); c.width = s.alt ? 14 : 14.5; if (s.alt){ c.outlineLevel = 1; c.hidden = true; } });
   const deger = (c, s) => (s.alt ? c.alt.get(s.alt.key) : c.ana.get(s.a.ad));
@@ -11946,30 +11950,30 @@ async function kqTopluExcel(D, aylar){
   const notH = (t, w) => Math.min(400, 13 * Math.max(1, Math.ceil(t.length / w)) + 5);
   const BANT = 100;
   // ---- KESİNTİLİ ÇAĞRILAR
-  const KF = 8, NK = KF + NC, kIlk = 4, kSon = 3 + Math.max(1, H.kes.length);
-  baslik(w4, 1, 1, NK, `PUAN KESİLEN ÇAĞRILAR – ${donem}`); w4.getRow(2).height = BANT;
+  const KF = BR ? 9 : 8, PK = BR ? 'H' : 'G', NK = KF + NC, NKT = NK + (BR ? 1 : 0), tip = k => k.tl ? 'TL' : 'KALİTE', kIlk = 4, kSon = 3 + Math.max(1, H.kes.length);
+  baslik(w4, 1, bs(w4, 2), NK, `PUAN KESİLEN ÇAĞRILAR – ${donem}`); w4.getRow(2).height = BANT;
   const tabloYap = (ws, ad, basliklar, satirlar) => ws.addTable({ name: ad, ref: 'A3', headerRow: true, style: { theme: null, showRowStripes: false }, columns: basliklar.map(n => ({ name: n, filterButton: true })), rows: satirlar.length ? satirlar : [basliklar.map(() => null)] });
-  const kBas = sabit.slice(0, 7).concat(sut.map(s => s.ad), ['NOT']);
+  const kBas = sabit.slice(0, -1).concat(sut.map(s => s.ad), ['NOT'], BR ? ['AYIN TAKIM LİDERİ'] : []);
   const sicil = s => asNum(s) === null ? s : asNum(s);
-  tabloYap(w4, 'KesintiliCagrilar', kBas, H.kes.map(c => [sicil(c.p.sicil), c.p.ad, c.tl, ayDilim(c.k.ay), tarih(c.k), c.k.ev, c.k.skor].concat(sut.map(s => { const v = deger(c, s); return v === undefined ? null : v; }), [not(c.k)])));
+  tabloYap(w4, 'KesintiliCagrilar', kBas, H.kes.map(c => [sicil(c.p.sicil), c.p.ad, c.tl, ayDilim(c.k.ay), tarih(c.k), c.k.ev].concat(BR ? [tip(c.k)] : [], [c.k.skor], sut.map(s => { const v = deger(c, s); return v === undefined ? null : v; }), [not(c.k)], BR ? [kqTakim(D, c.k.ay, c.k.sicil)] : [])));
   kBas.forEach((_, i) => { const s = sut[i + 1 - KF]; w4.getCell(3, i + 1).style = S(s && s.alt ? { z: ACIK, sz: 9 } : { b: 1, z: GRI }); }); w4.getRow(3).height = 66;
-  for (let r = kIlk; r <= kSon; r++){ const row = w4.getRow(r); for (let c = 1; c <= NK; c++) row.getCell(c).style = S(c === 2 || c === NK ? { al: 'left' } : c === 5 ? { f: 'dd.mm.yyyy' } : {}); const c0 = H.kes[r - kIlk]; row.height = c0 ? notH(not(c0.k), 88) : 18; }
-  gen(w4, 1, [9, 25, 19, 16, 17, 25, 8]); grupla(w4, KF); w4.getColumn(NK).width = 85; w4.pageSetup.printTitlesRow = '3:3';
-  kirmizi(w4, `G${kIlk}:G${kSon}`, true);
+  for (let r = kIlk; r <= kSon; r++){ const row = w4.getRow(r); for (let c = 1; c <= NKT; c++) row.getCell(c).style = S(c === 2 || c === NK ? { al: 'left' } : c === 5 ? { f: 'dd.mm.yyyy' } : {}); const c0 = H.kes[r - kIlk]; row.height = c0 ? notH(not(c0.k), 88) : 18; }
+  gen(w4, 1, [9, 25, 19, 16, 17, 25].concat(BR ? [10] : [], [8])); grupla(w4, KF); w4.getColumn(NK).width = 85; if (BR) w4.getColumn(NKT).hidden = true; w4.pageSetup.printTitlesRow = '3:3';
+  kirmizi(w4, `${PK}${kIlk}:${PK}${kSon}`, true);
   const RK = c => `'${AD.kes}'!$${c}$${kIlk}:$${c}$${kSon}`, TAR = `${RK('E')},">="&BASLANGIC,${RK('E')},"<="&BITIS`;
   // ---- SIFIRLANAN ÇAĞRILAR
-  const sf = H.kes.filter(c => c.k.skor === 0), sBas = ['SİCİL', 'PERSONEL', 'TAKIM LİDERİ', 'AY', 'DEĞERLENDİRME TARİHİ', 'DEĞERLENDİREN', 'SIFIRLAMA NEDENİ', 'NOT'], sSon = 3 + Math.max(1, sf.length);
-  baslik(w5, 1, 1, 8, `SIFIRLANAN ÇAĞRILAR – ${donem}`); w5.getRow(2).height = BANT;
-  tabloYap(w5, 'SifirlananCagrilar', sBas, sf.map(c => [sicil(c.p.sicil), c.p.ad, c.tl, ayDilim(c.k.ay), tarih(c.k), c.k.ev, kqSifNeden(c.k), not(c.k)]));
-  for (let c = 1; c <= 8; c++) w5.getCell(3, c).style = S({ b: 1, z: GRI }); w5.getRow(3).height = 36;
-  for (let r = 4; r <= sSon; r++){ const row = w5.getRow(r); for (let c = 1; c <= 8; c++) row.getCell(c).style = S(c === 2 || c === 8 ? { al: 'left' } : c === 5 ? { f: 'dd.mm.yyyy' } : {}); const c0 = sf[r - 4]; row.height = c0 ? Math.max(notH(not(c0.k), 88), notH(kqSifNeden(c0.k), 30)) : 18; }
-  gen(w5, 1, [9, 25, 19, 16, 17, 25, 30, 85]); w5.pageSetup.printTitlesRow = '3:3';
+  const sf = H.kes.filter(c => c.k.skor === 0), sBas = ['SİCİL', 'PERSONEL', 'TAKIM LİDERİ', 'AY', 'DEĞERLENDİRME TARİHİ', 'DEĞERLENDİREN'].concat(BR ? ['TİP'] : [], ['SIFIRLAMA NEDENİ', 'NOT']), NS = sBas.length, sSon = 3 + Math.max(1, sf.length);
+  baslik(w5, 1, bs(w5, 2), NS, `SIFIRLANAN ÇAĞRILAR – ${donem}`); w5.getRow(2).height = BANT;
+  tabloYap(w5, 'SifirlananCagrilar', sBas, sf.map(c => [sicil(c.p.sicil), c.p.ad, c.tl, ayDilim(c.k.ay), tarih(c.k), c.k.ev].concat(BR ? [tip(c.k)] : [], [kqSifNeden(c.k), not(c.k)])));
+  for (let c = 1; c <= NS; c++) w5.getCell(3, c).style = S({ b: 1, z: GRI }); w5.getRow(3).height = 36;
+  for (let r = 4; r <= sSon; r++){ const row = w5.getRow(r); for (let c = 1; c <= NS; c++) row.getCell(c).style = S(c === 2 || c === NS ? { al: 'left' } : c === 5 ? { f: 'dd.mm.yyyy' } : {}); const c0 = sf[r - 4]; row.height = c0 ? Math.max(notH(not(c0.k), 88), notH(kqSifNeden(c0.k), 30)) : 18; }
+  gen(w5, 1, [9, 25, 19, 16, 17, 25].concat(BR ? [10] : [], [30, 85])); w5.pageSetup.printTitlesRow = '3:3';
   // ---- VERİ: ay listesi, seçilen dönem, kişi × ay dinlenen çağrı, sıralama ve sistematik hesapları
   const a = 3, b = 2 + NP, mS = 2 + NA, V = (c, r1, r2) => `'${AD.veri}'!$${c}$${r1}:$${c}$${r2}`;
   baslik(w6, 1, 1, 3, 'AYLAR'); bas(w6, 2, 1, ['AY', 'İLK GÜN', 'SON GÜN'], 44);
   aylar.forEach((m, i) => { yaz(w6, 3 + i, 1, ayBuyuk(m), {}); yaz(w6, 3 + i, 2, gun1(m), { f: 'dd.mm.yyyy' }); yaz(w6, 3 + i, 3, gunSon(m), { f: 'dd.mm.yyyy' }); });
   baslik(w6, 1, 5, 6, 'SEÇİLEN DÖNEM');
-  const m1 = `MATCH('${AD.lok}'!$C$2,$A$3:$A$${mS},0)`, m2 = `MATCH('${AD.lok}'!$F$2,$A$3:$A$${mS},0)`;
+  const m1 = `MATCH('${AD.lok}'!${BR ? '$B$2' : '$C$2'},$A$3:$A$${mS},0)`, m2 = `MATCH('${AD.lok}'!${BR ? '$E$2' : '$F$2'},$A$3:$A$${mS},0)`;
   [['BAŞLANGIÇ', F(`INDEX($B$3:$B$${mS},MIN(${m1},${m2}))`, gun1(aylar[0])), 'dd.mm.yyyy'], ['BİTİŞ', F(`INDEX($C$3:$C$${mS},MAX(${m1},${m2}))`, gunSon(aylar[NA - 1])), 'dd.mm.yyyy'],
    ['DÖNEM', F(`IF(${m1}=${m2},INDEX($A$3:$A$${mS},${m1}),INDEX($A$3:$A$${mS},MIN(${m1},${m2}))&" – "&INDEX($A$3:$A$${mS},MAX(${m1},${m2})))`, donem)]].forEach((x, i) => { yaz(w6, 2 + i, 5, x[0], { b: 1, z: GRI }); yaz(w6, 2 + i, 6, x[1], x[2] ? { f: x[2] } : {}); });
   [['BASLANGIC', '$F$2'], ['BITIS', '$F$3'], ['DONEM', '$F$4']].forEach(([n, c]) => wb.definedNames.add(`'${AD.veri}'!${c}`, n));
@@ -11979,7 +11983,7 @@ async function kqTopluExcel(D, aylar){
   P.forEach((p, i) => { yaz(w6, a + i, VF, sicil(p.sicil), {}); yaz(w6, a + i, VF + 1, p.ad, { al: 'left' }); aylar.forEach((m, j) => yaz(w6, a + i, VF + 2 + j, p.ay.get(m) || 0, {})); });
   // ---- PERSONEL ÖZETİ
   const BF = 11, SK = BF + NC, t = b + 1, anaC = []; sut.forEach((s, j) => { if (!s.alt) anaC.push(L(BF + j)); });
-  baslik(w2, 1, 1, 10, F('"PERSONEL ÇAĞRI KALİTE ÖZETİ – "&DONEM', `PERSONEL ÇAĞRI KALİTE ÖZETİ – ${donem}`)); baslik(w2, 1, BF, SK, 'KESİNTİ ALDIĞI ÇAĞRI SAYISI');
+  baslik(w2, 1, bs(w2, 2), 10, F('"PERSONEL ÇAĞRI KALİTE ÖZETİ – "&DONEM', `PERSONEL ÇAĞRI KALİTE ÖZETİ – ${donem}`)); baslik(w2, 1, BF, SK, 'KESİNTİ ALDIĞI ÇAĞRI SAYISI');
   bas(w2, 2, 1, ['SİCİL', 'PERSONEL', 'TAKIM LİDERİ', 'DİNLENEN ÇAĞRI', '100 ALAN ÇAĞRI', '100 ORANI', 'KESİNTİLİ ÇAĞRI', 'KESİNTİ ORANI', 'SIFIRLANAN ÇAĞRI', 'ORTALAMA PUAN'], 66);
   sut.forEach((s, j) => yaz(w2, 2, BF + j, s.ad, s.alt ? { z: ACIK, sz: 9 } : { b: 1, z: GRI })); yaz(w2, 2, SK, 'EN SIK KESİNTİ', { b: 1, z: GRI });
   const enSikF = r => { const mx = `MAX(${anaC.map(c => c + r).join(',')})`; let f = '""'; anaC.slice().reverse().forEach(c => { f = `IF(${c}${r}=${mx},${c}$2,${f})`; }); return anaC.length ? `IF(${mx}=0,"",${f})` : '""'; };
@@ -11988,15 +11992,15 @@ async function kqTopluExcel(D, aylar){
     const r = a + i, VS = V(L(VF), a, b), VH = `'${AD.veri}'!$${vA}$2:$${vB}$2`;
     [sicil(p.sicil), p.ad, p.tl,
       F(`SUMIFS(INDEX('${AD.veri}'!$${vA}$${a}:$${vB}$${b},MATCH(A${r},${VS},0),0),${VH},">="&BASLANGIC,${VH},"<="&BITIS)`, p.n), F(`D${r}-G${r}`, p.n - p.kes), F(`IF(D${r}=0,"",E${r}/D${r})`, (p.n - p.kes) / p.n),
-      F(`COUNTIFS(${RK('A')},$A${r},${TAR})`, p.kes), F(`IF(D${r}=0,"",G${r}/D${r})`, p.kes / p.n), F(`COUNTIFS(${RK('A')},$A${r},${RK('G')},0,${TAR})`, p.sif),
-      F(`IF(D${r}=0,"",ROUND((E${r}*100+SUMIFS(${RK('G')},${RK('A')},$A${r},${TAR}))/D${r},2))`, kqYuv(p.puan / p.n, 2))]
+      F(`COUNTIFS(${RK('A')},$A${r},${TAR})`, p.kes), F(`IF(D${r}=0,"",G${r}/D${r})`, p.kes / p.n), F(`COUNTIFS(${RK('A')},$A${r},${RK(PK)},0,${TAR})`, p.sif),
+      F(`IF(D${r}=0,"",ROUND((E${r}*100+SUMIFS(${RK(PK)},${RK('A')},$A${r},${TAR}))/D${r},2))`, kqYuv(p.puan / p.n, 2))]
       .forEach((v, j) => yaz(w2, r, j + 1, v, j === 1 ? { al: 'left' } : j === 5 || j === 7 ? { f: YUZDE } : {}));
     sut.forEach((s, j) => yaz(w2, r, BF + j, F(`COUNTIFS(${RK('A')},$A${r},${RK(L(KF + j))},">0",${TAR})`, kisiDeger(p, s).n), s.alt ? { z: ACIK } : {}));
     yaz(w2, r, SK, F(enSikF(r), H.enSik(H.analar.map(x => [anaAd.get(x.ad), (p.ana.get(x.ad) || { n: 0 }).n]))), {}); w2.getRow(r).height = 18;
   });
   const SM = (c, v) => F(`SUM(${c}${a}:${c}${b})`, v), T = H.T, G = { b: 1, z: GRI }, GY = { b: 1, z: GRI, f: YUZDE };
   const lokTop = sut.map(s => s.alt ? H.topla('alt', s.alt.key) : H.topla('ana', s.a.ad));
-  ['LOKASYON', undefined, undefined, SM('D', T.n), SM('E', T.n - T.kes), F(`IF(D${t}=0,"",E${t}/D${t})`, (T.n - T.kes) / T.n), SM('G', T.kes), F(`IF(D${t}=0,"",G${t}/D${t})`, T.kes / T.n), SM('I', T.sif), F(`IF(D${t}=0,"",ROUND((E${t}*100+SUMIFS(${RK('G')},${TAR}))/D${t},2))`, kqYuv(T.puan / T.n, 2))]
+  ['LOKASYON', undefined, undefined, SM('D', T.n), SM('E', T.n - T.kes), F(`IF(D${t}=0,"",E${t}/D${t})`, (T.n - T.kes) / T.n), SM('G', T.kes), F(`IF(D${t}=0,"",G${t}/D${t})`, T.kes / T.n), SM('I', T.sif), F(`IF(D${t}=0,"",ROUND((E${t}*100+SUMIFS(${RK(PK)},${TAR}))/D${t},2))`, kqYuv(T.puan / T.n, 2))]
     .forEach((v, j) => yaz(w2, t, j + 1, v, j === 5 || j === 7 ? GY : G));
   sut.forEach((s, j) => yaz(w2, t, BF + j, SM(L(BF + j), lokTop[j].n), G)); yaz(w2, t, SK, F(enSikF(t), H.enSik(H.analar.map(x => [anaAd.get(x.ad), H.topla('ana', x.ad).n]))), G);
   w2.mergeCells(t, 1, t, 3); w2.getRow(t).height = 20; yuzde(w2, `F${a}:F${t}`); yuzde(w2, `H${a}:H${t}`); kirmizi(w2, `I${a}:I${b}`);
@@ -12004,6 +12008,8 @@ async function kqTopluExcel(D, aylar){
   const Q = `'${AD.per}'!`, QR = c => `${Q}$${c}$${a}:$${c}$${b}`;
   // ---- LOKASYON ÖZETİ
   w1.properties.outlineProperties = { summaryBelow: false, summaryRight: false }; [w2, w4].forEach(w => { w.properties.outlineProperties = { summaryBelow: true, summaryRight: false }; });
+  const acilir1 = []; let acilir8 = [];
+  if (!BR){
   baslik(w1, 1, 1, 7, F('"LOKASYON ÇAĞRI KALİTE ÖZETİ – "&DONEM', `LOKASYON ÇAĞRI KALİTE ÖZETİ – ${donem}`));
   [[1, 2, 'BAŞLANGIÇ', GRI], [3, 3, ayBuyuk(aylar[0]), SARI], [4, 5, 'BİTİŞ', GRI], [6, 7, ayBuyuk(aylar[NA - 1]), SARI]].forEach(([c1, c2, v, z]) => baslik(w1, 2, c1, c2, v, { b: 1, sz: 11, z })); w1.getRow(2).height = 24;
   ['C2', 'F2'].forEach(c => { w1.getCell(c).dataValidation = { type: 'list', allowBlank: false, showErrorMessage: true, errorTitle: 'AY', error: 'Listeden bir ay seçin.', formulae: [`'${AD.veri}'!$A$3:$A$${mS}`] }; });
@@ -12014,19 +12020,20 @@ async function kqTopluExcel(D, aylar){
   const satir1 = (r, ad, v, tip) => { for (let c = 1; c <= 7; c++) yaz(w1, r, c, undefined, tip === 'bas' ? { b: 1, z: GRI } : Object.assign({}, tip === 'alt' ? { z: ACIK } : c === 1 ? { b: 1 } : {}, c === 1 ? { al: 'left', gir: tip === 'alt' ? 2 : 0 } : {}, c === 4 ? { f: YUZDE } : {})); w1.mergeCells(r, 1, r, 2); w1.getCell(r, 1).value = ad; v.forEach((x, i) => { w1.getCell(r, 3 + i).value = x; }); w1.getRow(r).height = tip === 'bas' ? 34 : tip === 'alt' ? 16 : 20; };
   satir1(8, 'BAŞLIK', ['KESİNTİLİ ÇAĞRI', 'DİNLENENE ORANI', 'TOPLAM PUAN KAYBI', 'ÇAĞRI BAŞI PUAN KAYBI', 'KESİNTİ ALAN PERSONEL'], 'bas');
   const deg1 = (r, c, z, pf) => [F(`${Q}${c}${t}`, z.n), F(`IF($B$5=0,0,C${r}/$B$5)`, z.n / T.n), F(pf, z.puan), F(`IF(C${r}=0,0,ROUND(E${r}/C${r},1))`, z.n ? kqYuv(z.puan / z.n, 1) : 0), F(`COUNTIF(${QR(c)},">0")`, z.kisi)];
-  const acilir1 = []; let r1 = 8;
+  let r1 = 8;
   sut.forEach((s, j) => { r1++; satir1(r1, s.alt ? s.ad : s.a.ad, deg1(r1, L(BF + j), lokTop[j], `SUMIFS(${RK(L(KF + j))},${TAR})`), s.alt ? 'alt' : 'ana'); if (s.alt){ w1.getRow(r1).outlineLevel = 1; w1.getRow(r1).hidden = true; } else if (s.a.altlar.length) acilir1.push(r1); });
   r1++; satir1(r1, 'Sıfırlanan çağrı', deg1(r1, 'I', { n: T.sif, puan: T.sif * 100, kisi: P.filter(p => p.sif).length }, `C${r1}*100`), 'ana'); yuzde(w1, `D9:D${r1}`); gen(w1, 1, [24, 24, 18, 18, 18, 18, 18]);
+  }
   // ---- SIRALAMALAR (eşitlikte: dinlenen çağrısı çok olan, sonra ad sırası)
   const SV = VF + NA + 3, sirAna = sut.map((s, j) => ({ s, j })).filter(x => !x.s.alt && x.s.a.ad !== KQ_DIGER), NS6 = sirAna.length;
   baslik(w6, 1, SV, SV + NS6, 'SIRALAMA HESABI'); bas(w6, 2, SV, ['100 ORANI'].concat(sirAna.map(x => x.s.ad)), 44);
   const anh = (p, i) => (p.n - p.kes) / p.n + p.n / 1e7 - (a + i) / 1e10;
   P.forEach((p, i) => { const r = a + i; yaz(w6, r, SV, F(`IF(${Q}D${r}=0,-1,${Q}F${r}+${Q}D${r}/10000000-ROW()/10000000000)`, anh(p, i)), { f: '0.000' }); sirAna.forEach((x, q) => yaz(w6, r, SV + 1 + q, F(`${Q}${L(BF + x.j)}${r}-ROW()/1000000`, kisiDeger(p, x.s).n - r / 1e6), { f: '0' })); });
-  baslik(w3, 1, 1, 5, F('"100 ORANI SIRALAMASI – "&DONEM', `100 ORANI SIRALAMASI – ${donem}`)); bas(w3, 2, 1, ['SIRA', 'PERSONEL', 'DİNLENEN ÇAĞRI', '100 ALAN ÇAĞRI', '100 ORANI'], 42); w3.getRow(1).height = 34;
+  baslik(w3, 1, bs(w3, 1), 5, F('"100 ORANI SIRALAMASI – "&DONEM', `100 ORANI SIRALAMASI – ${donem}`)); bas(w3, 2, 1, ['SIRA', 'PERSONEL', 'DİNLENEN ÇAĞRI', '100 ALAN ÇAĞRI', '100 ORANI'], 42); w3.getRow(1).height = 34;
   const HK = c => V(c, a, b), sv = L(SV), sirali = P.map((p, i) => [p, anh(p, i)]).sort((x, y) => y[1] - x[1]).map(x => x[0]);
   sirali.forEach((p, k) => { const r = 3 + k, B = `LARGE(${HK(sv)},${k + 1})`, g = (c, v) => F(`IF(${B}<0,"",INDEX(${QR(c)},MATCH(${B},${HK(sv)},0)))`, v);
     [k + 1, g('B', p.ad), g('D', p.n), g('E', p.n - p.kes), g('F', (p.n - p.kes) / p.n)].forEach((v, j) => yaz(w3, r, j + 1, v, j === 1 ? { al: 'left' } : j === 4 ? { f: YUZDE } : {})); w3.getRow(r).height = 18; });
-  yuzde(w3, `E3:E${2 + NP}`); gen(w3, 1, [7, 27, 11, 10, 9, 3]);
+  yuzde(w3, `E3:E${2 + NP}`); gen(w3, 1, [BR ? 10 : 7, 27, 11, 10, 9, 3]);
   if (NS6){
     baslik(w3, 1, 7, 6 + 2 * NS6, F('"BAŞLIKLARA GÖRE EN ÇOK KESİNTİ ALANLAR (KESİNTİLİ ÇAĞRI SAYISI) – "&DONEM', `BAŞLIKLARA GÖRE EN ÇOK KESİNTİ ALANLAR (KESİNTİLİ ÇAĞRI SAYISI) – ${donem}`)); w3.getRow(1).height = 34;
     sirAna.forEach((x, q) => { const c = 7 + 2 * q, h = L(SV + 1 + q); [0, 1].forEach(z => yaz(w3, 2, c + z, undefined, { b: 1, z: GRI })); w3.mergeCells(2, c, 2, c + 1); w3.getCell(2, c).value = x.s.ad;
@@ -12036,7 +12043,7 @@ async function kqTopluExcel(D, aylar){
   }
   // ---- SİSTEMATİK KESİNTİLER (sınır: ÇAĞRI KALİTE › AYARLAR; Excel'de sarı hücrelerden değişir)
   const X = SV + NS6 + 2, ST = H.sist, NX = ST.length, x1 = 3, x2 = 2 + NX, cA = L(X + 4), cB = L(X + 3 + NA), [cT, cU, cP, cK, cY] = [0, 1, 2, 3, 4].map(z => L(X + 4 + NA + z)), NG = 7 + NA;
-  baslik(w7, 1, 1, NG, F('"SİSTEMATİK PUAN KESİNTİLERİ – "&DONEM', `SİSTEMATİK PUAN KESİNTİLERİ – ${donem}`));
+  baslik(w7, 1, bs(w7, 2), NG, F('"SİSTEMATİK PUAN KESİNTİLERİ – "&DONEM', `SİSTEMATİK PUAN KESİNTİLERİ – ${donem}`));
   [[1, 3, 'EN AZ KAÇ AYDA', GRI], [4, 4, D.sisAy, SARI], [5, 6, 'EN AZ KAÇ KESİNTİ', GRI], [7, 7, D.sisN, SARI]].forEach(([c1, c2, v, z]) => baslik(w7, 2, c1, c2, v, { b: 1, sz: 11, z })); w7.getRow(2).height = 24;
   ['D2', 'G2'].forEach(c => { w7.getCell(c).dataValidation = { type: 'whole', operator: 'between', allowBlank: false, showErrorMessage: true, errorTitle: 'SINIR', error: '1 ile 99 arasında bir sayı girin.', formulae: [1, 99] }; });
   bas(w7, 4, 1, ['SIRA', 'PERSONEL', 'TAKIM LİDERİ', 'BAŞLIK', 'KAÇ AYDA', 'KESİNTİLİ ÇAĞRI', 'PUAN KAYBI'].concat(aylar.map(ayAd)), 36);
@@ -12061,21 +12068,91 @@ async function kqTopluExcel(D, aylar){
     gen(w6, X, [9, 27, 19, 29]);
   }
   gen(w6, 1, [17, 13, 13, 3, 14, 32, 3]); gen(w6, VF, [9, 27]);
+  if (BR){
+    // ---- VERİ: bütün dinlenen çağrılar (değerlendirici ve Kalite / TL hesapları)
+    const C = X + 10 + NA, N6 = H.R.length, vR = (z, r1, r2) => `'${AD.veri}'!$${L(C + z)}$${r1 || 3}:$${L(C + z)}$${r2 || 2 + N6}`, [cE, cTip, cTL, cTr, cPu] = [0, 1, 2, 3, 4].map(z => vR(z));
+    bas(w6, 2, C, ['DEĞERLENDİREN', 'TİP', 'AYIN TAKIM LİDERİ', 'TARİH', 'PUAN'], 44); gen(w6, C, [25, 10, 22, 12, 8]);
+    H.R.forEach((k, i) => [k.ev, tip(k), kqTakim(D, k.ay, k.sicil), tarih(k), k.skor].forEach((v, j) => yaz(w6, 3 + i, C + j, v, j === 3 ? { f: 'dd.mm.yyyy' } : {})));
+    const VT = `${cTr},">="&BASLANGIC,${cTr},"<="&BITIS`, esik = Math.min(D.minDeg, 20 * NA), sap = D.sapma / 100;
+    yaz(w6, 5, 5, 'RENK İÇİN EN AZ ÇAĞRI', { b: 1, z: GRI }); yaz(w6, 5, 6, F(`MIN(${D.minDeg},20*((YEAR($F$3)-YEAR($F$2))*12+MONTH($F$3)-MONTH($F$2)+1))`, esik), {}); wb.definedNames.add(`'${AD.veri}'!$F$5`, 'ENAZ_CAGRI');
+    const kesK = new Map(H.kes.map(c => [c.k, c])), kesAl = (k, s) => { const c = kesK.get(k), v = c && deger(c, s); return v > 0; };
+    const hes = A => { const n = A.length, sif = A.filter(k => k.skor === 0).length; return { n, ort: n ? kqYuv(A.reduce((x, k) => x + k.skor, 0) / n, 2) : '', p: n ? A.filter(k => k.skor >= 100).length / n : '', sif, sifO: n ? sif / n : '', o: sut.map(s => n ? A.filter(k => kesAl(k, s)).length / n : '') }; };
+    const tirnak = t => `"${String(t).replace(/"/g, '""')}"`, renk = (ws, ref, rules) => ws.addConditionalFormatting({ ref, rules: rules.map(([fo, z], i) => ({ type: 'expression', priority: 2 + i, formulae: [fo], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: z } } } })) }), MAVI = 'FFBDD7EE';
+    // ---- DEĞERLENDİRİCİLER: satırda değerlendirici, altında kapalı karşılaştırma satırı (TL: o ay ekibini dinleyen kalite; kalite: diğer kaliteciler)
+    const DF = 8, DS = DF + NC - 1, satir8 = {}; let r8 = 3;
+    baslik(w8, 1, bs(w8, 1), 7, F('"DEĞERLENDİRİCİLER – "&DONEM', `DEĞERLENDİRİCİLER – ${donem}`)); baslik(w8, 1, DF, DS, 'KESİNTİ YAPTIĞI ÇAĞRILARIN ORANI');
+    bas(w8, 2, 1, ['DEĞERLENDİREN', 'TİP', 'DİNLEDİĞİ ÇAĞRI', 'VERDİĞİ ORTALAMA PUAN', '100 VERME ORANI', 'SIFIRLADIĞI ÇAĞRI', 'SIFIRLAMA ORANI'], 66);
+    sut.forEach((s, j) => yaz(w8, 2, DF + j, s.ad, s.alt ? { z: ACIK, sz: 9 } : { b: 1, z: GRI }));
+    // ölçütler: [VERİ ölçütü, KESİNTİLİ ÇAĞRILAR ölçütü]; cik = çıkarılacak küme
+    const yaz8 = (ad, tp, o, cik, H8, tur) => {
+      const r = r8, st = tur === 'top' ? { b: 1, z: GRI } : tur === 'kar' ? { z: ACIK } : {};
+      const fark = (fn) => cik ? `(${fn(o)}-${fn(cik)})` : fn(o), say = ek => fark(q => `COUNTIFS(${q[0]},${ek || ''}${VT})`), kesS = ek => fark(q => `COUNTIFS(${q[1]},${ek}${TAR})`);
+      [ad, tp, F(say(), H8.n), F(`IF(C${r}=0,"",ROUND(${fark(q => `SUMIFS(${cPu},${q[0]},${VT})`)}/C${r},2))`, H8.ort), F(`IF(C${r}=0,"",${say(`${cPu},">=100",`)}/C${r})`, H8.p), F(kesS(`${RK(PK)},0,`), H8.sif), F(`IF(C${r}=0,"",F${r}/C${r})`, H8.sifO)]
+        .forEach((v, j) => yaz(w8, r, j + 1, v, Object.assign({}, st, j === 0 ? { al: 'left', gir: tur === 'kar' ? 1 : 0 } : j === 4 || j === 6 ? { f: YUZDE } : {})));
+      sut.forEach((s, j) => yaz(w8, r, DF + j, F(`IF($C${r}=0,"",${kesS(`${RK(L(KF + j))},">0",`)}/$C${r})`, H8.o[j]), Object.assign({ f: YUZDE }, st, s.alt && !st.z ? { z: ACIK } : {})));
+      const row = w8.getRow(r); row.height = 19; if (tur === 'kar'){ row.outlineLevel = 1; row.hidden = true; } r8++; return r;
+    };
+    ['TL', 'KALİTE'].forEach(tp => {
+      const A = H.R.filter(k => tip(k) === tp), tum = [`${cTip},${tirnak(tp)}`, `${RK('G')},${tirnak(tp)}`], kal = [`${cTip},"KALİTE"`, `${RK('G')},"KALİTE"`];
+      [...new Set(A.map(k => k.ev))].sort((x, y) => x.localeCompare(y, 'tr')).forEach(ev => {
+        const oz = [`${cE},${tirnak(ev)},${tum[0]}`, `${RK('F')},${tirnak(ev)},${tum[1]}`], r = yaz8(ev, tp, oz, null, hes(A.filter(k => k.ev === ev)), 'ana'); acilir8.push(r);
+        if (tp === 'TL') yaz8('EKİBİNİ DİNLEYEN KALİTE', 'KARŞILAŞTIRMA', [`${kal[0]},${cTL},${tirnak(ev)}`, `${kal[1]},${RK(L(NKT))},${tirnak(ev)}`], null, hes(H.R.filter(k => !k.tl && kqTakim(D, k.ay, k.sicil) === ev)), 'kar');
+        else yaz8('DİĞER KALİTECİLER', 'KARŞILAŞTIRMA', kal, oz, hes(A.filter(k => k.ev !== ev)), 'kar');
+        const h = L(DF), say2 = `ISNUMBER(${h}${r}),ISNUMBER(${h}${r + 1}),$C${r}>=ENAZ_CAGRI`;
+        renk(w8, `${h}${r}:${L(DS)}${r}`, [[`AND(${say2},ROUND(${h}${r}-${h}${r + 1},6)>=${sap})`, KIRMIZI], [`AND(${say2},ROUND(${h}${r + 1}-${h}${r},6)>=${sap})`, MAVI]]);
+      });
+      satir8[tp] = { r: yaz8(tp === 'TL' ? 'TÜM TAKIM LİDERLERİ' : 'KALİTE EKİBİ', tp, tum, null, hes(A), 'top'), H: hes(A) };
+    });
+    yuzde(w8, `E3:E${r8 - 1}`); yuzde(w8, `G3:G${r8 - 1}`); yuzde(w8, `${L(DF)}3:${L(DS)}${r8 - 1}`);
+    gen(w8, 1, [30, 17, 12, 13, 11, 13, 13]); grupla(w8, DF); w8.properties.outlineProperties = { summaryBelow: false, summaryRight: false }; w8.pageSetup.printTitlesRow = '2:2';
+    // ---- ÖZET
+    baslik(w1, 1, 1, 9, F('"ÇAĞRI KALİTESİ ÖZETİ – "&DONEM', `ÇAĞRI KALİTESİ ÖZETİ – ${donem}`)); for (let c = 1; c <= 9; c++) w1.getCell(1, c).style = S({ b: 1, sz: 14 }); w1.getRow(1).height = 32;
+    [[1, 1, 'BAŞLANGIÇ', GRI], [2, 3, ayBuyuk(aylar[0]), SARI], [4, 4, 'BİTİŞ', GRI], [5, 6, ayBuyuk(aylar[NA - 1]), SARI]].forEach(([c1, c2, v, z]) => baslik(w1, 2, c1, c2, v, { b: 1, sz: 11, z })); w1.getRow(2).height = 24;
+    ['B2', 'E2'].forEach(c => { w1.getCell(c).dataValidation = { type: 'list', allowBlank: false, showErrorMessage: true, errorTitle: 'AY', error: 'Listeden bir ay seçin.', formulae: [`'${AD.veri}'!$A$3:$A$${mS}`] }; });
+    bas(w1, 4, 1, ['PERSONEL', 'DİNLENEN ÇAĞRI', 'ORTALAMA PUAN', '100 ALAN ÇAĞRI', '100 ORANI', 'KESİNTİLİ ÇAĞRI', 'KESİNTİ ORANI', 'SIFIRLANAN ÇAĞRI', 'SİSTEMATİK KESİNTİ ALAN PERSONEL'], 44);
+    const sAd = `'${AD.sis}'!$B$5:$B$${4 + Math.max(1, NX)}`, sisKisi = new Set(ST.filter(x => x.kacAy >= D.sisAy && x.n >= D.sisN).map(x => x.p)).size;
+    [[`COUNTIF(${QR('D')},">0")`, NP, AD.per], [`${Q}D${t}`, T.n, AD.deg], [`${Q}J${t}`, kqYuv(T.puan / T.n, 2), AD.per], [`${Q}E${t}`, T.n - T.kes, AD.sir], [`${Q}F${t}`, (T.n - T.kes) / T.n, AD.sir], [`${Q}G${t}`, T.kes, AD.kes], [`${Q}H${t}`, T.kes / T.n, AD.kes], [`${Q}I${t}`, T.sif, AD.sif], [NX ? `SUMPRODUCT((${sAd}<>"")/COUNTIF(${sAd},${sAd}&""))` : '0', sisKisi, AD.sis]]
+      .forEach(([fo, v, hd], j) => { yaz(w1, 5, j + 1, F(fo, v), Object.assign({ b: 1, sz: 14, bag: 1 }, j === 4 || j === 6 ? { f: YUZDE } : {})); bagla(w1, L(j + 1) + '5', hd); });
+    w1.getRow(5).height = 32; yuzde(w1, 'E5:E5'); yuzde(w1, 'G5:G5');
+    baslik(w1, 7, 1, 9, 'KESİNTİLERİN BAŞLIKLARA GÖRE DAĞILIMI');
+    bas(w1, 8, 1, ['BAŞLIK', 'KESİNTİLİ ÇAĞRI', 'DİNLENENE ORANI', 'PUAN KAYBI', 'ÇAĞRI BAŞI PUAN KAYBI', 'KESİNTİ ALAN PERSONEL', 'KALİTE KESİNTİ ORANI', 'TL KESİNTİ ORANI', 'KALİTE – TL FARKI'], 44);
+    let r = 8; const DQ = `'${AD.deg}'!`, kalS = satir8['KALİTE'], tlS = satir8.TL;
+    const satO = (ad, pc, z, pf, dc, kv, tv, alt, hd) => {
+      r++; const st = alt ? { z: ACIK } : {}, say = kv !== '' && tv !== '';
+      yaz(w1, r, 1, ad, Object.assign({ al: 'left', gir: alt ? 2 : 0 }, alt ? st : { b: 1, bag: 1 })); if (hd) bagla(w1, 'A' + r, hd[0], hd[1]);
+      [F(`${Q}${pc}${t}`, z.n), F(`IF($B$5=0,0,B${r}/$B$5)`, z.n / T.n), F(pf, z.puan), F(`IF(B${r}=0,0,ROUND(D${r}/B${r},1))`, z.n ? kqYuv(z.puan / z.n, 1) : 0), F(`COUNTIF(${QR(pc)},">0")`, z.kisi), F(`${DQ}${dc}${kalS.r}`, kv), F(`${DQ}${dc}${tlS.r}`, tv), F(`IF(COUNT(G${r}:H${r})<2,"",G${r}-H${r})`, say ? kv - tv : '')]
+        .forEach((v, j) => yaz(w1, r, 2 + j, v, Object.assign({}, st, j === 1 || j > 4 ? { f: YUZDE } : {})));
+      w1.getRow(r).height = alt ? 16 : 21; if (alt){ w1.getRow(r).outlineLevel = 1; w1.getRow(r).hidden = true; }
+    };
+    sut.forEach((s, j) => { satO(s.alt ? s.ad : s.a.ad, L(BF + j), lokTop[j], `SUMIFS(${RK(L(KF + j))},${TAR})`, L(DF + j), kalS.H.o[j], tlS.H.o[j], !!s.alt, s.alt ? null : [AD.per, L(BF + j) + '2']); if (!s.alt && s.a.altlar.length) acilir1.push(r); });
+    satO('Sıfırlanan çağrı', 'I', { n: T.sif, puan: T.sif * 100, kisi: P.filter(p => p.sif).length }, `B${r + 1}*100`, 'G', kalS.H.sifO, tlS.H.sifO, false, [AD.sif, 'A1']);
+    ['C', 'G', 'H', 'I'].forEach(c => yuzde(w1, `${c}9:${c}${r}`)); renk(w1, `I9:I${r}`, [[`AND(ISNUMBER(I9),ROUND(I9,6)>=${sap})`, KIRMIZI], [`AND(ISNUMBER(I9),ROUND(I9,6)<=-${sap})`, MAVI]]);
+    r += 2; baslik(w1, r, 1, 1, 'KALİTE / TL', { b: 1, sz: 11, bag: 1 }); bagla(w1, 'A' + r, AD.deg); baslik(w1, r, 2, 5, 'KALİTE'); baslik(w1, r, 6, 9, 'TAKIM LİDERİ');
+    r++; bas(w1, r, 1, ['AY'].concat(...[0, 1].map(() => ['DİNLENEN ÇAĞRI', 'ORTALAMA PUAN', '100 ORANI', 'SIFIRLANAN ÇAĞRI'])), 32); const r0 = r + 1;
+    aylar.concat([null]).forEach((m, i) => {
+      r++; const top = m === null, st = top ? { b: 1, z: GRI } : {}, g = c => `'${AD.veri}'!$${c}$${3 + i}`, sar = x => top ? x : `IF($A${r}="","",${x})`, ta = top ? VT : `${cTr},">="&${g('B')},${cTr},"<="&${g('C')}`;
+      yaz(w1, r, 1, top ? 'SEÇİLEN DÖNEM' : F(`IF(AND(${g('B')}>=BASLANGIC,${g('B')}<=BITIS),${g('A')},"")`, ayBuyuk(m)), st);
+      ['KALİTE', 'TL'].forEach((tp, q) => { const c = 2 + 4 * q, n = L(c) + r, e = `${cTip},"${tp}",`, z = hes(H.R.filter(k => tip(k) === tp && (top || k.ay === m)));
+        [F(sar(`COUNTIFS(${e}${ta})`), z.n), F(sar(`IF(${n}=0,"",ROUND(SUMIFS(${cPu},${e}${ta})/${n},2))`), z.ort), F(sar(`IF(${n}=0,"",COUNTIFS(${e}${cPu},">=100",${ta})/${n})`), z.p), F(sar(`COUNTIFS(${e}${cPu},0,${ta})`), z.sif)]
+          .forEach((v, j) => yaz(w1, r, c + j, v, Object.assign({}, st, j === 2 ? { f: YUZDE } : {}))); });
+      w1.getRow(r).height = 18; });
+    yuzde(w1, `D${r0}:D${r}`); yuzde(w1, `H${r0}:H${r}`); gen(w1, 1, [30].concat(Array(8).fill(15))); w1.pageSetup.fitToHeight = 1;
+  }
   // ---- Dosya + dilimleyici (ExcelJS dilimleyici ve "+" işaretinin kapalı halini yazmıyor: dosyaya sonradan eklenir)
   const en = NA <= 6 ? NA : Math.ceil(NA / 2), tlN = new Set(H.kes.map(c => c.tl).filter(Boolean)).size;
   const gAY = Math.max(2300000, (cokYil ? 1500000 : 1250000) * en + 150000), tls = Math.max(1, Math.min(3, tlN));
-  const dilim = ek => [{ ad: 'AY', sutun: en, x: 60000, w: gAY }, { ad: 'TAKIM LİDERİ', sutun: tls, x: 160000 + gAY, w: 1650000 * tls + 150000 }].map(z => Object.assign({ ek }, z));
+  const dilim = ek => [{ ad: 'AY', sutun: en, x: 60000, w: gAY }, { ad: 'TAKIM LİDERİ', sutun: tls, x: 160000 + gAY, w: 1650000 * tls + 150000 }].concat(BR ? [{ ad: 'TİP', sutun: 1, x: 410000 + gAY + 1650000 * tls, w: 1300000 }] : []).map(z => Object.assign({ ek }, z));
   const ac = j0 => sut.map((s, j) => !s.alt && s.a.altlar.length ? j0 + j : 0).filter(Boolean);
   const buf = await kqExcelTamamla(await wb.xlsx.writeBuffer(), [
-    { sayfa: AD.lok, satir: acilir1 }, { sayfa: AD.per, sutun: ac(BF) },
-    { sayfa: AD.kes, sutun: ac(KF), dilim: H.kes.length ? dilim('K') : [] }, { sayfa: AD.sif, dilim: sf.length ? dilim('S') : [] }]);
+    { sayfa: AD.lok, satir: acilir1 }].concat(BR ? [{ sayfa: AD.deg, satir: acilir8, sutun: ac(8) }, { sayfa: AD.sir }, { sayfa: AD.sis }] : [], [{ sayfa: AD.per, sutun: ac(BF) },
+    { sayfa: AD.kes, sutun: ac(KF), dilim: H.kes.length ? dilim('K') : [] }, { sayfa: AD.sif, dilim: sf.length ? dilim('S') : [] }]).map(p => Object.assign(p, { bag: bag.get(p.sayfa) })));
   if (window.__hrKqYakala){ window.__hrKqYakala.buf = buf; return; }   // Hazır Raporlar: indirme yerine panele
   const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  el.download = `Çağrı Kalitesi Toplu Analiz ${kqDonemEtiket(aylar)}.xlsx`; el.click();
+  el.download = `Çağrı Kalitesi ${BR ? 'Birleşik Rapor' : 'Toplu Analiz'} ${kqDonemEtiket(aylar)}.xlsx`; el.click();
   setTimeout(() => URL.revokeObjectURL(el.href), 4000);
 }
 // Hazır Excel'e tablo dilimleyicisi (Excel 2013+) ve kapalı grupların "+" işaretini ekler.
-// plan: [{ sayfa, satir:[kapalı grubun ana satırları], sutun:[ana sütun no], dilim:[{ ad (tablo sütunu), ek, sutun, x, w }] }]
+// plan: [{ sayfa, satir:[kapalı grubun ana satırları], sutun:[ana sütun no], bag:[{ ref, hedef }] (dosya içi bağlantı; ExcelJS formüllü hücreye yazamıyor), dilim:[{ ad (tablo sütunu), ek, sutun, x, w }] }]
 async function kqExcelTamamla(buf, plan){
   const z = await JSZip.loadAsync(buf), oku = n => z.file(n).async('string'), yazd = (n, x) => z.file(n, x, { createFolders: false });
   const NM = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main', N15 = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main', NR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', B = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -12090,6 +12167,7 @@ async function kqExcelTamamla(buf, plan){
       const temiz = c.replace(/\s*collapsed="[^"]*"/, ''), a = +attr(c, 'min'), b = +attr(c, 'max'); let out = '';
       for (let i = a; i <= b; i++) out += temiz.replace(/min="\d+"/, `min="${i}"`).replace(/max="\d+"/, `max="${i}"`).replace(/\s*\/?>$/, (p.sutun.includes(i) ? ' collapsed="1"' : '') + '/>');
       return out; }).join('') + '</cols>');
+    if (p.bag && p.bag.length) x = x.replace(/<(?:printOptions|pageMargins)\b/, m => '<hyperlinks>' + p.bag.map(b => `<hyperlink ref="${b.ref}" location="${b.hedef}"/>`).join('') + '</hyperlinks>' + m);
     if (p.dilim && p.dilim.length){
       const ry = yol.replace('worksheets/', 'worksheets/_rels/') + '.rels'; let sr = await oku(ry); sn++;
       const tt = (sr.match(/<Relationship [^>]*>/g) || []).find(t => /\/table$/.test(attr(t, 'Type'))), tx = await oku('xl/tables/' + attr(tt, 'Target').split('/').pop()), tid = attr(tx.match(/<table [^>]*>/)[0], 'id');
@@ -12121,7 +12199,7 @@ async function kqExcelTamamla(buf, plan){
 // ---------- Toplu Analiz ekranı (sol menü > Çağrı Kalitesi > Toplu Analiz) ----------
 function renderKaliteTopluTab(){
   return `<div class="topbar"><div class="topbar-left"><div><div class="eyebrow">ALO 144 · ÇAĞRI KALİTESİ</div><h1>Toplu Analiz</h1></div></div></div>` + KQ_CSS +
-    `<div class="analiz-card" style="padding:18px;"><div class="kq-ust"><span id="kqSeciciAlan"></span><span style="flex:1;"></span><button class="refresh-btn" id="kqTopExcel">⇩ Excel'e aktar</button></div>
+    `<div class="analiz-card" style="padding:18px;"><div class="kq-ust"><span id="kqSeciciAlan"></span><span style="flex:1;"></span><button class="refresh-btn" id="kqTopExcel">⇩ Excel'e aktar</button><button class="refresh-btn" id="kqBirExcel">⇩ Birleşik Rapor</button></div>
     <div style="display:flex;align-items:center;gap:10px;margin:4px 0 8px;"><div style="font-weight:700;">1) Lokasyon özeti</div><button class="refresh-btn" id="kqTumu">Tümünü aç</button></div><div id="kqTopLok"><div class="anz-bos">Veriler yükleniyor…</div></div>
     <div style="display:flex;align-items:center;gap:10px;margin:22px 0 8px;flex-wrap:wrap;"><div style="font-weight:700;">2) Personel özeti</div><input class="search" id="kqTopAra" type="search" placeholder="Personel veya takım lideri ara…" style="max-width:280px;"></div><div id="kqTopPer"></div>
     <div style="font-weight:700;margin:22px 0 8px;">3) Sistematik kesintiler</div><div id="kqTopSis"></div></div>`;
@@ -12179,7 +12257,7 @@ function wireKaliteTopluTab(){
       g('kqSeciciAlan').innerHTML = `<span style="display:inline-flex;gap:10px;">${kqSecici(D)}</span>`; kqSeciciBagla(D, '', ciz, true);
       H = kqTopluHesap(D, aylar); H.D = D;
       if (!H.kisiler.length){ g('kqTopLok').innerHTML = '<div class="anz-bos">Seçilen aylarda çalışan personelin değerlendirmesi yok.</div>'; g('kqTopPer').innerHTML = g('kqTopSis').innerHTML = ''; } else { lok(); per(); sis(); }
-      const b = g('kqTopExcel'); b.onclick = async () => { const eski = b.textContent; b.disabled = true; b.textContent = 'Hazırlanıyor…'; await new Promise(r => setTimeout(r, 30)); try { await kqTopluExcel(D, aylar); } catch(e){ alert('Excel oluşturulamadı: ' + e.message); } finally { b.disabled = false; b.textContent = eski; } };
+      [['kqTopExcel', false], ['kqBirExcel', true]].forEach(([id, bir]) => { const b = g(id); b.onclick = async () => { const eski = b.textContent; b.disabled = true; b.textContent = 'Hazırlanıyor…'; await new Promise(r => setTimeout(r, 30)); try { await kqTopluExcel(D, aylar, bir); } catch(e){ alert('Excel oluşturulamadı: ' + e.message); } finally { b.disabled = false; b.textContent = eski; } }; });
     };
     g('kqTopAra').oninput = e => { ara = asUp(e.target.value); if (H && H.kisiler.length){ per(); sis(); } };
     ciz();
@@ -13842,6 +13920,12 @@ window.HAZIR_RAPOR_URET['kalite-toplu'] = async (secim) => {
   await hrPersonelHazir();
   const { D, aylar } = await hrKqVeri(secim);
   return hrKqYakala(() => kqTopluExcel(D, aylar));
+};
+// Birleşik Rapor (17.12.2026): Genel Bakış + değerlendiriciler + Toplu Analiz tek dosyada, ÖZET'ten bağlantılarla inilir.
+window.HAZIR_RAPOR_URET['kalite-birlesik'] = async (secim) => {
+  await hrPersonelHazir();
+  const { D, aylar } = await hrKqVeri(secim);
+  return hrKqYakala(() => kqTopluExcel(D, aylar, true));
 };
 // Yapılan Değerlendirmeler: Karne'deki üç düzen kartta "Düzen" seçeneği (HAZIR RAPORLAR › Seçenekler).
 window.HAZIR_RAPOR_URET['kalite-degerlendirmeler'] = async (secim) => {
