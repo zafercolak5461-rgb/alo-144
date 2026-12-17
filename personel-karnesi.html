@@ -721,6 +721,7 @@ let tokenClient = null;
 // 20.11.2026: istek 60 sn'de cevap vermezse kesilip yeniden denenir (takılı kalmasın);
 // 429 (Google'ın dakikalık okuma sınırı) için daha uzun ve artan bekleme, varsa Retry-After'a uyulur.
 async function authFetch(url, token, attempt){
+  if (!token && !attempt){ const m = TOPLU_OKU.desen.exec(url); if (m) return topluOku(m[1], decodeURIComponent(m[2]), m[3] || ''); }
   attempt = attempt || 1;
   const MAX_DENEME = 7; // 429'da toplam bekleme ~1 dk'yı aşar; dakikalık sınır bu sürede sıfırlanır
   const bekle = ms => new Promise(r => setTimeout(r, ms));
@@ -743,6 +744,71 @@ async function authFetch(url, token, attempt){
     return authFetch(url, token, attempt + 1);
   }
   return res;
+}
+
+// ---------- Toplu okuma (17.12.2026) ----------
+// Google sınırı OKUMA SAYISINADIR (kullanıcı başına dakikada ~60). Aynı tablodan aynı anda istenen aralıklar
+// burada birleştirilip tek istekte (values:batchGet) okunur: 24 Karne ayı = 24 değil 2 okuma. Çağıran kod değişmez;
+// authFetch'in tekil cevabının aynısını alır. Jetonla (token) çağrılan okumalar — kaydetmeden hemen önceki
+// denetimler — birleştirilmez. Olmayan sekme yalnız kendisini hatalı yapar, ötekiler okunur.
+const TOPLU_OKU = { desen: /^https:\/\/sheets\.googleapis\.com\/v4\/spreadsheets\/([^/?:]+)\/values\/([^/?]+?)(?:\?([^#]*))?$/,
+  bekleme: 25, paket: 12, es: 4, kuyruk: new Map(), aktif: 0, sira: [] };
+function topluOku(sheetId, aralik, secenek){
+  return new Promise((coz, red) => {
+    const key = sheetId + '|' + secenek;
+    let k = TOPLU_OKU.kuyruk.get(key);
+    if (!k){
+      k = []; TOPLU_OKU.kuyruk.set(key, k);
+      setTimeout(() => {
+        TOPLU_OKU.kuyruk.delete(key);
+        for (let i = 0; i < k.length; i += TOPLU_OKU.paket) topluGonder(sheetId, secenek, k.slice(i, i + TOPLU_OKU.paket));
+      }, TOPLU_OKU.bekleme);
+    }
+    k.push({ aralik, coz, red });
+  });
+}
+async function topluOlmayanlar(sheetId, isler){
+  const data = await (await authFetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`, null, 1)).json();
+  if (data.error) return [];
+  const yalin = t => String(t).toLocaleUpperCase('tr-TR').replace(/İ/g, 'I'); // Google sekme adında büyük/küçük harf ayırmaz
+  const var_ = new Set((data.sheets || []).map(x => yalin(x.properties.title)));
+  return isler.filter(i => { const n = i.aralik.lastIndexOf('!'); if (n < 0) return false;
+    const ad = i.aralik.slice(0, n).replace(/^'([\s\S]*)'$/, '$1').replace(/''/g, "'"); return !var_.has(yalin(ad)); });
+}
+async function topluGonder(sheetId, secenek, isler){
+  const cevap = (veri, status) => ({ ok: status === 200, status, json: async () => veri });
+  const temel = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  if (TOPLU_OKU.aktif >= TOPLU_OKU.es) await new Promise(r => TOPLU_OKU.sira.push(r)); else TOPLU_OKU.aktif++;
+  let elendi = false;
+  try {
+    while (isler.length){
+      if (isler.length === 1){ // tek aralık: eskisi gibi tekil okuma (attempt=1 → yeniden buraya dönmez)
+        const is = isler[0];
+        is.coz(await authFetch(`${temel}/${encodeURIComponent(is.aralik)}${secenek ? '?' + secenek : ''}`, null, 1));
+        return;
+      }
+      const res = await authFetch(`${temel}:batchGet?${isler.map(i => 'ranges=' + encodeURIComponent(i.aralik)).join('&')}${secenek ? '&' + secenek : ''}`, null, 1);
+      const data = await res.json();
+      if (!data.error){
+        const vr = data.valueRanges || [];
+        if (vr.length !== isler.length) throw new Error('Google Sheets toplu okumada eksik cevap verdi; lütfen yenileyin.');
+        isler.forEach((i, n) => i.coz(cevap(vr[n], 200)));
+        return;
+      }
+      const msg = data.error.message || '';
+      if (!msg.includes('Unable to parse range')){ isler.forEach(i => i.coz(cevap(data, res.status))); return; }
+      // Pakette olmayan sekme var: tablonun sekme listesine bakılır; olmayanlar hata alır, kalanlar yeniden istenir.
+      const yok = elendi ? [] : await topluOlmayanlar(sheetId, isler);
+      elendi = true;
+      if (!yok.length){ // hangisi olduğu anlaşılmadı: hepsi tek tek okunur
+        await Promise.all(isler.map(async i => { try { i.coz(await authFetch(`${temel}/${encodeURIComponent(i.aralik)}${secenek ? '?' + secenek : ''}`, null, 1)); } catch (e){ i.red(e); } }));
+        return;
+      }
+      yok.forEach(i => i.coz(cevap({ error: { code: 400, message: 'Unable to parse range: ' + i.aralik } }, 400)));
+      isler = isler.filter(i => !yok.includes(i));
+    }
+  } catch (e){ isler.forEach(i => i.red(e)); }
+  finally { const n = TOPLU_OKU.sira.shift(); if (n) n(); else TOPLU_OKU.aktif--; }
 }
 
 // Bir dizi öğeyi, AYNI ANDA en fazla `limit` tanesi işlenecek şekilde işler (Promise.allSettled
@@ -4795,9 +4861,9 @@ function asAvg(arr){ const c = arr.filter(v => v !== null && v !== undefined && 
 function asSum(arr){ return arr.reduce((x, y) => x + (y || 0), 0); }
 
 // 20.11.2026: Analiz / sunum / Takım Lideri Etkisi okumaları
-// - aynı anda en fazla 4 istek (Google'ın dakikalık sınırına takılmamak için; kalanlar sırada bekler),
+// - istekler topluOku'da birleşir ve aynı anda en fazla 4 paket gider (60: birleşebilsinler diye sıraya dizilmezler),
 // - okunan sekmeler oturum boyunca hafızada (aynı ayı ikinci kez okumaz). "Yenile" hafızayı temizler.
-const AS_OKUMA = { aktif: 0, max: 4, sira: [], cache: new Map() };
+const AS_OKUMA = { aktif: 0, max: 60, sira: [], cache: new Map() };
 async function asSirayla(fn){
   if (AS_OKUMA.aktif >= AS_OKUMA.max) await new Promise(r => AS_OKUMA.sira.push(r));
   AS_OKUMA.aktif++;
@@ -6431,7 +6497,7 @@ async function loadVardiyaIzinCounts(){
       m.year > IZIN_OTOMATIK_BASLANGIC.year || (m.year === IZIN_OTOMATIK_BASLANGIC.year && m.month >= IZIN_OTOMATIK_BASLANGIC.month)
     );
     const izinCounts = new Map();
-    await fetchWithConcurrencyLimit(months, 5, async m => {
+    await fetchWithConcurrencyLimit(months, 60, async m => {
       const range = `${m.tabName}!A1:ZZ500`;
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${VARDIYA_SHEET_ID}/values/${encodeURIComponent(range)}`;
       const res = await authFetch(url);
@@ -6685,7 +6751,7 @@ async function loadData(){
     try {
       const titles = await fetchExistingMonthTabsKarne(KARNE_SHEET_ID);
       KARNE_MONTHS = parseMonthTabTitlesKarne(titles);
-      const results = await fetchWithConcurrencyLimit(KARNE_MONTHS, 5, m => fetchKarneMonth(m, activeSicilSet));
+      const results = await fetchWithConcurrencyLimit(KARNE_MONTHS, 60, m => fetchKarneMonth(m, activeSicilSet));
       let allKarne = [];
       const headerOrder = [];
       const headerSeen = new Set();
@@ -7887,7 +7953,7 @@ async function loadPersonelPerformans(){
     AVAILABLE_MONTHS = [];
   }
 
-  const results = await fetchWithConcurrencyLimit(AVAILABLE_MONTHS, 5, m => fetchPerformansMonth(m));
+  const results = await fetchWithConcurrencyLimit(AVAILABLE_MONTHS, 60, m => fetchPerformansMonth(m));
   let allRecords = [];
   results.forEach((r, i) => {
     if (r.status === 'fulfilled'){
@@ -12642,7 +12708,7 @@ async function tlsYukle(onProgress){
       let aylar = perfTitles.map(asParseKey).filter(a => a !== null && vSet.has(a) && (ayar.bas === null || a >= ayar.bas)).sort((a, b) => a - b);
       const perf = new Map(), vardiya = new Map();
       let say = 0;
-      const sonuc = await fetchWithConcurrencyLimit(aylar, 4, async a => {
+      const sonuc = await fetchWithConcurrencyLimit(aylar, 60, async a => {
         const key = asKeyOf(a);
         const [p, v] = await Promise.all([asFetchValues(PERF_SHEET_ID, `'${key}'!A1:Z1000`), asFetchValues(VARDIYA_SHEET_ID, `'${key}'!A1:AZ1000`)]);
         perf.set(a, asParsePerf(p, a, olcek)); vardiya.set(a, asParseVardiya(v));
