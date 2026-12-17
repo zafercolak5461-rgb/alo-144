@@ -11054,6 +11054,8 @@ const KQ_CSS = `<style>
 .kq-chip{display:inline-block;margin:3px 8px 3px 0;padding:4px 9px;border-radius:7px;border:1px solid var(--line);font-size:12px;}
 .kq-chip b{margin-left:6px;padding:0 6px;border-radius:4px;}
 .kq-kaydir{overflow-x:auto;}
+.kq-tb.kq-sabit tr>*:first-child{position:sticky;left:-1px;z-index:1;background:var(--panel);box-shadow:inset -1px 0 0 var(--dim2);}
+.kq-tb.kq-sabit tr>th:first-child{z-index:2 !important;background:var(--panel2);}
 .kq-ust{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;}
 .kq-lej{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--dim);margin-top:10px;align-items:center;}
 .kq-lej span{padding:2px 8px;border-radius:6px;}
@@ -12233,20 +12235,22 @@ function wireKaliteTopluTab(){
     t.querySelectorAll('[data-kqsir]').forEach(th => th.onclick = () => { sirL = sirBas(sirL, th.dataset.kqsir, th.dataset.kqsir === 'ad'); lok(); });
     goster();
   };
+  // Tablo yeniden çizilince (sıralama, arama) yatay kaydırma yerinde kalır; personel sütunu sabittir (.kq-sabit)
+  const yerinde = (id, html) => { const el = g(id), k = el.querySelector('.kq-kaydir'), sol = k ? k.scrollLeft : 0; el.innerHTML = html; const y = el.querySelector('.kq-kaydir'); if (y && sol) y.scrollLeft = sol; };
   const per = () => {
     const S = [['ad', 'Personel', p => p.ad], ['tl', 'Takım lideri', p => p.tl], ['n', 'Dinlenen', p => p.n], ['p100', '100 oranı', p => (p.n - p.kes) / p.n, p => yz(p.n - p.kes, p.n)], ['kes', 'Kesintili', p => p.kes], ['ko', 'Kesinti oranı', p => p.kes / p.n, p => yz(p.kes, p.n)], ['sif', 'Sıfırlanan', p => p.sif], ['ort', 'Ortalama', p => p.puan / p.n, p => kqF(p.puan / p.n, 2)]]
       .concat(H.analar.map((a, i) => ['a' + i, a.ad, p => (p.ana.get(a.ad) || { n: 0 }).n]));
     const sc = S.find(s => s[0] === sir.k) || S[0], L = H.kisiler.filter(uyar).sort((x, y) => { const a = sc[2](x), b = sc[2](y); return sir.y * (typeof a === 'string' ? a.localeCompare(b, 'tr') : a - b) || x.ad.localeCompare(y.ad, 'tr'); });
-    g('kqTopPer').innerHTML = `<div class="kq-kaydir" style="max-height:560px;overflow:auto;"><table class="kq-tb" style="min-width:${470 + 88 * (S.length - 2)}px;"><colgroup><col style="width:230px"><col style="width:150px">${'<col>'.repeat(S.length - 2)}</colgroup><tr>${S.map(([k, t]) => sirTh(sir, k, kqEsc(t), 'position:sticky;top:0;z-index:1;font-size:11.5px;')).join('')}</tr>` +
-      L.map(p => `<tr>${S.map(([k, , f, y], i) => { const v = f(p); return `<td class="${i > 1 ? 'n' : ''}" style="${k === 'ort' ? kqPuanRenk(H.D, v, KQ.bit) : k === 'sif' && v ? kqKesRenk(10) : ''}">${y ? y(p) : typeof v === 'number' ? (v || '') : kqEsc(v)}</td>`; }).join('')}</tr>`).join('') + `</table></div><div style="font-size:11.5px;color:var(--dim);margin-top:6px;">${L.length} personel · Başlık sütunları: o başlıktan kesinti aldığı çağrı sayısı · Sıralamak için sütun başlığına basın.</div>`;
+    yerinde('kqTopPer', `<div class="kq-kaydir" style="max-height:560px;overflow:auto;"><table class="kq-tb kq-sabit" style="min-width:${470 + 88 * (S.length - 2)}px;"><colgroup><col style="width:230px"><col style="width:150px">${'<col>'.repeat(S.length - 2)}</colgroup><tr>${S.map(([k, t]) => sirTh(sir, k, kqEsc(t), 'position:sticky;top:0;z-index:1;font-size:11.5px;')).join('')}</tr>` +
+      L.map(p => `<tr>${S.map(([k, , f, y], i) => { const v = f(p); return `<td class="${i > 1 ? 'n' : ''}" style="${k === 'ort' ? kqPuanRenk(H.D, v, KQ.bit) : k === 'sif' && v ? kqKesRenk(10) : ''}">${y ? y(p) : typeof v === 'number' ? (v || '') : kqEsc(v)}</td>`; }).join('')}</tr>`).join('') + `</table></div><div style="font-size:11.5px;color:var(--dim);margin-top:6px;">${L.length} personel · Başlık sütunları: o başlıktan kesinti aldığı çağrı sayısı · Sıralamak için sütun başlığına basın.</div>`);
     g('kqTopPer').querySelectorAll('[data-kqsir]').forEach(th => th.onclick = () => { const k = th.dataset.kqsir; sir = sir.k === k ? { k, y: -sir.y } : { k, y: k === 'ad' || k === 'tl' ? 1 : -1 }; per(); });
   };
   const sis = () => {
     const SB = [['ad', 'Personel', x => x.p.ad], ['tl', 'Takım lideri', x => x.p.tl], ['b', 'Başlık', x => x.a.ad], ['ka', 'Kaç ayda', x => x.kacAy], ['n', 'Kesintili', x => x.n], ['p', 'Puan kaybı', x => x.puan]].concat(H.aylar.map(m => ['m' + m, asShort(m), x => x.ay.get(m) || 0]));
     const sc = SB.find(x => x[0] === sirS.k);
     const D = H.D, L = H.sist.filter(x => x.kacAy >= D.sisAy && x.n >= D.sisN && uyar(x.p)).sort((x, y) => (sc ? sirKar(sc[2](x), sc[2](y), sirS.y) : 0) || y.kacAy - x.kacAy || y.n - x.n || x.pi - y.pi || x.ai - y.ai);
-    g('kqTopSis').innerHTML = `<div style="font-size:12px;color:var(--dim);margin-bottom:6px;">Aynı başlıktan en az ${kqF(D.sisAy)} ayda ve en az ${kqF(D.sisN)} çağrıda kesinti alanlar · ${L.length} satır</div>` + (L.length ? `<div class="kq-kaydir" style="max-height:560px;overflow:auto;"><table class="kq-tb" style="min-width:${700 + 62 * H.aylar.length}px;"><colgroup><col style="width:230px"><col style="width:150px"><col style="width:200px"><col><col><col>${'<col>'.repeat(H.aylar.length)}</colgroup><tr>${SB.map(([k, t]) => sirTh(sirS, k, t, 'position:sticky;top:0;z-index:1;font-size:11.5px;')).join('')}</tr>` +
-      L.map(x => `<tr><td>${kqEsc(x.p.ad)}</td><td>${kqEsc(x.p.tl)}</td><td>${kqEsc(x.a.ad)}</td><td class="n" style="font-weight:700;">${x.kacAy}</td><td class="n">${x.n}</td><td class="n">${kqF(x.puan)}</td>${H.aylar.map(m => `<td class="n">${x.ay.get(m) || ''}</td>`).join('')}</tr>`).join('') + `</table></div>` : `<div class="anz-bos">Seçilen aylarda bu sınıra uyan personel yok.</div>`);
+    yerinde('kqTopSis', `<div style="font-size:12px;color:var(--dim);margin-bottom:6px;">Aynı başlıktan en az ${kqF(D.sisAy)} ayda ve en az ${kqF(D.sisN)} çağrıda kesinti alanlar · ${L.length} satır</div>` + (L.length ? `<div class="kq-kaydir" style="max-height:560px;overflow:auto;"><table class="kq-tb kq-sabit" style="min-width:${700 + 62 * H.aylar.length}px;"><colgroup><col style="width:230px"><col style="width:150px"><col style="width:200px"><col><col><col>${'<col>'.repeat(H.aylar.length)}</colgroup><tr>${SB.map(([k, t]) => sirTh(sirS, k, t, 'position:sticky;top:0;z-index:1;font-size:11.5px;')).join('')}</tr>` +
+      L.map(x => `<tr><td>${kqEsc(x.p.ad)}</td><td>${kqEsc(x.p.tl)}</td><td>${kqEsc(x.a.ad)}</td><td class="n" style="font-weight:700;">${x.kacAy}</td><td class="n">${x.n}</td><td class="n">${kqF(x.puan)}</td>${H.aylar.map(m => `<td class="n">${x.ay.get(m) || ''}</td>`).join('')}</tr>`).join('') + `</table></div>` : `<div class="anz-bos">Seçilen aylarda bu sınıra uyan personel yok.</div>`));
     g('kqTopSis').querySelectorAll('[data-kqsir]').forEach(th => th.onclick = () => { const k = th.dataset.kqsir; sirS = sirBas(sirS, k, k === 'ad' || k === 'tl' || k === 'b'); sis(); });
   };
   Promise.all([kqVeriAl(), hrPersonelHazir()]).then(async ([D]) => {   // çalışan süzgeci Personel Listesi'ne bakar
