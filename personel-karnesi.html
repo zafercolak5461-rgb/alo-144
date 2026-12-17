@@ -11782,18 +11782,32 @@ async function kqXlIndir(wb, ad){
 // Kapsam: çalışan personel (Personel Listesi), ekip istatistiklerine giren kayıtlar (k.biz). Kesintili çağrı = puanı 100'ün altında.
 // Sıfırlanan çağrı başlıklara dağıtılmaz; puanı düşüp formda başlığı işaretlenmemiş çağrı "Diğer (notta)" sayılır.
 const KQ_DIGER = 'Diğer (notta)';
+// Toplu Analiz'de takım lideri = personelin ŞU ANKİ lideri (Zafer, 17.12.2026): VARDİYA'da içinde bulunulan ayın sekmesi,
+// o sekme yok ya da boşsa bir önceki. Sekmede olmayan personelde Personel Listesi'ndeki lider. O ayki lider DEĞERLENDİREN'den bellidir.
+async function kqGuncelTakimAl(D){
+  if (D.guncelTL) return;
+  const n = new Date(), simdi = asAbs(n.getFullYear(), n.getMonth());
+  const aylar = [...new Set((D.vTitles || []).map(asParseKey).filter(a => a !== null && a <= simdi))].sort((x, y) => y - x).slice(0, 3);
+  for (const a of aylar){
+    let m = null; try { m = asParseVardiya(await asFetchValues(VARDIYA_SHEET_ID, `'${asKeyOf(a)}'!A1:D1000`)); } catch(e){}
+    if (m && m.size){ D.guncelTL = new Map([...m].map(([s, x]) => [s, x.takim === 'TAKIMSIZ' ? '' : asUp(x.takim)])); return; }
+  }
+}
+function kqGuncelTL(D, sicil){
+  const t = D.guncelTL && D.guncelTL.get(String(sicil)); if (t) return t;
+  const p = PERSONNEL.find(x => x.sicil === String(sicil)); return asUp(p && p.takimLideri);
+}
 function kqTopluHesap(D, aylar){
   const R = D.kayit.filter(k => k.biz && kqCalisiyor(k.sicil) && aylar.includes(k.ay));
   const yeniVar = R.some(k => k.form !== 'IB-14'), ana = new Map(), kisi = new Map(), kes = [];
   const anaAl = b => { if (!ana.has(b)) ana.set(b, { ad: b, n: 0, oz: false, alt: new Map() }); return ana.get(b); };
   R.forEach(k => {
     let p = kisi.get(k.sicil);
-    if (!p){ p = { sicil: k.sicil, ad: kqKisiAd(D, k.sicil, k.ad), tlAy: -1, tl: '', ay: new Map(), n: 0, kes: 0, sif: 0, puan: 0, ana: new Map(), alt: new Map(), anaAy: new Map() }; kisi.set(k.sicil, p); }
+    if (!p){ p = { sicil: k.sicil, ad: kqKisiAd(D, k.sicil, k.ad), tl: kqGuncelTL(D, k.sicil), ay: new Map(), n: 0, kes: 0, sif: 0, puan: 0, ana: new Map(), alt: new Map(), anaAy: new Map() }; kisi.set(k.sicil, p); }
     p.n++; p.puan += k.skor; p.ay.set(k.ay, (p.ay.get(k.ay) || 0) + 1);
-    if (k.ay > p.tlAy){ const t = kqTakim(D, k.ay, k.sicil); if (t){ p.tl = t; p.tlAy = k.ay; } }   // takım lideri bilinen en son ay
     if (k.skor >= 100) return;
     p.kes++;
-    const c = { k, p, tl: kqTakim(D, k.ay, k.sicil), ana: new Map(), alt: new Map() }; kes.push(c);
+    const c = { k, p, tl: p.tl, ana: new Map(), alt: new Map() }; kes.push(c);
     if (k.skor === 0){ p.sif++; return; }
     const eski = k.form === 'IB-14' && yeniVar;
     k.ded.kes.forEach(d => {
@@ -11826,6 +11840,7 @@ const kqYuv = (n, d) => { const c = Math.pow(10, d); return Math.round(n * c + 1
 // Excel: Lokasyon Özeti, Personel Özeti, Sıralamalar, Sistematik Kesintiler, Kesintili Çağrılar, Sıfırlanan Çağrılar, VERİ.
 // Özetler formüllü; ilk sayfadaki BAŞLANGIÇ / BİTİŞ listesine göre yeniden hesaplanır. Çağrı listeleri Excel tablosu + dilimleyici.
 async function kqTopluExcel(D, aylar){
+  await kqGuncelTakimAl(D);
   const H = kqTopluHesap(D, aylar);
   if (!H.kisiler.length) throw new Error('Seçilen dönemde çalışan personelin değerlendirmesi yok.');
   const P = H.kisiler, NP = P.length, NA = aylar.length, cokYil = Math.floor(aylar[0] / 12) !== Math.floor(aylar[NA - 1] / 12);
@@ -12073,7 +12088,8 @@ function wireKaliteTopluTab(){
     g('kqTopSis').innerHTML = `<div style="font-size:12px;color:var(--dim);margin-bottom:6px;">Aynı başlıktan en az ${kqF(D.sisAy)} ayda ve en az ${kqF(D.sisN)} çağrıda kesinti alanlar · ${L.length} satır</div>` + (L.length ? `<div class="kq-kaydir" style="max-height:560px;overflow:auto;"><table class="kq-tb" style="min-width:${700 + 62 * H.aylar.length}px;"><colgroup><col style="width:230px"><col style="width:150px"><col style="width:200px"><col><col><col>${'<col>'.repeat(H.aylar.length)}</colgroup><tr>${['Personel', 'Takım lideri', 'Başlık', 'Kaç ayda', 'Kesintili', 'Puan kaybı'].concat(H.aylar.map(asShort)).map(t => `<th style="position:sticky;top:0;z-index:1;font-size:11.5px;">${t}</th>`).join('')}</tr>` +
       L.map(x => `<tr><td>${kqEsc(x.p.ad)}</td><td>${kqEsc(x.p.tl)}</td><td>${kqEsc(x.a.ad)}</td><td class="n" style="font-weight:700;">${x.kacAy}</td><td class="n">${x.n}</td><td class="n">${kqF(x.puan)}</td>${H.aylar.map(m => `<td class="n">${x.ay.get(m) || ''}</td>`).join('')}</tr>`).join('') + `</table></div>` : `<div class="anz-bos">Seçilen aylarda bu sınıra uyan personel yok.</div>`);
   };
-  Promise.all([kqVeriAl(), hrPersonelHazir()]).then(([D]) => {   // çalışan süzgeci Personel Listesi'ne bakar
+  Promise.all([kqVeriAl(), hrPersonelHazir()]).then(async ([D]) => {   // çalışan süzgeci Personel Listesi'ne bakar
+    await kqGuncelTakimAl(D);
     if (selectedLeftTab !== 'kalitetoplu') return;
     const ciz = () => {
       const aylar = kqAralik(D);
