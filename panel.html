@@ -2212,7 +2212,14 @@ function hrUsteSatirEkle(ws, n){
   (ws.conditionalFormattings || []).forEach(cf => { cf.ref = kaydir(cf.ref); });
   (ws.views || []).forEach(v => { if (v.state === 'frozen' && v.ySplit){ v.ySplit += n; v.topLeftCell = undefined; } });
 }
+// Dilimleyicili dosya (ör. Çağrı Kalitesi Toplu Analiz) olduğu gibi geçer: ExcelJS yeniden yazarsa dilimleyiciler kaybolur.
+function hrDilimleyicili(buf){
+  const b = new Uint8Array(buf), a = [...'xl/slicers/'].map(c => c.charCodeAt(0));
+  for (let i = b.length - a.length; i >= 0; i--){ let j = 0; while (j < a.length && b[i + j] === a[j]) j++; if (j === a.length) return true; }
+  return false;
+}
 async function hrSonIslem(buf, o){
+  if (!o.baslik && !o.tablo && hrDilimleyicili(buf)) return buf;
   await hrKutuphaneler();
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
   // Yüklenen dosyada hücreler biçim nesnesini paylaşır: numFmt doğrudan değiştirilirse aynı biçimli bütün hücreler değişir,
