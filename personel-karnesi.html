@@ -10801,7 +10801,11 @@ async function kqVeriAl(yillar){
   return D;
 }
 function kqYilAraligi(A, B){ const r = []; for (let y = Math.floor(A / 12); y <= Math.floor(B / 12); y++) r.push(y); return r; }
-async function kqYillariYukle(D, Y){
+function kqYillariYukle(D, Y){   // sırayla: ikinci isteyen, öncekinin takım hesabı da bitene kadar bekler (yarım veriyle takım lideri boş geliyordu, 17.12.2026)
+  D.yuklemeSira = (D.yuklemeSira || Promise.resolve()).catch(() => {}).then(() => kqYillariYukleIc(D, Y));
+  return D.yuklemeSira;
+}
+async function kqYillariYukleIc(D, Y){
   const eksik = Y.filter(y => y !== undefined && !D.yuklu.has(y));
   if (!eksik.length) return;
   await Promise.all(eksik.map(y => {
@@ -11784,9 +11788,9 @@ function kqTopluHesap(D, aylar){
   const anaAl = b => { if (!ana.has(b)) ana.set(b, { ad: b, n: 0, oz: false, alt: new Map() }); return ana.get(b); };
   R.forEach(k => {
     let p = kisi.get(k.sicil);
-    if (!p){ p = { sicil: k.sicil, ad: kqKisiAd(D, k.sicil, k.ad), sonAy: -1, tl: '', ay: new Map(), n: 0, kes: 0, sif: 0, puan: 0, ana: new Map(), alt: new Map(), anaAy: new Map() }; kisi.set(k.sicil, p); }
+    if (!p){ p = { sicil: k.sicil, ad: kqKisiAd(D, k.sicil, k.ad), tlAy: -1, tl: '', ay: new Map(), n: 0, kes: 0, sif: 0, puan: 0, ana: new Map(), alt: new Map(), anaAy: new Map() }; kisi.set(k.sicil, p); }
     p.n++; p.puan += k.skor; p.ay.set(k.ay, (p.ay.get(k.ay) || 0) + 1);
-    if (k.ay >= p.sonAy){ const t = kqTakim(D, k.ay, k.sicil); if (t || k.ay > p.sonAy) p.tl = t || p.tl; p.sonAy = k.ay; }
+    if (k.ay > p.tlAy){ const t = kqTakim(D, k.ay, k.sicil); if (t){ p.tl = t; p.tlAy = k.ay; } }   // takım lideri bilinen en son ay
     if (k.skor >= 100) return;
     p.kes++;
     const c = { k, p, tl: kqTakim(D, k.ay, k.sicil), ana: new Map(), alt: new Map() }; kes.push(c);
