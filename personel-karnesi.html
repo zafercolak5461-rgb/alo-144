@@ -12067,7 +12067,7 @@ function wireKaliteTopluTab(){
     g('kqTopSis').innerHTML = `<div style="font-size:12px;color:var(--dim);margin-bottom:6px;">Aynı başlıktan en az ${kqF(D.sisAy)} ayda ve en az ${kqF(D.sisN)} çağrıda kesinti alanlar · ${L.length} satır</div>` + (L.length ? `<div class="kq-kaydir" style="max-height:560px;overflow:auto;"><table class="kq-tb" style="min-width:${700 + 62 * H.aylar.length}px;"><colgroup><col style="width:230px"><col style="width:150px"><col style="width:200px"><col><col><col>${'<col>'.repeat(H.aylar.length)}</colgroup><tr>${['Personel', 'Takım lideri', 'Başlık', 'Kaç ayda', 'Kesintili', 'Puan kaybı'].concat(H.aylar.map(asShort)).map(t => `<th style="position:sticky;top:0;z-index:1;font-size:11.5px;">${t}</th>`).join('')}</tr>` +
       L.map(x => `<tr><td>${kqEsc(x.p.ad)}</td><td>${kqEsc(x.p.tl)}</td><td>${kqEsc(x.a.ad)}</td><td class="n" style="font-weight:700;">${x.kacAy}</td><td class="n">${x.n}</td><td class="n">${kqF(x.puan)}</td>${H.aylar.map(m => `<td class="n">${x.ay.get(m) || ''}</td>`).join('')}</tr>`).join('') + `</table></div>` : `<div class="anz-bos">Seçilen aylarda bu sınıra uyan personel yok.</div>`);
   };
-  Promise.all([kqVeriAl(), hrKarneHazir()]).then(([D]) => {   // çalışan süzgeci Personel Listesi'ne bakar
+  Promise.all([kqVeriAl(), hrPersonelHazir()]).then(([D]) => {   // çalışan süzgeci Personel Listesi'ne bakar
     if (selectedLeftTab !== 'kalitetoplu') return;
     const ciz = () => {
       const aylar = kqAralik(D);
@@ -13734,7 +13734,7 @@ window.HAZIR_RAPOR_URET['kalite-degerlendirici'] = async (secim) => {
 };
 // Toplu Analiz (17.12.2026): yalnız çalışan personel → Personel Listesi yüklenmiş olmalı.
 window.HAZIR_RAPOR_URET['kalite-toplu'] = async (secim) => {
-  await hrKarneHazir();
+  await hrPersonelHazir();
   const { D, aylar } = await hrKqVeri(secim);
   return hrKqYakala(() => kqTopluExcel(D, aylar));
 };
@@ -13764,6 +13764,14 @@ async function hrKarneHazir(){   // karne verisi (Yenile'deki yükleme) gelene k
   while (!(KARNE_METRICS.length && PERSONNEL.length)){
     if (Date.now() - bas > 45000) throw new Error('Karne verisi yüklenemedi (Karne\'de "Yenile"ye basıp tekrar deneyin).');
     await new Promise(r => setTimeout(r, 300));
+  }
+}
+async function hrPersonelHazir(){   // yalnız Personel Listesi yeter (Toplu Analiz): Karne aylarının yüklenmesi beklenmez (17.12.2026)
+  const bas = Date.now(); let n = 0;
+  while (!PERSONNEL.length){
+    if (!refreshBtn.disabled && accessToken && n < 3){ n++; try { loadData(); } catch(e){} }   // yükleme başlamadıysa ya da hata alıp bittiyse yeniden başlat
+    if (Date.now() - bas > 90000) throw new Error('Personel Listesi okunamadı (Google yoğun olabilir); biraz sonra "Yenile"ye basın.');
+    await new Promise(r => setTimeout(r, 500));
   }
 }
 function hrKarnePersonelSecenek(){
