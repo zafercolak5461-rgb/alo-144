@@ -604,6 +604,7 @@ const PROGRAMLAR = [
   { id:'alo144', ad:'ALO-144 Dashboard', url:'ALO-144_DASHBOARD.html',    ikon:'grafik' },
   { id:'karne',  ad:'Personel Karnesi',  url:'personel-karnesi.html',     ikon:'kimlik' },
   { id:'veri',   ad:'Veri Hazırlama',    url:'../veri-hazirlama-projesi/', ikon:'pano' },
+  { id:'lokasyon', ad:'Lokasyon Raporları', url:'lokasyon-raporlari.html', ikon:'tablo' },   // 18.12.2026: haftalık lokasyon raporu (OPERASYON VERİ HAVUZU)
 ];
 // Program içindeki özel alanlar için ek yetkiler (27.11.2026). Başlık tablodaki sütun adıyla birebir.
 // Süper Yetkili her zaman görür; başkası yalnız kutusu işaretliyse. Sütun tabloda yoksa kimseye açılmaz (Süper Yetkili hariç).
@@ -2213,8 +2214,12 @@ function hrUsteSatirEkle(ws, n){
   (ws.views || []).forEach(v => { if (v.state === 'frozen' && v.ySplit){ v.ySplit += n; v.topLeftCell = undefined; } });
 }
 // Dilimleyicili dosya (ör. Çağrı Kalitesi Toplu Analiz) olduğu gibi geçer: ExcelJS yeniden yazarsa dilimleyiciler kaybolur.
+// Dilimleyici ya da grafik içeren dosya (ExcelJS yeniden yazınca bunlar kaybolur) başlık/tablo eklenmeden olduğu gibi geçer.
 function hrDilimleyicili(buf){
-  const b = new Uint8Array(buf), a = [...'xl/slicers/'].map(c => c.charCodeAt(0));
+  return hrDosyadaVar(buf, 'xl/slicers/') || hrDosyadaVar(buf, 'xl/charts/');
+}
+function hrDosyadaVar(buf, yol){
+  const b = new Uint8Array(buf), a = [...yol].map(c => c.charCodeAt(0));
   for (let i = b.length - a.length; i >= 0; i--){ let j = 0; while (j < a.length && b[i + j] === a[j]) j++; if (j === a.length) return true; }
   return false;
 }
