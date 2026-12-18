@@ -1101,10 +1101,6 @@ async function excelUret(secimDisi){
   // ---- 1) Sayfaların blokları ve yerleşimi
   const sayfalar = [];   // { ad, ws, bloklar, secim:{ad:adres}, tablolar:[], grafikler:[] }
   const tabloYeri = {};  // id → { sayfa, c0, rBas, rSon, rTop }
-  const giris = wb.addWorksheet('Giriş', { views:[{ showGridLines:false }] });
-  giris.mergeCells(1, 1, 1, 10);
-  Object.assign(giris.getCell(1, 1), { value: `Toplantı Notları — ${haftaEtiket(son)}` });
-  giris.getCell(1, 1).font = { name:'Calibri', size:14, bold:true }; giris.getCell(1, 1).alignment = { horizontal:'center', vertical:'middle' }; giris.getRow(1).height = 24;
   for (const [id, ad] of XL_SAYFALAR){
     const ws = wb.addWorksheet(ad, { views:[{ showGridLines:false }], properties:{ outlineProperties:{ summaryBelow:false, summaryRight:false } } });
     const S = { id, ad, ws, bloklar: RAPORLAR[id].f(HS, sec), secim:{}, tablolar:[], grafikler:[] };
