@@ -1127,8 +1127,8 @@ async function excelUret(secimDisi){
         c += t.kol.length + 1;
       });
       r += enUzun + 2;
-      grup.filter(t => t.grafik).forEach((t, gi) => { S.grafikler.push({ t, r0: r - 1, c0: 1 + gi * 11 }); });
-      if (grup.some(t => t.grafik)) r += 20;
+      grup.filter(t => t.grafik).forEach((t, gi) => { S.grafikler.push({ t, r0: r, c0: 1 + gi * 11 }); });
+      if (grup.some(t => t.grafik)) r += 21;
     }
     sayfalar.push(S);
   }
@@ -1177,7 +1177,7 @@ async function excelUret(secimDisi){
       if (s.f) vc.value = { formula: coz(s.f, { S }), result: s.t === 'tarih' ? xlTarih(s.v) : s.v };
       else vc.value = s.t === 'tarih' ? xlTarih(s.v) : s.v;
       if (s.liste) vc.dataValidation = { type:'list', allowBlank:false, formulae:[listeRef[s.liste]] };
-      vc.numFmt = XL_BICIM[s.t] || 'General'; vc.border = XL_KENAR; vc.font = { bold:true, color:{ argb:'FF1E3A8A' } }; vc.alignment = { horizontal:'center' };
+      vc.numFmt = XL_BICIM[s.t] || 'General'; vc.border = XL_KENAR; vc.font = { name:'Calibri', size:11, bold:true, color:{ argb:'FF1E3A8A' } }; vc.alignment = { horizontal:'center' };
       if (s.liste) vc.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFFFF7E6' } };
       gen(c, s.etiket); gen(c + 1, s.v + '      ');
     });
@@ -1203,7 +1203,8 @@ async function excelUret(secimDisi){
           const k = t.kol[i], tt = (c && c.t) || k.t, cell = ws.getCell(row, y.c0 + i);
           let v = c ? c.v : null;
           if (tt === 'tarih' && v) v = xlTarih(v);
-          else if (tt === 'fark' && typeof v === 'number') v = v * 100;
+          else if (tt === 'fark' && typeof v === 'number') v = Math.round(v * 10000) / 100;
+          else if (tt === 'dec' && typeof v === 'number') v = Math.round(v * 100) / 100;   // formüldeki ROUND(…;2) ile aynı
           if (v === undefined || (typeof v === 'number' && !isFinite(v))) v = null;
           if (c && c.f){ cell.value = { formula: coz(c.f, { S, yer:y, row }), result: v === null ? undefined : v }; }
           else cell.value = v === null ? null : v;
@@ -1211,7 +1212,7 @@ async function excelUret(secimDisi){
           cell.numFmt = XL_BICIM[tt] || 'General';
           if (tt === 'metin' || tt === 'tarih') cell.alignment = { horizontal: tt === 'tarih' ? 'center' : 'left', vertical:'middle' };
           else cell.alignment = { horizontal: i === 0 && typeof v === 'string' ? 'left' : 'center', vertical:'middle' };
-          if (s.tur === 'toplam' || s.tur === 'tl'){ cell.font = { bold:true }; if (s.tur === 'tl') cell.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFDDE4F0' } }; }
+          if (s.tur === 'toplam' || s.tur === 'tl'){ cell.font = { name:'Calibri', size:11, bold:true }; if (s.tur === 'tl') cell.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFDDE4F0' } }; }
           if (tt === 'fark') fark.push({ ws, ref: cell.address });
           gen(y.c0 + i, tt === 'metin' ? v : hucreYazi({ v: c ? c.v : null }, tt));
         });
