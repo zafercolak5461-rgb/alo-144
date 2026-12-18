@@ -12285,7 +12285,7 @@ async function kqDosyaOku(file){
     const h0 = (T[0] || []).map(asUp);
     const liste = h0.includes('TEMSİLCİ ID'); // yeni "Değerlendirme Listesi" biçimi
     const col = ad => h0.findIndex(x => x === ad);
-    const c = { tem: col('TEMSİLCİ'), id: col('CALLID'), cz: col('ÇAĞRI ZAMANI'), grup: col('ÇALIŞMA GRUBU'), ev: col('DEĞERLENDİREN'), tar: col('DEĞERLENDİRME ZAMANI'), skor: col('SKOR'), not: col('NOTLAR') };
+    const c = { tem: col('TEMSİLCİ'), id: col('CALLID'), cz: col('ÇAĞRI ZAMANI'), grup: col('ÇALIŞMA GRUBU'), ev: col('DEĞERLENDİREN'), tar: col('DEĞERLENDİRME ZAMANI'), skor: col('SKOR'), not: col('NOTLAR'), takim: col('TAKIM'), sure: col('ÇAĞRI SÜRESİ') };
     if (c.tem === -1 || c.id === -1 || c.skor === -1 || c.ev === -1 || c.tar === -1) throw new Error('Rapor başlıkları tanınmadı (Temsilci, callId, Değerlendiren, Değerlendirme Zamanı, Skor gerekli).');
     const maddeSatir = liste ? 2 : 1, bolumSatir = liste ? 1 : 0, veriBas = liste ? 3 : 2;
     const ilkMadde = liste ? c.skor + 1 : c.not + 1;
@@ -12322,7 +12322,7 @@ async function kqDosyaOku(file){
       if (!blok) return;
       const v = new Array(blok.sut.length).fill(null); blok.sut.forEach((s, j) => { v[blok.map[j]] = kqSayi(r[s.i]); });
       const tar = kqMetin(r[c.tar]);
-      satirlar.push({ id, tem, cz: kqMetin(r[c.cz]), grup: c.grup === -1 ? '' : kqMetin(r[c.grup]), evHam: kqMetin(r[c.ev]), tar, ay: kqTarihAy(tar), skor: kqSayi(r[c.skor]), not: c.not === -1 ? '' : String(r[c.not] || '').trim(), form: blok.form, v });
+      satirlar.push({ id, tem, cz: kqMetin(r[c.cz]), grup: c.grup === -1 ? '' : kqMetin(r[c.grup]), takim: c.takim === -1 ? '' : kqMetin(r[c.takim]), sure: c.sure === -1 ? null : r[c.sure], evHam: kqMetin(r[c.ev]), tar, ay: kqTarihAy(tar), skor: kqSayi(r[c.skor]), not: c.not === -1 ? '' : String(r[c.not] || '').trim(), form: blok.form, v });
     });
     if (!satirlar.length) throw new Error('Raporda değerlendirme satırı bulunamadı.');
     // Yeni formların maddeleri sözlüğe
@@ -12364,7 +12364,8 @@ function kqYuklemeCiz(){
   const kisiOpt = s => `<option value="">Seçin…</option><option value="__ATLA__" ${s === '__ATLA__' ? 'selected' : ''}>Bizim personel değil (atla)</option><option value="__AYR__" ${s === '__AYR__' ? 'selected' : ''}>Çalışmıyor (ayrıldı) – sicil sonra Eşleştirme'den</option>` + PERSONNEL.slice().sort((a, b) => a.adSoyad.localeCompare(b.adSoyad, 'tr')).map(p => `<option value="${kqEsc(p.sicil)}" ${s === p.sicil ? 'selected' : ''}>${kqEsc(asUp(p.adSoyad))} (${kqEsc(p.sicil)})</option>`).join('');
   // Yazılacak değerlendirme olmasa da yeni isim / değerlendirici / form seçimleri kaydedilebilir (sonraki yüklemede yeniden sorulmasın)
   const eslemeVar = (Y.elle && Y.elle.size) || Y.evTipSecim.size || Y.yeniSoz.length;
-  const hazir = !eslesmeyen.length && evBilinmeyen.every(([raw]) => Y.evTipSecim.get(raw)) && (yazilacak.length || eslemeVar) && yazilacak.every(x => x.ay !== null);
+  // Lokasyon Raporları (18.12.2026): bütün satırlar (bütün lokasyonlar) OPERASYON VERİ HAVUZU › KALİTE DEĞERLENDİRME'ye de yazılır; bizim personel çıkmasa da kaydet açık kalır
+  const hazir = !eslesmeyen.length && evBilinmeyen.every(([raw]) => Y.evTipSecim.get(raw)) && (yazilacak.length || eslemeVar || Y.satirlar.length) && yazilacak.every(x => x.ay !== null);
   el.innerHTML = anzCard(`⇧ ${kqEsc(Y.dosya)}`,
     `${Y.satirlar.length} değerlendirme okundu · <b>${yazilacak.length}</b> yeni kayıt yazılacak${tekrar ? ` · ${tekrar} zaten kayıtlı (atlanır)` : ''}${atlanan ? ` · ${atlanan} başka lokasyon (atlanır)` : ''}`,
     `<div style="font-size:12.5px;margin-bottom:8px;">Form: ${Y.bloklar.map(b => `<b>${kqEsc(b.form)}</b>${b.ad ? ' (' + kqEsc(b.ad) + ')' : ''}${b.yeni ? ' — yeni form, maddeleri MADDE SÖZLÜĞÜ\'ne eklenecek' : ''}`).join(', ')}</div>` +
@@ -12381,6 +12382,50 @@ function kqYuklemeCiz(){
   if (hepsi) hepsi.onclick = () => { Y.elle = Y.elle || new Set(); [...Y.isimSonuc.entries()].forEach(([a, s]) => { if (!s){ Y.isimSonuc.set(a, '__ATLA__'); Y.elle.add(a); } }); kqYuklemeCiz(); };
   document.getElementById('kqYukKapat').onclick = kapat;
   document.getElementById('kqYukKaydet').onclick = () => kqYuklemeKaydet();
+}
+// ----- OPERASYON VERİ HAVUZU › KALİTE DEĞERLENDİRME (Lokasyon Raporları, 18.12.2026) -----
+// Tek yükleme: Değerlendirme Listesi'nin bütün satırları (bütün lokasyonlar) havuza da yazılır. Aynı CallID + Değerlendiren varsa atlanır.
+// Form = dosyadaki Takım sütununun lokasyon ön eki (çoğunluk). Personel lokasyonu = satırın Takım ön eki, yoksa form.
+// Değerlendiren tipi DEĞERLENDİRİCİLER'den; takım liderinin lokasyonu = personelin lokasyonu, kalite ekibi = "Kalite".
+// Havuzun AYARLAR sekmesi: "Alınmayan Değerlendiren" (virgülle) ve "TL Sayılan Kalite" (AD|FORM; ör. MERİÇ NUR|AYDIN).
+const KQ_HAVUZ_ID = '1zVGmiDojsJwB3fwpWdc8qr2Jk8IBo0PNvvBUUINkPCk', KQ_HAVUZ_TAB = 'KALİTE DEĞERLENDİRME';
+const KQ_LOKLAR = ['AFYON', 'AYDIN', 'GAZİANTEP', 'OSMANİYE'];
+function kqBasHarf(s){ const x = String(s || '').toLocaleLowerCase('tr-TR'); return x ? x.charAt(0).toLocaleUpperCase('tr-TR') + x.slice(1) : ''; }
+function kqSaniye(v){
+  if (v === null || v === undefined || v === '') return '';
+  if (v instanceof Date) return v.getUTCHours() * 3600 + v.getUTCMinutes() * 60 + v.getUTCSeconds();
+  if (typeof v === 'number') return v < 1 ? Math.round(v * 86400) : Math.round(v);
+  const p = String(v).trim().split(':').map(Number); if (p.some(isNaN)) return '';
+  return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : p[0];
+}
+async function kqHavuzaYaz(Y, token, evAd){
+  const enc = encodeURIComponent, H = { Authorization: 'Bearer ' + token };
+  const oku = async a => { const r = await (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${KQ_HAVUZ_ID}/values/${enc(a)}`, { headers: H })).json(); if (r.error) throw new Error('Havuz: ' + r.error.message); return r.values || []; };
+  const ayar = {}; (await oku(`'AYARLAR'!A1:B200`)).forEach(r => { if (r[0]) ayar[asUp(r[0])] = String(r[1] == null ? '' : r[1]); });
+  const alinmaz = new Set((ayar['ALINMAYAN DEĞERLENDİREN'] || '').split(',').map(kqNorm).filter(Boolean));
+  const tlSay = new Set((ayar['TL SAYILAN KALİTE'] || '').split(',').map(x => x.split('|').map(asUp).join('|')).filter(Boolean));
+  const onEk = t => { const p = asUp(String(t || '').split('-')[0]); return KQ_LOKLAR.includes(p) ? p : ''; };
+  const say = new Map(); Y.satirlar.forEach(x => { const p = onEk(x.takim); if (p) say.set(p, (say.get(p) || 0) + 1); });
+  const form = [...say.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (!form) return { yazilan: 0, not: 'Havuza yazılmadı: dosyanın Takım sütununda lokasyon bulunamadı.' };
+  const mevcut = new Set((await oku(`'${KQ_HAVUZ_TAB}'!C2:H`)).map(r => String(r[0] || '') + '|' + asUp(r[5])));
+  const D = KQ.D, satir = []; let atla = 0, tekrar = 0;
+  Y.satirlar.forEach(x => {
+    const ev = evAd(x.evHam);
+    if (alinmaz.has(kqNorm(x.evHam)) || alinmaz.has(kqNorm(ev))){ atla++; return; }
+    if (mevcut.has(x.id + '|' + ev)){ tekrar++; return; }
+    const plok = onEk(x.takim) || form[0];
+    const secim = Y.evTipSecim.get(x.evHam);
+    let tl = secim ? secim.startsWith('TAKIM') : D.evTip.get(ev) === 'TL';
+    if (!tl && tlSay.has(asUp(ev) + '|' + form[0])) tl = true;
+    satir.push([x.tar, x.cz, x.id, kqBasHarf(form[0]), asUp(x.tem), kqBasHarf(plok), x.takim, ev, tl ? 'Takım Lideri' : 'Kalite', tl ? kqBasHarf(plok) : 'Kalite', kqSaniye(x.sure), x.skor, x.skor === 0 ? x.not : '']);
+    mevcut.add(x.id + '|' + ev);
+  });
+  if (satir.length){
+    const r = await (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${KQ_HAVUZ_ID}/values/${enc(`'${KQ_HAVUZ_TAB}'!A1`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify({ values: satir }) })).json();
+    if (r.error) throw new Error('Havuz: ' + r.error.message);
+  }
+  return { yazilan: satir.length, not: `Havuza (${kqBasHarf(form[0])} formu) ${satir.length} satır yazıldı${tekrar ? `, ${tekrar} zaten vardı` : ''}${atla ? `, ${atla} alınmadı` : ''}.` };
 }
 async function kqYuklemeKaydet(){
   const Y = KQ.yukleme, D = KQ.D; if (!Y || !D) return;
@@ -12409,9 +12454,13 @@ async function kqYuklemeKaydet(){
     await ekle(KQ_TAB.ev, [...Y.evTipSecim.entries()].map(([raw, tip]) => [raw, asUp(raw), tip.split('|')[0], tip.split('|')[1] || '']));
     await ekle(KQ_TAB.isim, [...(Y.elle || new Set())].filter(a => Y.isimSonuc.get(a)).map(a => { const s = Y.isimSonuc.get(a); return [asUp(a), s === '__ATLA__' ? '' : kqYukSicil(a)]; }));
     await ekle(KQ_TAB.deg, satir);
+    yaz('OPERASYON VERİ HAVUZU yazılıyor…');
+    const havuz = await kqHavuzaYaz(Y, token, evAd);
+    KQ.havuzSonuc = havuz;
     try { sendLog({ type: 'kaydet', dashboard: 'Personel Karnesi', page: 'Çağrı Kalitesi', target: `${KQ_TAB.deg} — ${Y.dosya}`, fields: `${satir.length} değerlendirme`, action: 'Yeni Kayıt' }); } catch(e){}
     KQ.yukleme = null; KQ.D = null; asHafizaTemizle();
     renderContentArea();
+    if (havuz && havuz.not) setTimeout(() => alert(havuz.not), 50);
   } catch (e){ yaz('✗ ' + e.message); btn.disabled = false; }
 }
 

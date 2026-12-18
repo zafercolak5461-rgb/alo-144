@@ -1348,7 +1348,7 @@ function yuklemeCiz(el){
         <button class="btn" data-dosya="gb">Dosya seç</button><div class="onizleme" id="ykGb"></div></div>
       <div class="yukle-kutu"><h3>Köpük (KopukCagriDetay)</h3><div class="aciklama">Veri Hazırlama › Köpük Çağrı'da yüklenir; il sekmeleri ve PERSONEL KÖPÜK oradan yazılır, bu program aynı tablodan okur. İkinci kez yüklemeye gerek yok.</div>
         <button class="btn" data-git="veri|yoklama:kopuk">Köpük Çağrı sayfasını aç</button></div>
-      <div class="yukle-kutu"><h3>Çağrı Kalitesi (Değerlendirme Listesi)</h3><div class="aciklama">Personel Karnesi › Çağrı Kalitesi'nde yükleniyor. Havuzdaki KALİTE DEĞERLENDİRME sekmesine (bütün lokasyonlar) aynı yüklemede yazılması için bir örnek Değerlendirme Listesi dosyası gerekiyor; henüz bağlanmadı.</div>
+      <div class="yukle-kutu"><h3>Çağrı Kalitesi (Değerlendirme Listesi)</h3><div class="aciklama">Personel Karnesi › Çağrı Kalitesi'nde (Rapor Yükle) yüklenir. Aynı yükleme bütün lokasyonların değerlendirmelerini havuzun KALİTE DEĞERLENDİRME sekmesine de yazar (CallID + değerlendiren zaten varsa atlanır). İkinci kez yüklemeye gerek yok.</div>
         <button class="btn" data-git="karne|kalitedeg">Çağrı Kalitesi sayfasını aç</button></div>
     </div><input type="file" id="ykDosya" accept=".xlsx,.xls" style="display:none">`, false) +
     kartHtml('kadro', 'Lokasyon kadro sayıları', `<div class="aciklama durum" style="margin-bottom:8px">Çağrı sayfasındaki "PERSONEL SAYISI". Yeni alım olunca buradan değiştirin. Osmaniye VARDİYA'dan otomatik hesaplanır (haftanın Pazartesi'sinde kadroda olanlar + ek kadro).</div>
