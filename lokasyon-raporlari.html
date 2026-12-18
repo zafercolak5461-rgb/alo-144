@@ -78,10 +78,12 @@ h2{ font-size:16px; margin:0; }
 
 table.lr{ border-collapse:collapse; font-size:12.5px; margin:4px 0 10px; }
 table.lr th, table.lr td{ border:1px solid #D1D5DB; padding:4px 8px; white-space:nowrap; }
-table.lr th{ background:#F3F4F6; font-weight:600; text-align:center; }
-table.lr td.n{ text-align:right; }
-table.lr tr.toplam td{ font-weight:700; background:#F9FAFB; }
-table.lr tr.tl td{ font-weight:700; background:#EEF2FB; cursor:pointer; }
+table.lr th{ background:#002060; color:#FFFFFF; font-weight:600; text-align:center; border-color:#000; }
+table.lr th span{ color:#C7D2FE !important; }
+table.lr td.n{ text-align:center; }
+table.lr th, table.lr td{ border-color:#9CA3AF; }
+table.lr tr.toplam td{ font-weight:700; }
+table.lr tr.tl td{ font-weight:700; background:#DDE4F0; cursor:pointer; }
 table.lr td.art{ color:var(--ok); }
 table.lr td.az{ color:var(--danger); }
 .tablo-yan{ display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; }
@@ -1080,9 +1082,10 @@ function ustAdi(t, kolI){ let j = 0; for (const u of t.ust){ if (kolI < j + u.sp
 const XL_SAYFALAR = [['cagri','Çağrı'],['kopuk','Köpük'],['anket','Anket'],['kko','KKO'],['sifir','Sıfır Çağrı'],['geri','Geri Bildirim'],['saatlik','Saatlik Analiz'],['ozet','Personel Özeti'],['tlk','TL Karşılaştırma']];
 const XL_INCE = { style:'thin', color:{ argb:'FF000000' } };
 const XL_KENAR = { top:XL_INCE, left:XL_INCE, bottom:XL_INCE, right:XL_INCE };
-const XL_BAS_DOLGU = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFF2F2F2' } };
-const XL_TOP_DOLGU = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFF9FAFB' } };
-const XL_BICIM = { int:'#,##0', dec:'General', pct:'0.00%', anket:'0.000', fark:'+0.00;-0.00;0.00', tarih:'dd.mm.yyyy', saat:'00":00"', sicil:'0', metin:'@' };
+// Örnek toplantı dosyasının görünümü: başlıklar lacivert (#002060) zemin, beyaz kalın yazı, ortalı; sayılar ortalı
+const XL_BAS_DOLGU = { type:'pattern', pattern:'solid', fgColor:{ argb:'FF002060' } };
+const XL_BAS_YAZI = { name:'Calibri', size:11, bold:true, color:{ argb:'FFFFFFFF' } };
+const XL_BICIM = { int:'General', dec:'General', pct:'0.00%', anket:'0.000', fark:'+0.00;-0.00;0.00', tarih:'dd.mm.yyyy', saat:'00":00"', sicil:'0', metin:'@' };
 function harf(n){ let s = ''; while (n > 0){ const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
 function xlTarih(g){ const [y, m, d] = g.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); }
 function sayfaRef(ad){ return `'${ad.replace(/'/g, "''")}'`; }
@@ -1145,7 +1148,7 @@ async function excelUret(secimDisi){
   HS.forEach((h, i) => { L.getCell(i + 2, 1).value = h.ad; L.getCell(i + 2, 2).value = xlTarih(h.bas); L.getCell(i + 2, 3).value = xlTarih(h.bit); L.getCell(i + 2, 2).numFmt = L.getCell(i + 2, 3).numFmt = 'dd.mm.yyyy'; });
   ['GENEL'].concat(V.lokasyonlar).forEach((l, i) => L.getCell(i + 2, 5).value = l);
   for (let s = 8; s <= 24; s++) L.getCell(s - 6, 7).value = s;
-  L.getRow(1).font = { bold:true }; [1, 2, 3, 5, 7].forEach(c => L.getColumn(c).width = c === 1 ? 24 : 12);
+  L.getRow(1).font = XL_BAS_YAZI; [1, 2, 3, 5, 7].forEach(c => { L.getCell(1, c).fill = XL_BAS_DOLGU; L.getCell(1, c).border = XL_KENAR; }); [1, 2, 3, 5, 7].forEach(c => L.getColumn(c).width = c === 1 ? 24 : 12);
   const listeRef = { haftalar:`'LİSTELER'!$A$2:$A$${n + 1}`, lokasyonlar:`'LİSTELER'!$E$2:$E$${V.lokasyonlar.length + 2}`, saatler:`'LİSTELER'!$G$2:$G$18` };
   const HESAP = wb.addWorksheet('HESAP', { state:'hidden' });
   const hesapSut = {}; let hesapC = 1;
@@ -1170,7 +1173,7 @@ async function excelUret(secimDisi){
     // Seçim hücreleri
     Object.values(S.secim).forEach(({ r, c, s }) => {
       const lc = ws.getCell(r, c), vc = ws.getCell(r, c + 1);
-      lc.value = s.etiket; lc.font = { bold:true }; lc.border = XL_KENAR; lc.fill = XL_BAS_DOLGU;
+      lc.value = s.etiket; lc.font = XL_BAS_YAZI; lc.border = XL_KENAR; lc.fill = XL_BAS_DOLGU; lc.alignment = { horizontal:'center', vertical:'middle' };
       if (s.f) vc.value = { formula: coz(s.f, { S }), result: s.t === 'tarih' ? xlTarih(s.v) : s.v };
       else vc.value = s.t === 'tarih' ? xlTarih(s.v) : s.v;
       if (s.liste) vc.dataValidation = { type:'list', allowBlank:false, formulae:[listeRef[s.liste]] };
@@ -1184,12 +1187,13 @@ async function excelUret(secimDisi){
       const bc = ws.getCell(y.rBaslik, y.c0);
       bc.value = t.basF ? { formula: coz(t.basF, { S, yer:y, row:y.rBaslik }), result: t.baslik } : t.baslik;
       if (w > 1) ws.mergeCells(y.rBaslik, y.c0, y.rBaslik, y.c0 + w - 1);
-      bc.font = { name:'Calibri', size:12, bold:true }; bc.alignment = { horizontal:'center', vertical:'middle' };
+      bc.font = XL_BAS_YAZI; bc.alignment = { horizontal:'center', vertical:'middle' };
+      for (let k = 0; k < w; k++){ const x = ws.getCell(y.rBaslik, y.c0 + k); x.fill = XL_BAS_DOLGU; x.border = XL_KENAR; }
       if (t.ust){ let j = 0; t.ust.forEach(u => { const cc = ws.getCell(y.rUst, y.c0 + j); cc.value = u.ad || null; if (u.span > 1) ws.mergeCells(y.rUst, y.c0 + j, y.rUst, y.c0 + j + u.span - 1);
-        for (let k = 0; k < u.span; k++){ const x = ws.getCell(y.rUst, y.c0 + j + k); x.border = XL_KENAR; x.font = { bold:true }; x.alignment = { horizontal:'center', vertical:'middle' }; if (u.ad) x.fill = XL_BAS_DOLGU; }
+        for (let k = 0; k < u.span; k++){ const x = ws.getCell(y.rUst, y.c0 + j + k); x.border = XL_KENAR; x.font = XL_BAS_YAZI; x.alignment = { horizontal:'center', vertical:'middle' }; x.fill = XL_BAS_DOLGU; }
         j += u.span; }); }
-      t.kol.forEach((k, i) => { const cc = ws.getCell(y.rKol, y.c0 + i); cc.value = k.ad; cc.font = { bold:true }; cc.fill = XL_BAS_DOLGU; cc.border = XL_KENAR; cc.alignment = { horizontal:'center', vertical:'middle', wrapText:true }; gen(y.c0 + i, k.ad.length > 14 ? k.ad.slice(0, 14) : k.ad);
-        if (t.ikiBaslik){ const d = ws.getCell(y.rKol + 1, y.c0 + i); d.value = k.basF ? { formula: coz(k.basF, { S, yer:y, row:y.rKol + 1 }), result: k.basV } : null; d.border = XL_KENAR; d.fill = XL_BAS_DOLGU; d.alignment = { horizontal:'center' }; d.font = { bold:true }; } });
+      t.kol.forEach((k, i) => { const cc = ws.getCell(y.rKol, y.c0 + i); cc.value = k.ad; cc.font = XL_BAS_YAZI; cc.fill = XL_BAS_DOLGU; cc.border = XL_KENAR; cc.alignment = { horizontal:'center', vertical:'middle', wrapText:true }; gen(y.c0 + i, k.ad.length > 14 ? k.ad.slice(0, 14) : k.ad);
+        if (t.ikiBaslik){ const d = ws.getCell(y.rKol + 1, y.c0 + i); d.value = k.basF ? { formula: coz(k.basF, { S, yer:y, row:y.rKol + 1 }), result: k.basV } : null; d.border = XL_KENAR; d.fill = XL_BAS_DOLGU; d.alignment = { horizontal:'center' }; d.font = XL_BAS_YAZI; } });
       let rr = y.rBas;
       const satirlar = t.satirlar.filter(s => s.tur !== 'toplam').concat(t.satirlar.filter(s => s.tur === 'toplam'));
       satirlar.forEach(s => {
@@ -1206,8 +1210,8 @@ async function excelUret(secimDisi){
           cell.border = XL_KENAR;
           cell.numFmt = XL_BICIM[tt] || 'General';
           if (tt === 'metin' || tt === 'tarih') cell.alignment = { horizontal: tt === 'tarih' ? 'center' : 'left', vertical:'middle' };
-          else cell.alignment = { horizontal: i === 0 && typeof v === 'string' ? 'left' : 'right', vertical:'middle' };
-          if (s.tur === 'toplam' || s.tur === 'tl'){ cell.font = { bold:true }; cell.fill = s.tur === 'tl' ? { type:'pattern', pattern:'solid', fgColor:{ argb:'FFEEF2FB' } } : XL_TOP_DOLGU; }
+          else cell.alignment = { horizontal: i === 0 && typeof v === 'string' ? 'left' : 'center', vertical:'middle' };
+          if (s.tur === 'toplam' || s.tur === 'tl'){ cell.font = { bold:true }; if (s.tur === 'tl') cell.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFDDE4F0' } }; }
           if (tt === 'fark') fark.push({ ws, ref: cell.address });
           gen(y.c0 + i, tt === 'metin' ? v : hucreYazi({ v: c ? c.v : null }, tt));
         });
@@ -1237,7 +1241,7 @@ function veriSayfasi(wb, ad, bas, satirlar, tarihSut){
   ws.addRow(bas); satirlar.forEach(r => ws.addRow(r));
   ws.getRow(1).font = { bold:true }; ws.getRow(1).alignment = { horizontal:'center', vertical:'middle', wrapText:true };
   bas.forEach((b, i) => { const c = ws.getColumn(i + 1); c.width = Math.max(10, Math.min(28, b.length + 4)); if (tarihSut.includes(i)) c.numFmt = 'dd.mm.yyyy'; });
-  ws.getRow(1).eachCell(c => { c.border = XL_KENAR; c.fill = XL_BAS_DOLGU; });
+  ws.getRow(1).eachCell(c => { c.border = XL_KENAR; c.fill = XL_BAS_DOLGU; c.font = XL_BAS_YAZI; });
   if (satirlar.length) ws.autoFilter = { from:{ row:1, column:1 }, to:{ row: satirlar.length + 1, column: bas.length } };
   return ws;
 }
