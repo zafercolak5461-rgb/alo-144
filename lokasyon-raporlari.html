@@ -1020,8 +1020,10 @@ function raporSaatlik(HS, sec){
     yk.satirlar.push({ tur:'toplam', h:[ C('GÜN'), C(n && sn(k.gelen / n)), C(n && sn(k.cev / n)), C(n && sn(k.kacan / n)), C(k.kacO), C(sn(k.sl)), C(sn(k.asa)), C(k.maxw || null), C(k.a20o) ] }); }
   B.push(yk);
   // 2) Isı haritaları: saat × haftanın günü (seçili aralığın o günlerinin ortalaması)
-  const gunGrup = [0,1,2,3,4,5,6].map(d => G.filter(g => (gunDate(g).getDay() + 6) % 7 === d));
-  const isiT = (id, baslik, f, t, ters) => { const tb = tablo({ id, baslik, kol:[{ad:'SAAT',t:'saat'}].concat(GUN_KISA.map(a => ({ ad:a, t }))), isi:true, isiTers: !!ters });
+  // verisi olmayan gün (genel kuyruk hafta sonu yüklenmiyor) sütun olarak gösterilmez
+  const gunIdx = [0,1,2,3,4,5,6].filter(d => G.some(g => (gunDate(g).getDay() + 6) % 7 === d && V.kIdx.has('GENEL|' + g)));
+  const gunGrup = gunIdx.map(d => G.filter(g => (gunDate(g).getDay() + 6) % 7 === d));
+  const isiT = (id, baslik, f, t, ters) => { const tb = tablo({ id, baslik, kol:[{ad:'SAAT',t:'saat'}].concat(gunIdx.map(d => ({ ad:GUN_KISA[d], t }))), isi:true, isiTers: !!ters });
     SAAT.forEach(s => tb.satirlar.push({ h:[ C(s) ].concat(gunGrup.map(gl => { const k = kuyrukTopla('GENEL', gl, s, s + 1); return C(k.gunSay ? f(k) : null); })) }));
     tb.satirlar.push({ tur:'toplam', h:[ C('GÜN') ].concat(gunGrup.map(gl => { const k = kuyrukTopla('GENEL', gl); return C(k.gunSay ? f(k) : null); })) });
     return tb; };
