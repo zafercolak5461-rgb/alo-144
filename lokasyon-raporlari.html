@@ -1148,7 +1148,8 @@ const OZET_METRIK = {
 function isGunu(h){ return h.gunler.filter(g => (gunDate(g).getDay() + 6) % 7 < 5 && LR.veri.kIdx.has('GENEL|' + g)).length; }
 // Seçilen haftalar (22.12.2026): haftalar soldan sağa eskiden yeniye, ardından her ardışık hafta çifti için bir fark sütunu
 // (başlığında hangi iki hafta olduğu yazar). Aralıkta devam eden hafta varsa adetler iş günü ortalamasıyla gösterilir.
-const OZET_MODSUZ = new Set(['kko', 'sifir', 'geri']);   // tek adet satırlı sayfalar: adet hep toplam (22.12.2026)
+const OZET_MODSUZ = new Set(['kko', 'sifir', 'geri']);
+const OZET_FARKSIZ = new Set(['sifir']);   // fark sütunları yok (Zafer, 22.12.2026)   // tek adet satırlı sayfalar: adet hep toplam (22.12.2026)
 function ozetSerit(sayfa, HS){
   const M = OZET_METRIK[sayfa]; if (!M || !HS || !HS.length) return '';
   // Toplam / Günlük ortalama (22.12.2026, Zafer seçer): seçilmemişse aralıkta devam eden hafta varsa günlük ortalama, yoksa toplam
@@ -1164,11 +1165,12 @@ function ozetSerit(sayfa, HS){
     const y = t === 'pct' ? (f > 0 ? '+' : '') + (f * 100).toLocaleString('tr-TR', { maximumFractionDigits:2 }) + ' puan' : (f > 0 ? '+' : '') + yaz(f, t);
     const yy = !b ? '' : (f / b * 100 > 0 ? '+' : '') + (f / b * 100).toLocaleString('tr-TR', { maximumFractionDigits:1 }) + '%';
     return [y, yy, f > 0 ? 'art' : f < 0 ? 'az' : '']; };
-  const bas = '<tr><th rowspan="2"></th>' + HS.map(h => `<th rowspan="2">${esc(haftaEtiket(h))}</th>`).join('') + HS.slice(1).map((h, i) => `<th colspan="2">FARK<br><span>${esc(HS[i].ad)} → ${esc(h.ad)}</span></th>`).join('') + '</tr>'
-    + (HS.length > 1 ? '<tr>' + HS.slice(1).map(() => '<th>Fark</th><th>%</th>').join('') + '</tr>' : '');
+  const fy = OZET_FARKSIZ.has(sayfa) ? 1 : HS.length;   // farksız sayfada fark sütunu üretilmez
+  const bas = '<tr><th rowspan="${fy > 1 ? 2 : 1}"></th>` + HS.map(h => `<th rowspan="${fy > 1 ? 2 : 1}">${esc(haftaEtiket(h))}</th>`).join('') + HS.slice(1, fy).map((h, i) => `<th colspan="2">FARK<br><span>${esc(HS[i].ad)} → ${esc(h.ad)}</span></th>`).join('') + '</tr>'
+    + (fy > 1 ? '<tr>' + HS.slice(1, fy).map(() => '<th>Fark</th><th>%</th>').join('') + '</tr>' : '');
   const sat = M.map(m => { const d = HS.map((h, i) => deg(m, i));
     return `<tr><td>${esc(m[0])}${devam && m[2] === 'say' ? ' <span style="color:#6B7280">(iş günü ort.)</span>' : ''}</td>` + d.map(v => `<td class="n">${yaz(v, m[2])}</td>`).join('')
-      + d.slice(1).map((v, i) => { const [y, yy, c] = farkYaz(v, d[i], m[2]); return `<td class="n ${c}">${y}</td><td class="n ${c}">${yy}</td>`; }).join('') + '</tr>'; }).join('');
+      + d.slice(1, fy).map((v, i) => { const [y, yy, c] = farkYaz(v, d[i], m[2]); return `<td class="n ${c}">${y}</td><td class="n ${c}">${yy}</td>`; }).join('') + '</tr>'; }).join('');
   const modSec = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">Adetler</label><select class="sec" data-ozetmod>${[['toplam','Toplam'],['ort','Günlük ortalama']].map(([v, a]) => `<option value="${v}"${v === mod ? ' selected' : ''}>${a}</option>`).join('')}</select></div>`;
   return kartHtml('serit-' + sayfa, 'Seçilen haftalar', `${modYok ? '' : modSec}<table class="lr">${bas}${sat}</table>${devam ? `<div class="durum">Adetler iş günü ortalaması (iş günü: ${ig.join(' / ')}).</div>` : HS.some(h => h.devam) ? `<div class="durum">Devam eden haftanın toplamı henüz tamamlanmadı.</div>` : ''}`, kartKapaliMi('serit-' + sayfa, false));
 }
