@@ -751,19 +751,8 @@ function raporCagri(HS){
     return t;
   });
   B.push({ tip:'yan', bloklar: enT.slice(0, 2), sadeceEkran:true }, { tip:'yan', bloklar: enT.slice(2), sadeceEkran:true });
-  // Excel (22.12.2026, Zafer): dört liste YAN YANA (en çok çağrı, en az çağrı, en düşük ACHT, en yüksek ACHT); her listede haftalar ALT ALTA,
-  // aralarda hafta adı satırı; SIRA sütunu yok (liste zaten sıralı) → adlar her listede hep aynı sütunda, otomatik genişlik temiz çalışır.
-  const enXL = [enler[0], enler[1], enler[3], enler[2]].map(([bas, k, fn]) => {
-    const src = enT[enler.findIndex(e => e[1] === k)];
-    const t = tablo({ id:'enx' + k, baslik: bas, kol:[{ad:'PERSONEL',t:'metin'},{ad:'İG',t:'int'},{ad:'ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'}] });
-    HS.forEach((w, i) => {
-      t.satirlar.push({ tur:'tl', h:[ C(haftaEtiket(w)), C(null), C(null), C(null) ] });
-      for (let r = 0; r < 10; r++){ const x = src.satirlar[r].h, o = 1 + i * 4, m = `MATCH(${fn}(@hcol(perCagri,${k}${i}),${r + 1}),@hcol(perCagri,${k}${i}),0)`, b = 3 + i * 4;
-        t.satirlar.push({ h:[ C(x[o].v, IFE(`INDEX(@tcol(perCagri,0),${m})`)), C(x[o + 1].v, IFE(`INDEX(@tcol(perCagri,${b}),${m})`)), C(x[o + 2].v, IFE(`INDEX(@tcol(perCagri,${b+1}),${m})`)), C(x[o + 3].v, IFE(`INDEX(@tcol(perCagri,${b+3}),${m})`)) ] }); }
-    });
-    return t;
-  });
-  B.push({ tip:'yan', bloklar: enXL, sadeceExcel:true });
+  // Excel (22.12.2026): dört liste alt alta — en çok çağrı, en düşük ACHT, en az çağrı, en yüksek ACHT
+  [enT[0], enT[3], enT[1], enT[2]].forEach(t => B.push({ tip:'yan', bloklar:[t], sadeceExcel:true }));
   B.push(pt, gt);
   return B;
 }
