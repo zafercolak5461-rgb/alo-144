@@ -1032,10 +1032,11 @@ function ozetSerit(sayfa, HS){
   const devam = HS.some(h => h.devam), ig = HS.map(isGunu);
   const deg = (m, i) => { const v = m[1](HS[i]); return m[2] === 'say' && devam ? (ig[i] ? v / ig[i] : null) : v; };
   const yaz = (v, t) => v == null ? '' : t === 'pct' ? fmtY(v) : t === 'anket' ? v.toLocaleString('tr-TR', { minimumFractionDigits:3, maximumFractionDigits:3 }) : t === 'dec' || devam ? fmt(v, 2) : fmt(v);
-  // Fark iki sütun (22.12.2026): sayı farkı | yüzde değişim; zaten yüzde olan satırlarda fark "puan", yüzde sütunu boş
+  // Fark iki sütun (22.12.2026): sayı farkı | yüzde değişim; zaten yüzde olan satırlarda (ör. Osmaniye payı) fark "puan",
+  // yüzde sütunu payın kendi önceki haline göre değişimi (3,65 puan ÷ %33,07 ≈ +%11)
   const farkYaz = (a, b, t) => { if (a == null || b == null) return ['', '', '']; const f = a - b;
     const y = t === 'pct' ? (f > 0 ? '+' : '') + (f * 100).toLocaleString('tr-TR', { maximumFractionDigits:2 }) + ' puan' : (f > 0 ? '+' : '') + yaz(f, t);
-    const yy = t === 'pct' || !b ? '' : (f / b * 100 > 0 ? '+' : '') + (f / b * 100).toLocaleString('tr-TR', { maximumFractionDigits:1 }) + '%';
+    const yy = !b ? '' : (f / b * 100 > 0 ? '+' : '') + (f / b * 100).toLocaleString('tr-TR', { maximumFractionDigits:1 }) + '%';
     return [y, yy, f > 0 ? 'art' : f < 0 ? 'az' : '']; };
   const bas = '<tr><th rowspan="2"></th>' + HS.map(h => `<th rowspan="2">${esc(haftaEtiket(h))}</th>`).join('') + HS.slice(1).map((h, i) => `<th colspan="2">FARK<br><span>${esc(HS[i].ad)} → ${esc(h.ad)}</span></th>`).join('') + '</tr>'
     + (HS.length > 1 ? '<tr>' + HS.slice(1).map(() => '<th>Fark</th><th>%</th>').join('') + '</tr>' : '');
