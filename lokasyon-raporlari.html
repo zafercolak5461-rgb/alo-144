@@ -1089,11 +1089,12 @@ function raporOzet(HS, sec){
   B.push(t);
   // Personel seyri: seçilen personelin bütün dönemlerdeki durumu (yalnız ekranda)
   if (ekran){
-    const PT = personeller(haftaGunList(TD)), sic = PT.some(p => p.sicil === LR.sec.seyirSicil) ? LR.sec.seyirSicil : '';
+    const SD = HS.filter(h => h.bas <= V.sonGun);   // seyir: şeritteki seçili aralık (22.12.2026)
+    const PT = personeller(haftaGunList(SD)), sic = PT.some(p => p.sicil === LR.sec.seyirSicil) ? LR.sec.seyirSicil : '';
     const sk = [{ad:'DÖNEM',t:'metin'}].concat(OZET_KOL.slice(3));
     const st = tablo({ id:'seyir', baslik: sic ? `PERSONEL SEYRİ — ${(PT.find(p => p.sicil === sic) || {}).ad || ''}` : 'PERSONEL SEYRİ', kol: sk, sadeceEkran:true,
       aramaSec:{ ad:'seyirSicil', etiket:'Personel', bosAd:'Personel seçin', secenekler:[{ deger:'', ad:'Personel seçin' }].concat(PT.map(p => ({ deger:p.sicil, ad:`${p.ad} — ${p.takim || 'takımsız'}` }))) } });
-    if (sic) TD.forEach(w => st.satirlar.push({ h:[ C(haftaEtiket(w)) ].concat(ozetHucreleri(w.gunler, x => x.sicil === sic, x => x.sicil === sic, '', '')) }));
+    if (sic) SD.forEach(w => st.satirlar.push({ h:[ C(haftaEtiket(w)) ].concat(ozetHucreleri(w.gunler, x => x.sicil === sic, x => x.sicil === sic, '', '')) }));
     B.push(st);
     if (sic) B.push({ tip:'grafikSec', sadeceEkran:true, id:'seyirGrafik', baslik:'Personel seyri grafiği', varsayilan:1,
       tablolar: sk.slice(1).map((k, i) => Object.assign({}, st, { id:'seyirG' + i, grafik:{ tur:'line', baslik: k.ad, kat:0, seriSutun:[i + 1] } })) });
@@ -1104,7 +1105,8 @@ function raporOzet(HS, sec){
 // ---------- TL KARŞILAŞTIRMA ----------
 // Takım liderlerinin dönemler arası seyri (22.12.2026): gösterge seçilir; satırlar takım liderleri + toplam, sütunlar bütün dönemler; grafik yok
 function raporTlk(HS, sec){
-  const V = LR.veri, B = [], TD = tumDonemler();
+  // Sütunlar şeritteki seçili aralığın dönemleri (22.12.2026; bütün haftalar yıl içinde çok genişliyordu)
+  const V = LR.veri, B = [], TD = HS.filter(h => h.bas <= V.sonGun);
   const G = OZET_KOL.slice(3).map(k => k.ad).concat(['EKİP MEVCUDU']);
   const gs = G.includes(LR.sec.tlkGosterge) ? LR.sec.tlkGosterge : 'ÇAĞRI', gi = G.indexOf(gs);
   const tip = gi < 11 ? OZET_KOL[3 + gi].t : 'int';
