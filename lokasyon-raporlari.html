@@ -905,7 +905,11 @@ function raporSifir(HS){
   // Tutanaklar (22.12.2026): toplam = devir (Ocak–Kasım) + 01.12'den sonra sıfırlananlar; devir ayrı görünmez; dönem başlıkta
   const T = tutanakListe(HS[n - 1].bit), sonGun = HS[n - 1].bit > V.sonGun ? V.sonGun : HS[n - 1].bit;
   const tt = tablo({ id:'tutanak', baslik:`ÇAĞRI TUTANAKLARI — OCAK ${T.devirBit.slice(0, 4)} – ${gunTR(sonGun)}`, kol:[{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'},{ad:'TOPLAM',t:'int'}],
-    filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true, tutanakBit: T.devirBit });
+    filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true, tutanakBit: T.devirBit,
+    aramaSec:{ ad:'tutanakKim', etiket:'Personel', bosAd:'Çalışanlar', secenekler:[{ deger:'', ad:'Çalışanlar' }, { deger:'hepsi', ad:'Hepsi' }] } });
+  // Çalışanlar (varsayılan, 22.12.2026): bitiş ayının VARDİYA sekmesinde olanlar; Hepsi: ayrılanlar ve sicilsiz devir satırları dahil
+  const calisan = LR.sec.tutanakKim === 'hepsi' ? null : ayVardiya(HS[n - 1].ay);
+  T.liste = T.liste.filter(p => !calisan || (p.sicil && calisan[p.sicil]));
   T.liste.forEach(p => { const tl = V.takimOf(p.sicil, sonGun) || '';
     tt.satirlar.push({ h:[ C(p.ad), C(+p.sicil || p.sicil), C(tl), C(p.toplam, !p.sicil ? String(p.devir) : `${p.devir}+COUNTIFS(${RNG('q','sicil')},@c(1),${RNG('q','sifir')},1,${RNG('q','tarih')},">"&DATE(${T.devirBit.slice(0,4)},${+T.devirBit.slice(5,7)},${+T.devirBit.slice(8)}),${RNG('q','tarih')},"<="&@we(${n-1}))`) ], takim: tl, sicil: p.sicil }); });
   tt.satirlar.push({ tur:'toplam', h:[ C('TOPLAM'), C(''), C(''), C(T.liste.reduce((a, p) => a + p.toplam, 0), 'SUM(@col(3))') ] });
