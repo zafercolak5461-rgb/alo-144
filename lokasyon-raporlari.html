@@ -1045,7 +1045,8 @@ const OZET_KOL = [{ad:'TAKIM LİDERİ',t:'metin'},{ad:'PERSONEL',t:'metin'},{ad:
 function ozetHucreleri(gunler, suzP, suzQ, kP, kQ){   // kP / kQ: SUMIFS ölçütü (personel / kalite)
   const t = pTopla(gunler, suzP), z = kaliteOzet(kaliteSuz(gunler, suzQ)), s = k => `SUMIFS(${RNG('p',k)},${kP},${sAr('p')})`;
   return [ C(t.ig, s('calisti')), C(t.gelen, s('gelen')), C(t.acht, IFE(`ROUND(${s('ahtW')}/@c(4),2)`)), C(t.kopuk, s('kopuk')), C(t.ta, `${s('s1a')}+${s('s2a')}`),
-    C(t.s1o, IFE(`${s('s1s')}/${s('s1a')}`)),   // S1 ortalaması (22.12.2026) C(t.kt, IFE('@c(7)/2/(@c(4)-@c(6))')), C(z.n, `COUNTIFS(${kQ},${sAr('q')})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${kQ},${sAr('q')})/@c(10),2)`)),
+    C(t.s1o, IFE(`${s('s1s')}/${s('s1a')}`)),   // S1 ortalaması (22.12.2026)
+    C(t.kt, IFE('@c(7)/2/(@c(4)-@c(6))')), C(z.n, `COUNTIFS(${kQ},${sAr('q')})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${kQ},${sAr('q')})/@c(10),2)`)),
     C(z.sifir, `COUNTIFS(${kQ},${RNG('q','sifir')},1,${sAr('q')})`), C(t.gb, s('gb')) ];
 }
 function raporOzet(HS, sec){
