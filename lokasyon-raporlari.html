@@ -1192,7 +1192,8 @@ function sayfaCiz(){
     if (pers) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><span class="tlsec" data-tid="${esc(t.id)}"></span><span class="x-kap giris"><input class="ara" data-ara="${esc(t.id)}" data-bos="" placeholder="Personel ara…"><span class="fx" title="Aramayı temizle">✕</span></span>${t.satirGrup ? `<button class="btn" data-hepsi="${esc(t.id)}">Tümünü aç / kapat</button>` : ''}</div>`;
     if (t.lokSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">Lokasyon</label>${xSel(`<select class="sec" data-loksec="${esc(t.lokSec)}" data-bos="OSMANİYE">${KOPUK_IL.concat(t.lokHepsi ? ['HEPSİ'] : []).map(l => `<option${l === kopukLok(t.lokSec, t.lokHepsi) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`, kopukLok(t.lokSec, t.lokHepsi) !== 'OSMANİYE')}</div>`;
     if (t.aramaSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">${esc(t.aramaSec.etiket)}</label><span data-aramasec="${esc(t.id)}"></span></div>`;
-    ic += t.kaydir ? `<div class="tablo-kaydir" data-satir="${t.kaydir}">${tabloHtml(t, true)}</div>` : tabloHtml(t, true);
+    // Bütün tablolarda ilk sütun ve başlıklar dondurulmuş (Zafer, 22.12.2026: "söylemeden"); kutu en fazla 23 satır ve ekran yüksekliği kadar
+    ic += `<div class="tablo-kaydir" data-satir="${t.kaydir || 23}">${tabloHtml(t, true)}</div>`;
     if (t.altNot) ic += `<div class="durum" style="margin-top:6px">${esc(t.altNot)}</div>`;
     if (t.grafik){ grafikler.push(t); ic += `<div class="grafik-kutu" data-grafik="${esc(t.id)}"><div class="cipler"></div><div class="tur-grup"></div><div class="grafik-alan"><canvas></canvas></div></div>`; }
     return kartHtml(t.id, t.baslik, ic, kartKapaliMi(t.id, !!t.personel), pers ? 'Takım lideri ve isimle süzülebilir' : '');
@@ -1246,13 +1247,14 @@ function siralamaBagla(el, B){
 function grafikSecIdx(b){ const i = (LR.grafikSecim || {})[b.id]; return i != null && i < b.tablolar.length ? i : (b.varsayilan || 0); }
 // Kaydırmalı tablolar: başlık satırlarının üst konumları ve kutunun yüksekliği (başlıklar + n veri satırı) ölçülerek ayarlanır.
 // Kart kapalıyken ölçülemez; kart açılınca yeniden çağrılır.
+window.addEventListener('resize', () => { clearTimeout(window.__ky); window.__ky = setTimeout(() => kaydirAyarla(document), 150); });
 function kaydirAyarla(kok){
   kok.querySelectorAll('.tablo-kaydir').forEach(k => {
     const tb = k.querySelector('table'); if (!tb || !tb.offsetHeight) return;
     // Satır yükseklikleri küsuratlı olabilir (ör. 24,67 px); alttaki başlık satırı 1 px üste bindirilir ki aradan veri görünmesin
     let ust = 0; [...tb.rows].filter(r => !r.hasAttribute('data-si')).forEach((r, i) => { [...r.cells].forEach(c => c.style.top = Math.max(0, Math.floor(ust) - (i ? 1 : 0)) + 'px'); ust += r.getBoundingClientRect().height; });
     const vr = [...tb.querySelectorAll('tr[data-si]')].find(r => r.offsetHeight) ;
-    k.style.maxHeight = (ust + (vr ? vr.offsetHeight : 26) * (+k.dataset.satir || 23) + 2) + 'px';
+    k.style.maxHeight = Math.min(ust + (vr ? vr.offsetHeight : 26) * (+k.dataset.satir || 23) + 2, Math.max(320, window.innerHeight - 120)) + 'px';
   });
 }
 // Select'i ✕'li sarmala: data-bos = filtre kalkınca alınacak değer
