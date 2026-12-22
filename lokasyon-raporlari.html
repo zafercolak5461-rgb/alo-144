@@ -94,6 +94,12 @@ select.sec{ border:1px solid var(--cerceve); border-radius:8px; padding:6px 8px;
 
 /* Aramalı seçim listesi (panelin bütün seçim listelerinde olduğu gibi) */
 .aramali{ position:relative; display:inline-block; }
+/* Filtre ✕ (22.12.2026, Veri Hazırlama'daki gibi): filtre varsayılandan farklıysa üstüne gelince ✕ çıkar, basınca filtre kalkar */
+.x-kap{ position:relative; display:inline-block; }
+.x-kap .fx{ display:none; position:absolute; right:24px; top:50%; transform:translateY(-50%); width:20px; height:20px; line-height:20px; text-align:center; border-radius:5px; background:#FDE2E2; color:#DC2626; font-size:12px; font-weight:700; cursor:pointer; z-index:3; }
+.x-kap.giris .fx{ right:6px; }
+.x-kap.secili:hover .fx{ display:block; }
+.x-kap.secili:hover .aramali > button, .x-kap.secili:hover select, .x-kap.secili:hover input{ padding-right:52px; }
 .aramali > button{ min-width:220px; text-align:left; }
 .aramali .liste{ display:none; position:absolute; z-index:50; top:100%; left:0; background:#fff; border:1px solid var(--cerceve); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.12); min-width:260px; max-height:340px; overflow:auto; padding:6px; }
 .aramali.acik .liste{ display:block; }
@@ -174,7 +180,7 @@ table.doluluk th:first-child{ background:#002060; }
     <div class="eyebrow">ALO-144 · Lokasyon Raporları</div>
     <h1 id="sayfaBaslik">Çağrı</h1>
     <div class="serit" id="serit">
-      <label>Hafta başı</label><select class="sec" id="haftaBasGun"></select>
+      <label>Hafta başı</label><span class="x-kap" id="haftaBasGunKap"><select class="sec" id="haftaBasGun"></select><span class="fx" id="haftaBasGunX" title="Filtreyi kaldır (Pazartesi)">✕</span></span>
       <label>Başlangıç</label><span id="haftaBasSec"></span>
       <label>Bitiş</label><span id="haftaBitSec"></span>
       <span id="haftaBilgi" class="durum"></span>
@@ -412,6 +418,10 @@ function veriKur(H){
     T.slice(1).forEach(r => { const g = gunAnahtar(r[0]); if (!g || (H.ilkGun && g < gunEkle(H.ilkGun, -7))) return; const o = {}; bas.forEach((b, j) => { if (j > 0 && b && buyuk(b) !== 'GENEL TOPLAM') o[b] = sayi(r[j]); }); m[g] = o; });
     V.kopukIl[il] = m;
   });
+  // Bütün lokasyonların personel köpüğü (22.12.2026): lokasyon seçicili personel köpük tablosu için
+  V.perKopuk = [];
+  (H.kopukler[KOPUK_IL.length] || []).forEach(r => { const gun = gunAnahtar(r[0]); if (!gun || (H.ilkGun && gun < gunEkle(H.ilkGun, -7))) return;
+    V.perKopuk.push({ gun, ad: buyuk(r[1]), sicil: String(r[2] == null ? '' : r[2]).trim(), il: buyuk(r[3]), adet: sayi(r[5]) }); });
   (H.kopukler[KOPUK_IL.length] || []).forEach(r => {
     const gun = gunAnahtar(r[0]), sicil = String(r[2] == null ? '' : r[2]).trim();
     if (!gun || !sicil || anahtar(r[3]) !== 'OSMANIYE') return;
@@ -544,12 +554,15 @@ function takimAciklama(tl, gunler){
   });
   return { mevcut: uyeler.length, dinlenen: dn, aciklama: Object.entries(say).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ') };
 }
-function kopukHafta(gunler){
-  const V = LR.veri; const s = new Set(gunler); const r = {};
+// osm = seçilen ilin sayısı (varsayılan Osmaniye; köpük tablolarında lokasyon seçilebilir)
+function kopukHafta(gunler, secIl){
+  const V = LR.veri; const s = new Set(gunler); const r = {}; secIl = secIl || 'OSMANİYE';
   V.kopukNedenler.forEach(n => r[n] = { genel:0, osm:0 });
-  KOPUK_IL.forEach(il => Object.entries(V.kopukIl[il] || {}).forEach(([g, o]) => { if (!s.has(g)) return; Object.entries(o).forEach(([n, v]) => { if (!r[n]) r[n] = { genel:0, osm:0 }; r[n].genel += v; if (il === 'OSMANİYE') r[n].osm += v; }); }));
+  KOPUK_IL.forEach(il => Object.entries(V.kopukIl[il] || {}).forEach(([g, o]) => { if (!s.has(g)) return; Object.entries(o).forEach(([n, v]) => { if (!r[n]) r[n] = { genel:0, osm:0 }; r[n].genel += v; if (il === secIl) r[n].osm += v; }); }));
   return r;
 }
+function kopukLok(anahtarAd){ const v = LR.sec && LR.sec[anahtarAd]; return KOPUK_IL.includes(v) ? v : 'OSMANİYE'; }
+function kopukIlToplam(gunler, il){ const s = new Set(gunler); let t = 0; (il ? [il] : KOPUK_IL).forEach(x => Object.entries(LR.veri.kopukIl[x] || {}).forEach(([g, o]) => { if (s.has(g)) Object.values(o).forEach(v => t += v); })); return t; }
 function tutanakListe(sonGun){
   const V = LR.veri; const devirBit = gunAnahtar(V.ayar['TUTANAK DEVİR BİTİŞ'] || '') || '2026-11-30';
   const m = new Map(); V.tutanak.forEach(t => m.set(t.sicil, { sicil:t.sicil, ad:t.ad, devir:t.devir, yeni:0 }));
@@ -681,34 +694,61 @@ function raporCagri(HS){
 
 // ---------- KÖPÜK ----------
 function raporKopuk(HS){
+  // 22.12.2026: neden tablosu, pay değişimi ve personel köpük için ayrı lokasyon seçici; yeni lokasyon özeti tablosu;
+  // ardışık hafta farkları (birleşik FARK başlığı, Fark | %). Köpükte artış kötü → artış kırmızı (ters).
   const V = LR.veri, B = [];
-  const KH = HS.map(h => kopukHafta(h.gunler));
-  const kol = [{ad:'KAYIT BAŞLIĞI',t:'metin'}]; HS.forEach(() => kol.push({ad:'GENEL',t:'int'},{ad:'OSMANİYE',t:'int'},{ad:'OSMANİYE %',t:'pct'}));
-  const t = tablo({ id:'kopukNeden', baslik:'KÖPÜK ÇAĞRI DAĞILIMI', kol, ust: haftaUst(HS, 1, 3),
-    grafik:{ tur:'bar', baslik:'Osmaniye köpük payı (neden bazında)', kat:0, seriSutun: HS.map((h, i) => 3 + i * 3), yuzde:true } });
-  V.kopukNedenler.forEach(n => { const h = [ C(n) ];
-    HS.forEach((w, i) => { const x = KH[i][n] || { genel:0, osm:0 }, b = 1 + i * 3;
-      h.push(C(x.genel, `SUMIFS(${RNG('ko','adet')},${RNG('ko','neden')},@c(0),${hAr('ko',i)})`), C(x.osm, `SUMIFS(${RNG('ko','adet')},${RNG('ko','neden')},@c(0),${RNG('ko','il')},"OSMANİYE",${hAr('ko',i)})`), C(bol(x.osm, x.genel), IFE(`@c(${b+1})/@c(${b})`))); });
-    t.satirlar.push({ h }); });
-  const th = [ C('GENEL TOPLAM') ];
-  HS.forEach((w, i) => { const g = Object.values(KH[i]).reduce((a, x) => a + x.genel, 0), o = Object.values(KH[i]).reduce((a, x) => a + x.osm, 0), b = 1 + i * 3;
+  const fUst = (onceki, w, altSay) => { const u = haftaUst(HS, onceki, w); HS.slice(1).forEach((h, i) => u.push({ ad: `FARK · ${HS[i].ad} → ${h.ad}`, span: altSay })); return u; };
+  // --- 1) Neden tablosu (seçilen lokasyon)
+  const nL = kopukLok('kopukNedenLok'), KH = HS.map(h => kopukHafta(h.gunler, nL));
+  const kol = [{ad:'KAYIT BAŞLIĞI',t:'metin'}]; HS.forEach(() => kol.push({ad:'GENEL',t:'int'},{ad:nL,t:'int'},{ad:nL + ' %',t:'pct'}));
+  HS.slice(1).forEach(() => kol.push({ad:'Fark',t:'farkSay',ters:true},{ad:'%',t:'farkYuz',ters:true}));
+  const t = tablo({ id:'kopukNeden', baslik:'KÖPÜK ÇAĞRI DAĞILIMI', kol, ust: fUst(1, 3, 2), lokSec:'kopukNedenLok',
+    grafik:{ tur:'bar', baslik:`${nL} köpük payı (neden bazında)`, kat:0, seriSutun: HS.map((h, i) => 3 + i * 3), yuzde:true } });
+  const fb = 1 + HS.length * 3;   // ilk fark sütunu
+  const farkH = (deg, sut) => HS.slice(1).map((h, i) => { const a = deg[i], b = deg[i + 1], ca = sut(i), cb = sut(i + 1);
+    return [ C(a != null && b != null ? b - a : null, `@c(${cb})-@c(${ca})`), C(a && b != null ? (b - a) / a : null, IFE(`(@c(${cb})-@c(${ca}))/@c(${ca})`)) ]; }).flat();
+  V.kopukNedenler.forEach(n => { const h = [ C(n) ], osm = [];
+    HS.forEach((w, i) => { const x = KH[i][n] || { genel:0, osm:0 }, b = 1 + i * 3; osm.push(x.osm);
+      h.push(C(x.genel, `SUMIFS(${RNG('ko','adet')},${RNG('ko','neden')},@c(0),${hAr('ko',i)})`), C(x.osm, `SUMIFS(${RNG('ko','adet')},${RNG('ko','neden')},@c(0),${RNG('ko','il')},${q(nL)},${hAr('ko',i)})`), C(bol(x.osm, x.genel), IFE(`@c(${b+1})/@c(${b})`))); });
+    t.satirlar.push({ h: h.concat(farkH(osm, i => 2 + i * 3)) }); });
+  const th = [ C('GENEL TOPLAM') ], ot = [];
+  HS.forEach((w, i) => { const g = Object.values(KH[i]).reduce((a, x) => a + x.genel, 0), o = Object.values(KH[i]).reduce((a, x) => a + x.osm, 0), b = 1 + i * 3; ot.push(o);
     th.push(C(g, `SUM(@col(${b}))`), C(o, `SUM(@col(${b+1}))`), C(bol(o, g), IFE(`@c(${b+1})/@c(${b})`))); });
-  t.satirlar.push({ tur:'toplam', h: th });
+  t.satirlar.push({ tur:'toplam', h: th.concat(farkH(ot, i => 2 + i * 3)) });
   B.push(t);
-  if (HS.length > 1){   // son hafta ile önceki haftanın Osmaniye payı farkı (17.12 notu: değişimler kalabalıkta kayboluyor)
-    const n = HS.length, a = HS[n - 2], b = HS[n - 1];
-    const d = tablo({ id:'kopukDegisim', baslik:`OSMANİYE PAYI DEĞİŞİMİ (${a.ad} → ${b.ad})`, kol:[{ad:'KAYIT BAŞLIĞI',t:'metin'},{ad:a.ad,t:'pct'},{ad:b.ad,t:'pct'},{ad:'FARK (PUAN)',t:'fark'}] });
-    V.kopukNedenler.concat(['GENEL TOPLAM']).forEach((nd, r) => { const ox = x => nd === 'GENEL TOPLAM' ? bol(Object.values(x).reduce((s, y) => s + y.osm, 0), Object.values(x).reduce((s, y) => s + y.genel, 0)) : bol((x[nd] || {}).osm || 0, (x[nd] || {}).genel || 0);
-      const v1 = ox(KH[n - 2]), v2 = ox(KH[n - 1]);
-      d.satirlar.push({ tur: nd === 'GENEL TOPLAM' ? 'toplam' : undefined, h:[ C(nd), C(v1, `INDEX(@tcol(kopukNeden,${3 + (n-2)*3}),${r + 1})`), C(v2, `INDEX(@tcol(kopukNeden,${3 + (n-1)*3}),${r + 1})`), C(v1 != null && v2 != null ? v2 - v1 : null, IFE('(@c(2)-@c(1))*100')) ] }); });
-    d.tcolTumu = true;   // @tcol toplam satırını da kapsasın (GENEL TOPLAM satırı için)
-    B.push(d);
+  // --- 2) Lokasyon özeti (neden ayrımı yok): Genel + 4 lokasyon, her hafta köpük ve genel içindeki pay
+  const lokSira = ['OSMANİYE', 'GAZİANTEP', 'AFYON', 'AYDIN'].filter(l => KOPUK_IL.includes(l));
+  const lt = tablo({ id:'kopukLok', baslik:'LOKASYON BAZINDA KÖPÜK', kol:[{ad:'LOKASYON',t:'metin'}].concat(HS.map(() => [{ad:'KÖPÜK',t:'int'},{ad:'PAY %',t:'pct'}]).flat()), ust: haftaUst(HS, 1, 2) });
+  [null].concat(lokSira).forEach(l => { const h = [ C(l || 'GENEL') ];
+    HS.forEach((w, i) => { const b = 1 + i * 2, v = kopukIlToplam(w.gunler, l), g = kopukIlToplam(w.gunler);
+      h.push(C(v, l ? `SUMIFS(${RNG('ko','adet')},${RNG('ko','il')},${q(l)},${hAr('ko',i)})` : `SUMIFS(${RNG('ko','adet')},${hAr('ko',i)})`), C(bol(v, g), IFE(`@c(${b})/INDEX(@col(${b}),1)`))); });
+    lt.satirlar.push({ h }); });
+  B.push(lt);
+  // --- 3) Pay değişimi (seçilen lokasyon): bütün haftaların payı, ardından ardışık farklar (puan | %)
+  const pL = kopukLok('kopukPayLok'), PH = HS.map(h => kopukHafta(h.gunler, pL));
+  const pk = [{ad:'KAYIT BAŞLIĞI',t:'metin'}].concat(HS.map(h => ({ ad: h.ad, t:'pct' }))).concat(HS.slice(1).map(() => [{ad:'Fark (puan)',t:'fark',ters:true},{ad:'%',t:'farkYuz',ters:true}]).flat());
+  const d = tablo({ id:'kopukDegisim', baslik:`${pL} PAYI DEĞİŞİMİ`, kol: pk, ust: [{ ad:'', span: 1 + HS.length }].concat(HS.slice(1).map((h, i) => ({ ad:`FARK · ${HS[i].ad} → ${h.ad}`, span:2 }))), lokSec:'kopukPayLok' });
+  V.kopukNedenler.concat(['GENEL TOPLAM']).forEach(nd => { const top = nd === 'GENEL TOPLAM';
+    const pay = PH.map(x => top ? bol(Object.values(x).reduce((s, y) => s + y.osm, 0), Object.values(x).reduce((s, y) => s + y.genel, 0)) : bol((x[nd] || {}).osm || 0, (x[nd] || {}).genel || 0));
+    const nk = top ? '' : `${RNG('ko','neden')},@c(0),`;
+    const h = [ C(nd) ].concat(pay.map((v, i) => C(v, IFE(`SUMIFS(${RNG('ko','adet')},${nk}${RNG('ko','il')},${q(pL)},${hAr('ko',i)})/SUMIFS(${RNG('ko','adet')},${nk}${hAr('ko',i)})`))));
+    HS.slice(1).forEach((w, i) => { const a = pay[i], b = pay[i + 1], ca = 1 + i, cb = 2 + i;
+      h.push(C(a != null && b != null ? b - a : null, IFE(`(@c(${cb})-@c(${ca}))*100`)), C(a && b != null ? (b - a) / a : null, IFE(`(@c(${cb})-@c(${ca}))/@c(${ca})`))); });
+    d.satirlar.push({ tur: top ? 'toplam' : undefined, h }); });
+  B.push(d);
+  // --- 4) Personel köpük (seçilen lokasyon): Personel | Sicil | Takım Lideri | haftalar | Toplam; 23 satır, dondurulmuş, sıralanır
+  const kL = kopukLok('kopukPerLok');
+  const pkol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'}].concat(HS.map(h => ({ ad: h.ad, t:'int' }))).concat([{ad:'TOPLAM',t:'int'}]);
+  const pt = tablo({ id:'perKopuk', baslik:'PERSONEL KÖPÜK', kol: pkol, filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true, lokSec:'kopukPerLok' });
+  if (kL === 'OSMANİYE'){
+    personeller(haftaGunList(HS)).forEach(p => { const h = [ C(p.ad), C(+p.sicil || p.sicil), C(p.takim) ]; let top = 0;
+      HS.forEach((w, i) => { const v = pTopla(w.gunler, x => x.sicil === p.sicil).kopuk; top += v; h.push(C(v, `SUMIFS(${RNG('p','kopuk')},${RNG('p','sicil')},@c(1),${hAr('p',i)})`)); });
+      h.push(C(top, `SUM(@c(3):@c(${2 + HS.length}))`)); pt.satirlar.push({ h, takim:p.takim, sicil:p.sicil }); });
+  } else {   // diğer lokasyonlar: PERSONEL KÖPÜK'ten (takım lideri yok; Excel'de değer olarak)
+    const m = new Map(), ilk = HS[0].bas, son = HS[HS.length - 1].bit;
+    V.perKopuk.filter(x => x.il === kL && x.gun >= ilk && x.gun <= son).forEach(x => { const k = x.sicil || x.ad; const p = m.get(k) || { ad: x.ad, sicil: x.sicil, h: HS.map(() => 0) }; const i = HS.findIndex(w => x.gun >= w.bas && x.gun <= w.bit); if (i >= 0) p.h[i] += x.adet; m.set(k, p); });
+    [...m.values()].sort((a, b) => a.ad.localeCompare(b.ad, 'tr')).forEach(p => pt.satirlar.push({ h: [ C(p.ad), C(+p.sicil || p.sicil), C('') ].concat(p.h.map(v => C(v))).concat([ C(p.h.reduce((a, b) => a + b, 0), `SUM(@c(3):@c(${2 + HS.length}))`) ]), takim:'', sicil:p.sicil }));
   }
-  const PL = personeller(haftaGunList(HS));
-  const pt = tablo({ id:'perKopuk', baslik:'OSMANİYE PERSONEL KÖPÜK', kol:[{ad:'TAKIM LİDERİ',t:'metin'},{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'}].concat(HS.map(h => ({ ad: h.ad, t:'int' }))).concat([{ad:'TOPLAM',t:'int'}]), filtre:true, personel:true });
-  PL.forEach(p => { const h = [ C(p.takim), C(p.ad), C(+p.sicil || p.sicil) ]; let top = 0;
-    HS.forEach((w, i) => { const v = pTopla(w.gunler, x => x.sicil === p.sicil).kopuk; top += v; h.push(C(v, `SUMIFS(${RNG('p','kopuk')},${RNG('p','sicil')},@c(2),${hAr('p',i)})`)); });
-    h.push(C(top, `SUM(@c(3):@c(${2 + HS.length}))`)); pt.satirlar.push({ h, takim:p.takim, sicil:p.sicil }); });
   B.push(pt);
   return B;
 }
@@ -941,9 +981,13 @@ const RAPORLAR = {
 <script>
 // ================= EKRAN =================
 // Aramalı seçim listesi (panelin bütün seçim listelerinde olduğu gibi yazarak aranır)
-function aramaliSecim(el, secenekler, deger, degisti, bosAd){
+// bos verilirse filtre ✕'i: seçim bos'tan farklıyken üstüne gelince ✕ görünür, basınca degisti(bos)
+function aramaliSecim(el, secenekler, deger, degisti, bosAd, bos){
   const secili = secenekler.find(o => o.deger === deger) || { ad: bosAd || '—' };
-  el.innerHTML = `<div class="aramali"><button class="btn" type="button">${esc(secili.ad)} ▾</button><div class="liste"><input class="ara" placeholder="Yazarak ara…">${secenekler.map(o => `<div class="oge${o.deger === deger ? ' secili' : ''}" data-d="${esc(o.deger)}">${esc(o.ad)}</div>`).join('')}</div></div>`;
+  el.innerHTML = `<div class="aramali"><button class="btn" type="button">${esc(secili.ad)} ▾</button><div class="liste"><input class="ara" placeholder="Yazarak ara…">${secenekler.map(o => `<div class="oge${o.deger === deger ? ' secili' : ''}" data-d="${esc(o.deger)}">${esc(o.ad)}</div>`).join('')}</div></div>`
+    + (bos !== undefined ? '<span class="fx" title="Filtreyi kaldır">✕</span>' : '');
+  if (bos !== undefined){ el.classList.add('x-kap'); el.classList.toggle('secili', deger !== bos);
+    el.querySelector('.fx').onclick = e => { e.preventDefault(); e.stopPropagation(); degisti(bos); }; }
   const kutu = el.firstChild, ara = kutu.querySelector('input');
   kutu.querySelector('button').onclick = e => { e.stopPropagation(); document.querySelectorAll('.aramali.acik').forEach(x => { if (x !== kutu) x.classList.remove('acik'); }); kutu.classList.toggle('acik'); if (kutu.classList.contains('acik')){ ara.value = ''; ara.dispatchEvent(new Event('input')); ara.focus(); } };
   ara.onclick = e => e.stopPropagation();
@@ -961,9 +1005,15 @@ function haftaSeciciCiz(){
     LR.aralik = { bas: eskiBas ? haftaBasi(eskiBas) : null, bit: eskiBit ? haftaBasi(eskiBit) : null };
     haftalariKur(); sayfaCiz();
   };
+  document.getElementById('haftaBasGunKap').classList.toggle('secili', LR.haftaBasGun !== 0);
+  document.getElementById('haftaBasGunX').onclick = e => { e.preventDefault(); e.stopPropagation(); gs.value = '0'; gs.dispatchEvent(new Event('change')); };
   const s = LR.haftalar.slice().reverse().map(h => ({ deger: h.bas, ad: `${haftaEtiket(h)} · ${ayAdi(h.ay)}` }));
-  aramaliSecim(document.getElementById('haftaBasSec'), s, LR.aralik.bas, d => { LR.aralik.bas = d; if (LR.aralik.bit < d) LR.aralik.bit = d; LR.secili = LR.aralik.bit; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); });
-  aramaliSecim(document.getElementById('haftaBitSec'), s, LR.aralik.bit, d => { LR.aralik.bit = d; if (LR.aralik.bas > d) LR.aralik.bas = d; LR.secili = LR.aralik.bit; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); });
+  // ✕: aralık varsayılana döner (bitiş = son hafta, başlangıç = onun ayının ilk haftası)
+  const vars = (() => { const a = LR.aralik; LR.aralik = { bas:null, bit:null }; aralikDuzelt(); const v = Object.assign({}, LR.aralik); LR.aralik = a; LR.secili = a.bit; return v; })();
+  const sifirla = () => { LR.aralik = { bas:null, bit:null }; aralikDuzelt(); LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); };
+  aramaliSecim(document.getElementById('haftaBasSec'), s, LR.aralik.bas, d => { LR.aralik.bas = d; if (LR.aralik.bit < d) LR.aralik.bit = d; LR.secili = LR.aralik.bit; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }, null, vars.bas);
+  aramaliSecim(document.getElementById('haftaBitSec'), s, LR.aralik.bit, d => { LR.aralik.bit = d; if (LR.aralik.bas > d) LR.aralik.bas = d; LR.secili = LR.aralik.bit; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }, null, vars.bit);
+  ['haftaBasSec', 'haftaBitSec'].forEach(id => { const x = document.getElementById(id).querySelector('.fx'); if (x) x.onclick = e => { e.preventDefault(); e.stopPropagation(); sifirla(); }; });
   const HS = aralikHaftalari(), son = HS[HS.length - 1];
   document.getElementById('haftaBilgi').innerHTML = HS.length ? `${gunTR(HS[0].bas)} – ${gunTR(son.bit)} · ${HS.length} hafta${son.devam ? '<span class="devam">devam ediyor</span>' : ''}` : '';
 }
@@ -975,6 +1025,8 @@ function hucreYazi(c, t){
   t = (c && c.t) || t;
   if (t === 'pct') return fmtY(v);
   if (t === 'fark') return (v > 0 ? '+' : '') + (v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  if (t === 'farkSay') return (v > 0 ? '+' : '') + fmt(Math.round(v));
+  if (t === 'farkYuz') return (v > 0 ? '+' : '') + (v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + '%';
   if (t === 'anket') return typeof v === 'number' ? v.toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : esc(v);
   if (t === 'dec') return fmt(v, 2);
   if (t === 'int') return typeof v === 'number' ? fmt(Math.round(v)) : esc(v);
@@ -994,7 +1046,8 @@ function tabloHtml(t, baslikYok){
     const ek = s.seviye ? ` data-grup="${esc(s.grupId)}" style="display:${LR.acikTl.has(t.id + '|' + s.grupId) ? '' : 'none'}"` : (s.tur === 'tl' ? ` data-tlbas="${esc(s.grupId)}"` : '');
     return `<tr class="${cls}" data-si="${si}"${ek}>` + gorunen.map(i => { const c = s.h[i] || {}, tt = c.t || t.kol[i].t; const num = !['metin', 'tarih'].includes(tt);
       let st = ''; if (isi && i > 0 && i < 8 && s.tur !== 'toplam' && typeof c.v === 'number') st = ` style="background:${isi(c.v)}"`;
-      const renk = tt === 'fark' && typeof c.v === 'number' ? (c.v > 0 ? ' art' : c.v < 0 ? ' az' : '') : '';
+      // ters: artış kötü (köpük) → artış kırmızı, azalış yeşil
+      const renk = ['fark', 'farkSay', 'farkYuz'].includes(tt) && typeof c.v === 'number' ? ((t.kol[i].ters ? -c.v : c.v) > 0 ? ' art' : (t.kol[i].ters ? -c.v : c.v) < 0 ? ' az' : '') : '';
       return `<td class="${num ? 'n' : ''}${renk}"${st}>${(s.tur === 'tl' && i === 0 ? (LR.acikTl.has(t.id + '|' + s.grupId) ? '▾ ' : '▸ ') : '') + hucreYazi(c, tt)}</td>`; }).join('') + '</tr>';
   }).join('');
   return `${baslikYok ? '' : `<div class="tablo-baslik">${esc(t.baslik)}</div>`}<table class="lr" data-tid="${esc(t.id)}">${ust}${bas}${govde}</table>`;
@@ -1030,7 +1083,9 @@ function isGunu(h){ return h.gunler.filter(g => (gunDate(g).getDay() + 6) % 7 < 
 // (başlığında hangi iki hafta olduğu yazar). Aralıkta devam eden hafta varsa adetler iş günü ortalamasıyla gösterilir.
 function ozetSerit(sayfa, HS){
   const M = OZET_METRIK[sayfa]; if (!M || !HS || !HS.length) return '';
-  const devam = HS.some(h => h.devam), ig = HS.map(isGunu);
+  // Toplam / Günlük ortalama (22.12.2026, Zafer seçer): seçilmemişse aralıkta devam eden hafta varsa günlük ortalama, yoksa toplam
+  const mod = LR.ozetMod || (HS.some(h => h.devam) ? 'ort' : 'toplam');
+  const devam = mod === 'ort', ig = HS.map(isGunu);
   const deg = (m, i) => { const v = m[1](HS[i]); return m[2] === 'say' && devam ? (ig[i] ? v / ig[i] : null) : v; };
   const yaz = (v, t) => v == null ? '' : t === 'pct' ? fmtY(v) : t === 'anket' ? v.toLocaleString('tr-TR', { minimumFractionDigits:3, maximumFractionDigits:3 }) : t === 'dec' || devam ? fmt(v, 2) : fmt(v);
   // Fark iki sütun (22.12.2026): sayı farkı | yüzde değişim; zaten yüzde olan satırlarda (ör. Osmaniye payı) fark "puan",
@@ -1044,7 +1099,8 @@ function ozetSerit(sayfa, HS){
   const sat = M.map(m => { const d = HS.map((h, i) => deg(m, i));
     return `<tr><td>${esc(m[0])}${devam && m[2] === 'say' ? ' <span style="color:#6B7280">(iş günü ort.)</span>' : ''}</td>` + d.map(v => `<td class="n">${yaz(v, m[2])}</td>`).join('')
       + d.slice(1).map((v, i) => { const [y, yy, c] = farkYaz(v, d[i], m[2]); return `<td class="n ${c}">${y}</td><td class="n ${c}">${yy}</td>`; }).join('') + '</tr>'; }).join('');
-  return kartHtml('serit-' + sayfa, 'Seçilen haftalar', `<table class="lr">${bas}${sat}</table>${devam ? `<div class="durum">Aralıkta devam eden hafta olduğu için adetler iş günü ortalamasıyla karşılaştırılıyor (iş günü: ${ig.join(' / ')}).</div>` : ''}`, kartKapaliMi('serit-' + sayfa, false));
+  const modSec = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">Adetler</label><select class="sec" data-ozetmod>${[['toplam','Toplam'],['ort','Günlük ortalama']].map(([v, a]) => `<option value="${v}"${v === mod ? ' selected' : ''}>${a}</option>`).join('')}</select></div>`;
+  return kartHtml('serit-' + sayfa, 'Seçilen haftalar', `${modSec}<table class="lr">${bas}${sat}</table>${devam ? `<div class="durum">Adetler iş günü ortalaması (iş günü: ${ig.join(' / ')}).</div>` : HS.some(h => h.devam) ? `<div class="durum">Devam eden haftanın toplamı henüz tamamlanmadı.</div>` : ''}`, kartKapaliMi('serit-' + sayfa, false));
 }
 
 // ----- Sayfa çizimi -----
@@ -1065,7 +1121,8 @@ function sayfaCiz(){
   const tabloKart = t => {
     const pers = t.personel || t.satirGrup;
     let ic = '';
-    if (pers) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><span class="tlsec" data-tid="${esc(t.id)}"></span><input class="ara" data-ara="${esc(t.id)}" placeholder="Personel ara…">${t.satirGrup ? `<button class="btn" data-hepsi="${esc(t.id)}">Tümünü aç / kapat</button>` : ''}</div>`;
+    if (pers) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><span class="tlsec" data-tid="${esc(t.id)}"></span><span class="x-kap giris"><input class="ara" data-ara="${esc(t.id)}" data-bos="" placeholder="Personel ara…"><span class="fx" title="Aramayı temizle">✕</span></span>${t.satirGrup ? `<button class="btn" data-hepsi="${esc(t.id)}">Tümünü aç / kapat</button>` : ''}</div>`;
+    if (t.lokSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">Lokasyon</label>${xSel(`<select class="sec" data-loksec="${esc(t.lokSec)}" data-bos="OSMANİYE">${KOPUK_IL.map(l => `<option${l === kopukLok(t.lokSec) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`, kopukLok(t.lokSec) !== 'OSMANİYE')}</div>`;
     ic += t.kaydir ? `<div class="tablo-kaydir" data-satir="${t.kaydir}">${tabloHtml(t, true)}</div>` : tabloHtml(t, true);
     if (t.grafik){ grafikler.push(t); ic += `<div class="grafik-kutu" data-grafik="${esc(t.id)}"><div class="cipler"></div><div class="tur-grup"></div><div class="grafik-alan"><canvas></canvas></div></div>`; }
     return kartHtml(t.id, t.baslik, ic, kartKapaliMi(t.id, !!t.personel), pers ? 'Takım lideri ve isimle süzülebilir' : '');
@@ -1127,16 +1184,26 @@ function kaydirAyarla(kok){
     k.style.maxHeight = (ust + (vr ? vr.offsetHeight : 26) * (+k.dataset.satir || 23) + 2) + 'px';
   });
 }
+// Select'i ✕'li sarmala: data-bos = filtre kalkınca alınacak değer
+function xSel(selHtml, secili){ return `<span class="x-kap${secili ? ' secili' : ''}">${selHtml}<span class="fx" title="Filtreyi kaldır">✕</span></span>`; }
+function xBagla(kok){
+  kok.querySelectorAll('.x-kap .fx').forEach(x => { if (x.dataset.bagli) return; const sel = x.parentNode.querySelector('select[data-bos], input[data-bos]'); if (!sel) return; x.dataset.bagli = 1;
+    x.onclick = e => { e.preventDefault(); e.stopPropagation(); sel.value = sel.dataset.bos; sel.dispatchEvent(new Event(sel.tagName === 'INPUT' ? 'input' : 'change')); }; });
+}
 function secimHtml(S, HS){
   const lok = S.find(s => s.ad === 'lok'), sb = S.find(s => s.ad === 'sb');
   let h = `<div class="kart"><div class="kart-ic" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="durum">Bu sayfa şeritte seçilen bitiş haftasını gösterir.</span>`;
-  if (lok) h += `<label class="durum">Lokasyon</label><select class="sec" data-sec="lok">${['GENEL'].concat(LR.veri.lokasyonlar).map(l => `<option${l === lok.v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  if (lok) h += `<label class="durum">Lokasyon</label>` + xSel(`<select class="sec" data-sec="lok" data-bos="OSMANİYE">${['GENEL'].concat(LR.veri.lokasyonlar).map(l => `<option${l === lok.v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`, lok.v !== 'OSMANİYE');
   if (sb){ const op = v => { let o = ''; for (let s = 8; s <= 24; s++) o += `<option value="${s}"${s === v ? ' selected' : ''}>${String(s).padStart(2,'0')}:00</option>`; return o; };
-    h += `<label class="durum">Saat dilimi</label><select class="sec" data-sec="saatBas">${op(LR.sec.saatBas)}</select> – <select class="sec" data-sec="saatBit">${op(LR.sec.saatBit)}</select>`; }
+    h += `<label class="durum">Saat dilimi</label>` + xSel(`<select class="sec" data-sec="saatBas" data-bos="17">${op(LR.sec.saatBas)}</select>`, LR.sec.saatBas !== 17) + ' – ' + xSel(`<select class="sec" data-sec="saatBit" data-bos="19">${op(LR.sec.saatBit)}</select>`, LR.sec.saatBit !== 19); }
   return h + '</div></div>';
 }
 function secimBagla(el){
   el.querySelectorAll('[data-sec]').forEach(s => s.onchange = () => { const k = s.dataset.sec; LR.sec[k] = k === 'lok' ? s.value : +s.value; if (LR.sec.saatBit <= LR.sec.saatBas) LR.sec.saatBit = LR.sec.saatBas + 1; sayfaCiz(); });
+  // Tablo başındaki lokasyon seçicileri (köpük tabloları; 22.12.2026)
+  el.querySelectorAll('[data-loksec]').forEach(s => s.onchange = () => { LR.sec[s.dataset.loksec] = s.value; sayfaCiz(); });
+  el.querySelectorAll('[data-ozetmod]').forEach(s => s.onchange = () => { LR.ozetMod = s.value; sayfaCiz(); });
+  xBagla(el);
 }
 function personelSuzBagla(el, B){
   const tum = []; B.forEach(b => b.tip === 'yan' ? tum.push(...b.bloklar) : b.tip === 'tablo' && tum.push(b));
@@ -1150,7 +1217,8 @@ function personelSuzBagla(el, B){
         if (t.satirGrup){ if (s.tur === 'tl'){ tr.style.display = !tl || s.grupId === tl ? '' : 'none'; return; }
           const ac = LR.acikTl.has(t.id + '|' + s.grupId) || (a && anahtar(s.h[adK].v).includes(a)); tr.style.display = (!tl || s.grupId === tl) && ac && (!a || anahtar(s.h[adK].v).includes(a)) ? '' : 'none'; return; }
         tr.style.display = (!tl || s.takim === tl) && (!a || anahtar(s.h[adK].v).includes(a)) ? '' : 'none'; }); };
-    const tlCiz = () => aramaliSecim(tlEl, [{ deger:'', ad:'Tüm takım liderleri' }].concat(LR.veri.tlListe.map(x => ({ deger:x, ad:x }))), tl, d => { tl = d; LR.tlSuz = d; tlCiz(); uygula(); });
+    const tlCiz = () => aramaliSecim(tlEl, [{ deger:'', ad:'Tüm takım liderleri' }].concat(LR.veri.tlListe.map(x => ({ deger:x, ad:x }))), tl, d => { tl = d; LR.tlSuz = d; tlCiz(); uygula(); }, null, '');
+    ara.addEventListener('input', () => ara.parentNode.classList.toggle('secili', !!ara.value));
     tlCiz(); ara.oninput = uygula;
     tb.querySelectorAll('tr[data-tlbas]').forEach(tr => tr.onclick = () => { const k = t.id + '|' + tr.dataset.tlbas; if (LR.acikTl.has(k)) LR.acikTl.delete(k); else LR.acikTl.add(k); tr.cells[0].textContent = (LR.acikTl.has(k) ? '▾ ' : '▸ ') + tr.cells[0].textContent.slice(2); uygula(); });
     const hb = el.querySelector(`[data-hepsi="${t.id}"]`);
@@ -1208,7 +1276,7 @@ const XL_KENAR = { top:XL_INCE, left:XL_INCE, bottom:XL_INCE, right:XL_INCE };
 // Örnek toplantı dosyasının görünümü: başlıklar lacivert (#002060) zemin, beyaz kalın yazı, ortalı; sayılar ortalı
 const XL_BAS_DOLGU = { type:'pattern', pattern:'solid', fgColor:{ argb:'FF002060' } };
 const XL_BAS_YAZI = { name:'Calibri', size:11, bold:true, color:{ argb:'FFFFFFFF' } };
-const XL_BICIM = { int:'General', dec:'General', pct:'0.00%', anket:'0.000', fark:'+0.00;-0.00;0.00', tarih:'dd.mm.yyyy', saat:'00":00"', sicil:'0', metin:'@' };
+const XL_BICIM = { int:'General', dec:'General', pct:'0.00%', anket:'0.000', fark:'+0.00;-0.00;0.00', farkSay:'+0;-0;0', farkYuz:'+0.0%;-0.0%;0.0%', tarih:'dd.mm.yyyy', saat:'00":00"', sicil:'0', metin:'@' };
 function harf(n){ let s = ''; while (n > 0){ const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
 function xlTarih(g){ const [y, m, d] = g.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); }
 function sayfaRef(ad){ return `'${ad.replace(/'/g, "''")}'`; }
@@ -1333,7 +1401,7 @@ async function excelUret(secimDisi){
           if (tt === 'metin' || tt === 'tarih') cell.alignment = { horizontal: tt === 'tarih' ? 'center' : 'left', vertical:'middle' };
           else cell.alignment = { horizontal: i === 0 && typeof v === 'string' ? 'left' : 'center', vertical:'middle' };
           if (s.tur === 'toplam' || s.tur === 'tl'){ cell.font = { name:'Calibri', size:11, bold:true }; if (s.tur === 'tl') cell.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FFDDE4F0' } }; }
-          if (tt === 'fark') fark.push({ ws, ref: cell.address });
+          if (['fark', 'farkSay', 'farkYuz'].includes(tt)) fark.push({ ws, ref: cell.address, ters: !!k.ters });
           gen(y.c0 + i, tt === 'metin' ? v : hucreYazi({ v: c ? c.v : null }, tt));
         });
         if (s.seviye){ ws.getRow(row).outlineLevel = 1; ws.getRow(row).hidden = true; }
@@ -1349,7 +1417,7 @@ async function excelUret(secimDisi){
     Object.entries(genis).forEach(([c, l]) => { ws.getColumn(+c).width = Math.max(ws.getColumn(+c).width || 0, l); });
     S.tablolar.forEach(y => y.t.kol.forEach((k, i) => { if (k.t !== 'metin' && k.t !== 'tarih'){ const col = ws.getColumn(y.c0 + i); if (col.width > 16) col.width = 16; if ((col.width || 0) < 9) col.width = 9; } }));
   }
-  fark.forEach(({ ws, ref }) => ws.addConditionalFormatting({ ref, rules:[{ type:'cellIs', operator:'greaterThan', priority:2, formulae:['0'], style:{ font:{ color:{ argb:'FF047857' } } } }, { type:'cellIs', operator:'lessThan', priority:3, formulae:['0'], style:{ font:{ color:{ argb:'FFB91C1C' } } } }] }));
+  fark.forEach(({ ws, ref, ters }) => ws.addConditionalFormatting({ ref, rules:[{ type:'cellIs', operator:'greaterThan', priority:2, formulae:['0'], style:{ font:{ color:{ argb: ters ? 'FFB91C1C' : 'FF047857' } } } }, { type:'cellIs', operator:'lessThan', priority:3, formulae:['0'], style:{ font:{ color:{ argb: ters ? 'FF047857' : 'FFB91C1C' } } } }] }));
   let buf = await wb.xlsx.writeBuffer();
   // ---- 5) Grafikler (ExcelJS grafik yazamadığı için dosyaya ayrıca eklenir)
   const G = [];

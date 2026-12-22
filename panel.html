@@ -125,7 +125,9 @@ body{ background:var(--bg); color:var(--text); font-family:'Inter', sans-serif; 
 .menu-alt{
   border-top:1px solid var(--line); padding:12px 20px; display:none; gap:8px;
 }
-.menu-alt.var{ display:flex; }
+.menu-alt.var{ display:flex; flex-wrap:wrap; }
+/* Sürüm yazısı (22.12.2026): açık programın ve panelin sunucudaki yayın zamanı — ekrandaki sürüm eski mi yeni mi anlaşılsın */
+.surum{ flex-basis:100%; font-size:11px; color:var(--dim2); text-align:center; line-height:1.5; }
 .menu-alt button, .menu-alt a{
   flex:1; background:none; border:1px solid var(--line); border-radius:6px;
   color:var(--dim); font-size:11.5px; padding:6px 8px; cursor:pointer; text-align:center;
@@ -532,6 +534,7 @@ html.gorunum-beyaz .alt-grup::before, html.gorunum-beyaz .alt-grup::after{ conte
     <div class="menu-alt" id="menuAlt">
       <button id="yenileBtn" title="Açık programı yeniden yükle">↻ Yenile</button>
       <a id="ayriBtn" target="_blank" rel="noopener" title="Açık programı ayrı sekmede aç">↗ Ayrı sekme</a>
+      <div class="surum" id="surumYazi" title="Programın yüklü sürümü (sunucudaki yayın zamanı). Claude'un bildirdiği saatten eskiyse ↻ Yenile'ye basın."></div>
     </div>
   </aside>
   <main id="sahne">
@@ -787,7 +790,16 @@ let gorunur = null;
 let superMi = false;
 function gorunenProgramlar(){ return gorunur ? PROGRAMLAR.filter(p => gorunur.has(p.id)) : []; }
 
+// Sürüm: tarayıcının yüklediği dosyanın sunucudaki yayın zamanı (document.lastModified). Önbellekteki eski dosyada eski saat görünür.
+function surumYaz(t){ const d = new Date(t); if (isNaN(d)) return ''; const i = n => String(n).padStart(2, '0'); return `${i(d.getDate())}.${i(d.getMonth() + 1)}.${d.getFullYear()} ${i(d.getHours())}:${i(d.getMinutes())}`; }
+function surumCiz(){
+  const el = document.getElementById('surumYazi'); if (!el) return;
+  let prg = '';
+  try { const d = aktifId && durum[aktifId]; if (d && d.iframe && d.yuklendi) prg = surumYaz(d.iframe.contentDocument.lastModified); } catch(e){}
+  el.textContent = (prg ? `Program sürümü: ${prg}` : '') + (prg ? ' · ' : '') + `Panel: ${surumYaz(document.lastModified)}`;
+}
 function menuCiz(){
+  surumCiz();
   if (!gorunur){
     listeEl.innerHTML = '<div class="alt-not" style="padding-left:20px">Yetkiler okunuyor…</div>';
     return;
