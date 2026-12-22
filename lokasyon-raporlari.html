@@ -859,17 +859,14 @@ function raporKko(HS){
   const pL = kopukLok('kkoPerLok', true), hep = pL === 'HEPSİ', on = hep ? 4 : 3;
   const pk = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'}].concat(hep ? [{ad:'LOKASYON',t:'metin'}] : []).concat([{ad:'TAKIM LİDERİ',t:'metin'}]);
   HS.forEach(() => pk.push({ad:'ÇAĞRI ADET',t:'int'},{ad:'ORTALAMA SKOR',t:'dec'})); pk.push({ad:'ÇAĞRI ADET',t:'int'},{ad:'ORTALAMA SKOR',t:'dec'});
-  const sonAy = HS[n - 1].ay, ayGun = haftaGunList(LR.haftalar.filter(h => h.ay === sonAy));
-  const pt = tablo({ id:'perKko', baslik:'PERSONEL KKO', kol: pk, ust: haftaUst(HS, on, 2).concat([{ ad:'DÖNEM TOPLAMI', span:2 }]), filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true, lokSec:'kkoPerLok', lokHepsi:true,
-    altNot: pL === 'OSMANİYE' || hep ? `Kırmızı isim: ${ayAdi(sonAy)} ayında ${hTop}'den az dinlenen personel (o ay dinlenmeyecekler hariç — yeni başlayan, ${kkoMinGun()} iş gününden az çalışan).` : '' });
+
+  const pt = tablo({ id:'perKko', baslik:'PERSONEL KKO', kol: pk, ust: haftaUst(HS, on, 2).concat([{ ad:'DÖNEM TOPLAMI', span:2 }]), filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true, lokSec:'kkoPerLok', lokHepsi:true });   // kırmızı işaret yok (Zafer, 22.12.2026)
   const satirYaz = (ad, sicil, lok, tl, suz, K) => {
     const h = [ C(ad), C(+sicil || sicil || '') ].concat(hep ? [ C(lok) ] : []).concat([ C(tl) ]);
     HS.forEach((w, i) => { const z = kaliteOzet(kaliteSuz(w.gunler, suz)), b = on + i * 2;
       h.push(C(z.n, `COUNTIFS(${K},${hAr('q',i)})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${K},${hAr('q',i)})/@c(${b}),2)`))); });
     const z = kaliteOzet(kaliteSuz(G, suz)), b = on + n * 2;
     h.push(C(z.n, `COUNTIFS(${K},${RG})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${K},${RG})/@c(${b}),2)`)));
-    if (sicil && anahtar(lok) === 'OSMANIYE'){ const vp = ayVardiya(sonAy)[sicil], say = kaliteSuz(ayGun, x => x.sicil === sicil).length;
-      if (vp && !dinlenmeDurumu(vp, sonAy) && say < hTop){ h[0].uyari = true; h[0].ipucu = `${ayAdi(sonAy)}: ${say} / ${hTop} dinlendi`; } }
     pt.satirlar.push({ h, takim: tl, sicil }); };
   const sicilK = c => `${RNG('q','sicil')},@c(${c})`, adK = l => `${RNG('q','per')},@c(0),${RNG('q','plok')},${hep ? '@c(2)' : q(l)}`;
   const satirlar = [];
