@@ -121,6 +121,14 @@ table.doluluk td{ text-align:center; min-width:34px; }
 table.doluluk td.var{ background:#DCFCE7; color:#166534; }
 table.doluluk td.yok{ background:#FEE2E2; color:#991B1B; }
 table.doluluk td.hs{ background:#F3F4F6; color:#9CA3AF; }
+/* Satır başlıkları sabit (bölmeleri dondur gibi), sağa kaydırınca da görünür — 22.12.2026 */
+table.doluluk{ border-collapse:separate; border-spacing:0; }
+table.doluluk th, table.doluluk td{ border-width:0 1px 1px 0; }
+table.doluluk tr:first-child th{ border-top-width:1px; }
+table.doluluk th:first-child, table.doluluk td:first-child{ border-left-width:1px; }
+table.doluluk th:first-child, table.doluluk td:first-child{ position:sticky; left:0; z-index:2; box-shadow:1px 0 0 #9CA3AF; }
+table.doluluk td:first-child{ background:var(--panel); }
+table.doluluk th:first-child{ background:#002060; }
 .onizleme{ font-size:12.5px; margin-top:8px; }
 </style>
 </head>
