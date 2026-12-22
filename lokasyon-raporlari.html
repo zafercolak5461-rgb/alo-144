@@ -329,7 +329,7 @@ async function veriYukle(){
   try {
     const [havuzSek, arsivSek, vardiyaSek] = await Promise.all([sekmeler(HAVUZ_ID, 'OPERASYON VERİ HAVUZU'), sekmeler(ARSIV_ID, 'GÜNLÜK VERİ ARŞİVİ'), sekmeler(VARDIYA_ID, 'VARDİYA')]);
     const havuzAd = new Set(havuzSek.map(s => s.title));
-    const hAral = [`'${SEKME.kuyruk}'!A2:S`, `'${SEKME.anket}'!A2:I`, `'${SEKME.gb}'!A2:L`, `'${SEKME.tutanak}'!A2:C`, `'${SEKME.kalite}'!A2:M`];
+    const hAral = [`'${SEKME.kuyruk}'!A2:Y`, `'${SEKME.anket}'!A2:I`, `'${SEKME.gb}'!A2:L`, `'${SEKME.tutanak}'!A2:C`, `'${SEKME.kalite}'!A2:M`];
     if (havuzAd.has(SEKME.ayar)) hAral.push(`'${SEKME.ayar}'!A1:B200`);
     const [kuyrukH, anketH, gbH, tutanakH, kaliteH, ayarH] = await topluOku(HAVUZ_ID, hAral, 'OPERASYON VERİ HAVUZU');
     // Ayarlar
