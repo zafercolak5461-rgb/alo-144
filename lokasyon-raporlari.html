@@ -1145,7 +1145,7 @@ const OZET_METRIK = {
 function isGunu(h){ return h.gunler.filter(g => (gunDate(g).getDay() + 6) % 7 < 5 && LR.veri.kIdx.has('GENEL|' + g)).length; }
 // Seçilen haftalar (22.12.2026): haftalar soldan sağa eskiden yeniye, ardından her ardışık hafta çifti için bir fark sütunu
 // (başlığında hangi iki hafta olduğu yazar). Aralıkta devam eden hafta varsa adetler iş günü ortalamasıyla gösterilir.
-const OZET_MODSUZ = new Set(['kko', 'sifir', 'gb']);   // tek adet satırlı sayfalar: adet hep toplam (22.12.2026)
+const OZET_MODSUZ = new Set(['kko', 'sifir', 'geri']);   // tek adet satırlı sayfalar: adet hep toplam (22.12.2026)
 function ozetSerit(sayfa, HS){
   const M = OZET_METRIK[sayfa]; if (!M || !HS || !HS.length) return '';
   // Toplam / Günlük ortalama (22.12.2026, Zafer seçer): seçilmemişse aralıkta devam eden hafta varsa günlük ortalama, yoksa toplam
