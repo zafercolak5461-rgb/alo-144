@@ -1193,8 +1193,8 @@ function sayfaCiz(){
     if (t.lokSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">Lokasyon</label>${xSel(`<select class="sec" data-loksec="${esc(t.lokSec)}" data-bos="OSMANİYE">${KOPUK_IL.concat(t.lokHepsi ? ['HEPSİ'] : []).map(l => `<option${l === kopukLok(t.lokSec, t.lokHepsi) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`, kopukLok(t.lokSec, t.lokHepsi) !== 'OSMANİYE')}</div>`;
     if (t.aramaSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">${esc(t.aramaSec.etiket)}</label><span data-aramasec="${esc(t.id)}"></span></div>`;
     // Bütün tablolarda ilk sütun ve başlıklar dondurulmuş (Zafer, 22.12.2026: "söylemeden"); kutu en fazla 23 satır ve ekran yüksekliği kadar
+    if (t.altNot) ic += `<div class="durum" style="margin-bottom:6px">${esc(t.altNot)}</div>`;   // tablonun üstünde (uzun tabloda altta görünmüyordu)
     ic += `<div class="tablo-kaydir" data-satir="${t.kaydir || 23}">${tabloHtml(t, true)}</div>`;
-    if (t.altNot) ic += `<div class="durum" style="margin-top:6px">${esc(t.altNot)}</div>`;
     if (t.grafik){ grafikler.push(t); ic += `<div class="grafik-kutu" data-grafik="${esc(t.id)}"><div class="cipler"></div><div class="tur-grup"></div><div class="grafik-alan"><canvas></canvas></div></div>`; }
     return kartHtml(t.id, t.baslik, ic, kartKapaliMi(t.id, !!t.personel), pers ? 'Takım lideri ve isimle süzülebilir' : '');
   };
@@ -1290,7 +1290,10 @@ function personelSuzBagla(el, B){
         if (t.satirGrup){ if (s.tur === 'tl'){ tr.style.display = !tl || s.grupId === tl ? '' : 'none'; return; }
           const ac = LR.acikTl.has(t.id + '|' + s.grupId) || (a && anahtar(s.h[adK].v).includes(a)); tr.style.display = (!tl || s.grupId === tl) && ac && (!a || anahtar(s.h[adK].v).includes(a)) ? '' : 'none'; return; }
         tr.style.display = (!tl || s.takim === tl) && (!a || anahtar(s.h[adK].v).includes(a)) ? '' : 'none'; }); };
-    const tlCiz = () => aramaliSecim(tlEl, [{ deger:'', ad:'Tüm takım liderleri' }].concat(LR.veri.tlListe.map(x => ({ deger:x, ad:x }))), tl, d => { tl = d; LR.tlSuz = d; tlCiz(); uygula(); }, null, '');
+    // Takım lideri listesi tablodaki satırlardan (22.12.2026): HEPSİ / diğer lokasyon seçilince o lokasyonların takım liderleri de gelir
+    const tlL = [...new Set(t.satirlar.map(s => s.takim).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+    if (tl && !tlL.includes(tl)) tl = '';
+    const tlCiz = () => aramaliSecim(tlEl, [{ deger:'', ad:'Tüm takım liderleri' }].concat((tlL.length ? tlL : LR.veri.tlListe).map(x => ({ deger:x, ad:x }))), tl, d => { tl = d; LR.tlSuz = d; tlCiz(); uygula(); }, null, '');
     ara.addEventListener('input', () => ara.parentNode.classList.toggle('secili', !!ara.value));
     tlCiz(); ara.oninput = uygula;
     tb.querySelectorAll('tr[data-tlbas]').forEach(tr => tr.onclick = () => { const k = t.id + '|' + tr.dataset.tlbas; if (LR.acikTl.has(k)) LR.acikTl.delete(k); else LR.acikTl.add(k); tr.cells[0].textContent = (LR.acikTl.has(k) ? '▾ ' : '▸ ') + tr.cells[0].textContent.slice(2); uygula(); });
