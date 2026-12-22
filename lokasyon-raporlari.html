@@ -694,28 +694,25 @@ function raporCagri(HS){
 
 // ---------- KÖPÜK ----------
 function raporKopuk(HS){
-  // 22.12.2026: neden tablosu, pay değişimi ve personel köpük için ayrı lokasyon seçici; yeni lokasyon özeti tablosu;
-  // ardışık hafta farkları (birleşik FARK başlığı, Fark | %). Köpükte artış kötü → artış kırmızı (ters).
+  // 22.12.2026: dağılım tablosu (farksız) ve hemen altında pay değişimi — ikisi tek lokasyon seçimiyle senkron;
+  // lokasyon özeti; personel köpük kendi lokasyon seçicisiyle. Pay farklarında artış kötü → artış kırmızı (ters).
   const V = LR.veri, B = [];
-  const fUst = (onceki, w, altSay) => { const u = haftaUst(HS, onceki, w); HS.slice(1).forEach((h, i) => u.push({ ad: `FARK · ${HS[i].ad} → ${h.ad}`, span: altSay })); return u; };
   // --- 1) Neden tablosu (seçilen lokasyon)
   const nL = kopukLok('kopukNedenLok'), KH = HS.map(h => kopukHafta(h.gunler, nL));
   const kol = [{ad:'KAYIT BAŞLIĞI',t:'metin'}]; HS.forEach(() => kol.push({ad:'GENEL',t:'int'},{ad:nL,t:'int'},{ad:nL + ' %',t:'pct'}));
-  HS.slice(1).forEach(() => kol.push({ad:'Fark',t:'farkSay',ters:true},{ad:'%',t:'farkYuz',ters:true}));
-  const t = tablo({ id:'kopukNeden', baslik:'KÖPÜK ÇAĞRI DAĞILIMI', kol, ust: fUst(1, 3, 2), lokSec:'kopukNedenLok',
+  // Fark sütunları yok (Zafer, 22.12.2026): değişim hemen alttaki pay değişimi tablosunda görülür
+  const t = tablo({ id:'kopukNeden', baslik:'KÖPÜK ÇAĞRI DAĞILIMI', kol, ust: haftaUst(HS, 1, 3), lokSec:'kopukNedenLok',
     grafik:{ tur:'bar', baslik:`${nL} köpük payı (neden bazında)`, kat:0, seriSutun: HS.map((h, i) => 3 + i * 3), yuzde:true } });
-  const fb = 1 + HS.length * 3;   // ilk fark sütunu
-  const farkH = (deg, sut) => HS.slice(1).map((h, i) => { const a = deg[i], b = deg[i + 1], ca = sut(i), cb = sut(i + 1);
-    return [ C(a != null && b != null ? b - a : null, `@c(${cb})-@c(${ca})`), C(a && b != null ? (b - a) / a : null, IFE(`(@c(${cb})-@c(${ca}))/@c(${ca})`)) ]; }).flat();
   V.kopukNedenler.forEach(n => { const h = [ C(n) ], osm = [];
     HS.forEach((w, i) => { const x = KH[i][n] || { genel:0, osm:0 }, b = 1 + i * 3; osm.push(x.osm);
       h.push(C(x.genel, `SUMIFS(${RNG('ko','adet')},${RNG('ko','neden')},@c(0),${hAr('ko',i)})`), C(x.osm, `SUMIFS(${RNG('ko','adet')},${RNG('ko','neden')},@c(0),${RNG('ko','il')},${q(nL)},${hAr('ko',i)})`), C(bol(x.osm, x.genel), IFE(`@c(${b+1})/@c(${b})`))); });
-    t.satirlar.push({ h: h.concat(farkH(osm, i => 2 + i * 3)) }); });
+    t.satirlar.push({ h }); });
   const th = [ C('GENEL TOPLAM') ], ot = [];
   HS.forEach((w, i) => { const g = Object.values(KH[i]).reduce((a, x) => a + x.genel, 0), o = Object.values(KH[i]).reduce((a, x) => a + x.osm, 0), b = 1 + i * 3; ot.push(o);
     th.push(C(g, `SUM(@col(${b}))`), C(o, `SUM(@col(${b+1}))`), C(bol(o, g), IFE(`@c(${b+1})/@c(${b})`))); });
-  t.satirlar.push({ tur:'toplam', h: th.concat(farkH(ot, i => 2 + i * 3)) });
+  t.satirlar.push({ tur:'toplam', h: th });
   B.push(t);
+  const payB = B.length;   // pay değişimi tablosu dağılımın hemen altına konur (aşağıda)
   // --- 2) Lokasyon özeti (neden ayrımı yok): Genel + 4 lokasyon, her hafta köpük ve genel içindeki pay
   const lokSira = ['OSMANİYE', 'GAZİANTEP', 'AFYON', 'AYDIN'].filter(l => KOPUK_IL.includes(l));
   const lt = tablo({ id:'kopukLok', baslik:'LOKASYON BAZINDA KÖPÜK', kol:[{ad:'LOKASYON',t:'metin'}].concat(HS.map(() => [{ad:'KÖPÜK',t:'int'},{ad:'PAY %',t:'pct'}]).flat()), ust: haftaUst(HS, 1, 2) });
@@ -725,9 +722,10 @@ function raporKopuk(HS){
     lt.satirlar.push({ h }); });
   B.push(lt);
   // --- 3) Pay değişimi (seçilen lokasyon): bütün haftaların payı, ardından ardışık farklar (puan | %)
-  const pL = kopukLok('kopukPayLok'), PH = HS.map(h => kopukHafta(h.gunler, pL));
+  // Lokasyon seçimi dağılım tablosuyla ortak (senkron)
+  const pL = kopukLok('kopukNedenLok'), PH = HS.map(h => kopukHafta(h.gunler, pL));
   const pk = [{ad:'KAYIT BAŞLIĞI',t:'metin'}].concat(HS.map(h => ({ ad: h.ad, t:'pct' }))).concat(HS.slice(1).map(() => [{ad:'Fark (puan)',t:'fark',ters:true},{ad:'%',t:'farkYuz',ters:true}]).flat());
-  const d = tablo({ id:'kopukDegisim', baslik:`${pL} PAYI DEĞİŞİMİ`, kol: pk, ust: [{ ad:'', span: 1 + HS.length }].concat(HS.slice(1).map((h, i) => ({ ad:`FARK · ${HS[i].ad} → ${h.ad}`, span:2 }))), lokSec:'kopukPayLok' });
+  const d = tablo({ id:'kopukDegisim', baslik:`${pL} PAYI DEĞİŞİMİ`, kol: pk, ust: [{ ad:'', span: 1 + HS.length }].concat(HS.slice(1).map((h, i) => ({ ad:`FARK · ${HS[i].ad} → ${h.ad}`, span:2 }))), lokSec:'kopukNedenLok' });
   V.kopukNedenler.concat(['GENEL TOPLAM']).forEach(nd => { const top = nd === 'GENEL TOPLAM';
     const pay = PH.map(x => top ? bol(Object.values(x).reduce((s, y) => s + y.osm, 0), Object.values(x).reduce((s, y) => s + y.genel, 0)) : bol((x[nd] || {}).osm || 0, (x[nd] || {}).genel || 0));
     const nk = top ? '' : `${RNG('ko','neden')},@c(0),`;
@@ -735,7 +733,7 @@ function raporKopuk(HS){
     HS.slice(1).forEach((w, i) => { const a = pay[i], b = pay[i + 1], ca = 1 + i, cb = 2 + i;
       h.push(C(a != null && b != null ? b - a : null, IFE(`(@c(${cb})-@c(${ca}))*100`)), C(a && b != null ? (b - a) / a : null, IFE(`(@c(${cb})-@c(${ca}))/@c(${ca})`))); });
     d.satirlar.push({ tur: top ? 'toplam' : undefined, h }); });
-  B.push(d);
+  B.splice(payB, 0, d);
   // --- 4) Personel köpük (seçilen lokasyon): Personel | Sicil | Takım Lideri | haftalar | Toplam; 23 satır, dondurulmuş, sıralanır
   const kL = kopukLok('kopukPerLok');
   const pkol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'}].concat(HS.map(h => ({ ad: h.ad, t:'int' }))).concat([{ad:'TOPLAM',t:'int'}]);
