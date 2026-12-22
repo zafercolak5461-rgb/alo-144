@@ -874,12 +874,13 @@ function raporKko(HS){
   const satirlar = [];
   if (pL === 'OSMANİYE' || hep) personeller(G).forEach(p => satirlar.push([p.ad, p.sicil, 'OSMANİYE', p.takim, x => x.sicil === p.sicil, sicilK(1)]));
   if (!(pL === 'OSMANİYE')){
-    const sm = new Map(); V.perKopuk.concat(V.perListe || []).forEach(x => { if (x.sicil) sm.set(anahtar(x.ad) + '|' + anahtar(x.il), x.sicil); });
+    const ak = (ad, il) => anahtar(ad).replace(/\s+/g, '') + '|' + anahtar(il);   // listede boşluksuz yazılmış adlar var (ör. ADILEKUZUCU)
+    const sm = new Map(); V.perKopuk.concat(V.perListe || []).forEach(x => { if (x.sicil) sm.set(ak(x.ad, x.il), x.sicil); });
     const m = new Map();
     kaliteSuz(G, x => anahtar(x.plok) !== 'OSMANIYE' && (hep || x.plok === pL)).forEach(x => { const k = x.plok + '|' + anahtar(x.per);
       const p = m.get(k) || { ad: x.per, lok: x.plok, tl:'' }; let t = buyuk(x.takimHam).trim(); if (t.startsWith(x.plok)) t = t.slice(x.plok.length).replace(/^[\s\-–_]+/, '');
       if (t) p.tl = t; m.set(k, p); });
-    m.forEach(p => satirlar.push([p.ad, sm.get(anahtar(p.ad) + '|' + anahtar(p.lok)) || '', p.lok, p.tl, x => x.plok === p.lok && anahtar(x.per) === anahtar(p.ad), adK(p.lok)]));
+    m.forEach(p => satirlar.push([p.ad, sm.get(ak(p.ad, p.lok)) || '', p.lok, p.tl, x => x.plok === p.lok && anahtar(x.per) === anahtar(p.ad), adK(p.lok)]));
   }
   satirlar.sort((a, b) => a[0].localeCompare(b[0], 'tr')).forEach(r => satirYaz(...r));
   B.push(pt);
