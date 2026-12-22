@@ -1095,7 +1095,7 @@ function sayfaCiz(){
   kaydirAyarla(el);
 }
 // Başlığa basınca sıralama (22.12.2026, Karne › Çağrı Kalitesi'ndeki gibi): rakamda önce büyükten küçüğe, yazıda önce A–Z;
-// aynı başlığa tekrar basınca tersi. Boş hücreler hep sonda; toplam satırları yerinde kalır. Seçim sayfa yenilenene kadar hatırlanır.
+// aynı başlığa tekrar basınca tersi. Boş ve 0 değerli hücreler hep sonda; toplam satırları yerinde kalır. Seçim sayfa yenilenene kadar hatırlanır.
 function siralamaBagla(el, B){
   const tum = []; B.forEach(b => b.tip === 'yan' ? tum.push(...b.bloklar) : b.tip === 'tablo' && tum.push(b));
   tum.filter(t => t.siralanir).forEach(t => {
@@ -1104,7 +1104,7 @@ function siralamaBagla(el, B){
     const uygula = () => { const z = S[t.id]; if (!z || z.k == null) return;
       const deger = tr => { const c = t.satirlar[+tr.dataset.si].h[z.k]; return c ? c.v : null; };
       const sat = [...tb.querySelectorAll('tr[data-si]')].filter(tr => t.satirlar[+tr.dataset.si].tur !== 'toplam');
-      sat.sort((a, b) => { const x = deger(a), y = deger(b), bx = x == null || x === '', by = y == null || y === '';
+      sat.sort((a, b) => { const x = deger(a), y = deger(b), bx = x == null || x === '' || x === 0, by = y == null || y === '' || y === 0;   // boş ve 0 her iki yönde sonda (Zafer, 22.12.2026)
         if (bx || by) return bx === by ? 0 : bx ? 1 : -1;
         return z.y * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr')); });
       const son = tb.querySelector('tr.toplam'); sat.forEach(tr => son ? son.parentNode.insertBefore(tr, son) : tr.parentNode.appendChild(tr));
