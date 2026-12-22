@@ -435,7 +435,8 @@ function veriKur(H){
   V.pGun = new Map();   // gün → [satırlar]
   P.forEach(x => { x.takim = V.takimOf(x.sicil, x.gun); const k = V.kisi.get(x.sicil) || {}; x.ad = k.ad || ''; x.grup = k.grup || ''; let l = V.pGun.get(x.gun); if (!l) V.pGun.set(x.gun, l = []); l.push(x); });
   // --- Tutanak devri
-  V.tutanak = H.tutanakH.filter(r => r[1]).map(r => ({ ad: buyuk(r[0]), sicil: String(r[1]).trim(), devir: sayi(r[2]) }));
+  // Sicili olmayan devir satırları da alınır (ayrılmış personel; 22.12.2026) — yeni tutanaklar yalnız sicille eşleşir
+  V.tutanak = H.tutanakH.filter(r => r[0] || r[1]).map(r => ({ ad: buyuk(r[0]), sicil: String(r[1] == null ? '' : r[1]).trim(), devir: sayi(r[2]) }));
   // --- Kalite
   V.kalite = H.kaliteH.filter(r => r[2]).map(r => {
     const plok = buyuk(r[5]), per = buyuk(r[4]);
@@ -577,7 +578,7 @@ function kopukLok(anahtarAd, hepsi){ const v = LR.sec && LR.sec[anahtarAd]; retu
 function kopukIlToplam(gunler, il){ const s = new Set(gunler); let t = 0; (il ? [il] : KOPUK_IL).forEach(x => Object.entries(LR.veri.kopukIl[x] || {}).forEach(([g, o]) => { if (s.has(g)) Object.values(o).forEach(v => t += v); })); return t; }
 function tutanakListe(sonGun){
   const V = LR.veri; const devirBit = gunAnahtar(V.ayar['TUTANAK DEVİR BİTİŞ'] || '') || '2026-11-30';
-  const m = new Map(); V.tutanak.forEach(t => m.set(t.sicil, { sicil:t.sicil, ad:t.ad, devir:t.devir, yeni:0 }));
+  const m = new Map(); V.tutanak.forEach(t => m.set(t.sicil || 'AD:' + t.ad, { sicil:t.sicil, ad:t.ad, devir:t.devir, yeni:0 }));
   V.kalite.forEach(x => { if (!x.sicil || x.skor !== 0 || x.gun <= devirBit || x.gun > sonGun) return;
     const p = m.get(x.sicil) || { sicil:x.sicil, ad:(V.kisi.get(x.sicil) || {}).ad || x.per, devir:0, yeni:0 }; p.yeni++; m.set(x.sicil, p); });
   return { devirBit, liste: [...m.values()].map(p => Object.assign(p, { toplam: p.devir + p.yeni })).sort((a, b) => b.toplam - a.toplam || a.ad.localeCompare(b.ad, 'tr')) };
@@ -908,7 +909,7 @@ function raporSifir(HS){
   const tt = tablo({ id:'tutanak', baslik:`ÇAĞRI TUTANAKLARI — OCAK ${T.devirBit.slice(0, 4)} – ${gunTR(sonGun)}`, kol:[{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'},{ad:'TOPLAM',t:'int'}],
     filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true, tutanakBit: T.devirBit });
   T.liste.forEach(p => { const tl = V.takimOf(p.sicil, sonGun) || '';
-    tt.satirlar.push({ h:[ C(p.ad), C(+p.sicil || p.sicil), C(tl), C(p.toplam, `${p.devir}+COUNTIFS(${RNG('q','sicil')},@c(1),${RNG('q','sifir')},1,${RNG('q','tarih')},">"&DATE(${T.devirBit.slice(0,4)},${+T.devirBit.slice(5,7)},${+T.devirBit.slice(8)}),${RNG('q','tarih')},"<="&@we(${n-1}))`) ], takim: tl, sicil: p.sicil }); });
+    tt.satirlar.push({ h:[ C(p.ad), C(+p.sicil || p.sicil), C(tl), C(p.toplam, !p.sicil ? String(p.devir) : `${p.devir}+COUNTIFS(${RNG('q','sicil')},@c(1),${RNG('q','sifir')},1,${RNG('q','tarih')},">"&DATE(${T.devirBit.slice(0,4)},${+T.devirBit.slice(5,7)},${+T.devirBit.slice(8)}),${RNG('q','tarih')},"<="&@we(${n-1}))`) ], takim: tl, sicil: p.sicil }); });
   tt.satirlar.push({ tur:'toplam', h:[ C('TOPLAM'), C(''), C(''), C(T.liste.reduce((a, p) => a + p.toplam, 0), 'SUM(@col(3))') ] });
   B.push(tt);
   return B;
