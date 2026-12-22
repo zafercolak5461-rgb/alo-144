@@ -494,7 +494,8 @@ function ayDonemleri(){
   const don = gunler => { const bas = gunler[0], bit = gunler[gunler.length - 1]; return { bas, bit, gunler, ay: bas.slice(0, 7), devam: bit > V.sonGun }; };
   if (aylar.length > 1) return aylar.map(a => Object.assign(don(ayGunleri(a)), { ad: ayAdi(a).toLocaleUpperCase('tr-TR') }));
   const grup = new Map(); ayGunleri(aylar[0]).forEach(g => { const k = haftaBasi(g); if (!grup.has(k)) grup.set(k, []); grup.get(k).push(g); });
-  return [...grup.values()].filter(gl => gl[0] <= V.sonGun).map(gl => {   // tamamen gelecekteki hafta yok const d = don(gl), a = gunDate(d.bas), b = gunDate(d.bit), AY = AYLAR[a.getMonth()];
+  return [...grup.values()].filter(gl => gl[0] <= V.sonGun).map(gl => {   // tamamen gelecekteki hafta yok
+    const d = don(gl), a = gunDate(d.bas), b = gunDate(d.bit), AY = AYLAR[a.getMonth()];
     return Object.assign(d, { ad: d.bas === d.bit ? `${String(a.getDate()).padStart(2,'0')} ${AY}` : `${String(a.getDate()).padStart(2,'0')}-${String(b.getDate()).padStart(2,'0')} ${AY}` }); });
 }
 function seciliHafta(){ return LR.haftalar.find(h => h.bas === LR.secili); }
