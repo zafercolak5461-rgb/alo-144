@@ -112,7 +112,7 @@ select.sec{ border:1px solid var(--cerceve); border-radius:8px; padding:6px 8px;
 /* Grafik (panel standardı: çipler + Çubuk/Çizgi/Pasta/Halka) */
 .grafik-kutu{ margin-top:8px; }
 /* Kaydırmalı tablo (22.12.2026): sabit yükseklik (n satır), başlık satırları ve ilk sütun dondurulmuş */
-.tablo-kaydir{ overflow:auto; max-width:100%; max-height:640px; }   /* JS ölçünce tam 23 satıra ayarlar; ölçülemezse (gizli sekme) yine sınırlı */
+.tablo-kaydir{ overflow:auto; max-width:100%; width:fit-content; max-height:640px; border-bottom:2px solid #002060; }   /* kutu tablo genişliğinde: kaydırma çubuğu tablonun hemen sağında (22.12.2026) */   /* JS ölçünce tam 23 satıra ayarlar; ölçülemezse (gizli sekme) yine sınırlı */
 .tablo-kaydir table.lr{ border-collapse:separate; border-spacing:0; margin:0; }
 .tablo-kaydir table.lr th, .tablo-kaydir table.lr td{ border-width:0 1px 1px 0; }
 .tablo-kaydir table.lr tr:first-child th{ border-top-width:1px; }
