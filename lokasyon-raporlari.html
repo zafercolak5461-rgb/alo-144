@@ -1248,13 +1248,19 @@ function grafikSecIdx(b){ const i = (LR.grafikSecim || {})[b.id]; return i != nu
 // Kaydırmalı tablolar: başlık satırlarının üst konumları ve kutunun yüksekliği (başlıklar + n veri satırı) ölçülerek ayarlanır.
 // Kart kapalıyken ölçülemez; kart açılınca yeniden çağrılır.
 window.addEventListener('resize', () => { clearTimeout(window.__ky); window.__ky = setTimeout(() => kaydirAyarla(document), 150); });
+function seritAlt(){ const e = document.getElementById('serit'); if (!e || e.style.display === 'none' || !['sticky','fixed'].includes(getComputedStyle(e).position)) return 0; return Math.max(0, e.getBoundingClientRect().bottom); }
 function kaydirAyarla(kok){
   kok.querySelectorAll('.tablo-kaydir').forEach(k => {
     const tb = k.querySelector('table'); if (!tb || !tb.offsetHeight) return;
     // Satır yükseklikleri küsuratlı olabilir (ör. 24,67 px); alttaki başlık satırı 1 px üste bindirilir ki aradan veri görünmesin
     let ust = 0; [...tb.rows].filter(r => !r.hasAttribute('data-si')).forEach((r, i) => { [...r.cells].forEach(c => c.style.top = Math.max(0, Math.floor(ust) - (i ? 1 : 0)) + 'px'); ust += r.getBoundingClientRect().height; });
     const vr = [...tb.querySelectorAll('tr[data-si]')].find(r => r.offsetHeight) ;
-    k.style.maxHeight = Math.min(ust + (vr ? vr.offsetHeight : 26) * (+k.dataset.satir || 23) + 2, Math.max(320, window.innerHeight - 120)) + 'px';
+    // Üstteki sabit şerit (hafta seçiciler) kutunun üstünü kapatmasın (22.12.2026): kutu şeridin altındaki görünür alana sığar
+    const sr = seritAlt();
+    k.style.maxHeight = Math.min(ust + (vr ? vr.offsetHeight : 26) * (+k.dataset.satir || 23) + 2, Math.max(260, window.innerHeight - sr - 24)) + 'px';
+    // Kutunun içinde kaydırmaya başlayınca sayfa kutuyu şeridin hemen altına getirir; başlık satırları hep görünür
+    if (!k.dataset.hiza){ k.dataset.hiza = 1; k.addEventListener('wheel', () => { const r = k.getBoundingClientRect(), u = seritAlt();
+      if (r.top < u - 1 || r.bottom > window.innerHeight + 1) window.scrollBy(0, r.top - u - 6); }, { passive:true }); }
   });
 }
 // Select'i ✕'li sarmala: data-bos = filtre kalkınca alınacak değer
