@@ -1703,17 +1703,12 @@ async function grafikEkle(buf, G, tabloYeri){
     const dosya = sayfaDosya[ad]; if (!dosya) continue;
     drawNo++;
     const anchors = [], drels = [];
-    // Grafik boyutu sütun genişliklerinden piksel olarak (22.12.2026): gizli/gruplu sütunlar grafiği daraltmasın, grafik üstündeki tablonun genişliğinde olsun
-    const sxc = await zip.file(dosya).async('string'), gen = {};
-    [...((sxc.match(/<cols>[\s\S]*?<\/cols>/) || [''])[0]).matchAll(/<col [^>]*>/g)].forEach(m => { const mn = +(m[0].match(/min="(\d+)"/) || [])[1], mx = +(m[0].match(/max="(\d+)"/) || [])[1], wd = +(m[0].match(/width="([\d.]+)"/) || [])[1]; for (let k = mn; k <= mx; k++) gen[k] = wd; });
-    const px = k => Math.floor((gen[k] || 8.43) * 7 + 5);
     liste.forEach((g, i) => {
       chartNo++;
       zip.file(`xl/charts/chart${chartNo}.xml`, grafikXml(g, tabloYeri));
       ct = ct.replace('</Types>', `<Override PartName="/xl/charts/chart${chartNo}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
       drels.push(`<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${chartNo}.xml"/>`);
-      const gw = g.w || 10, cx = Array.from({ length: gw }, (_, k) => px(g.c0 + k)).reduce((a, b) => a + b, 0) * 9525, cy = (g.h || 18) * 20 * 9525;
-      anchors.push(`<xdr:oneCellAnchor><xdr:from><xdr:col>${g.c0 - 1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${g.r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Grafik ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`);
+      anchors.push(`<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${g.c0 - 1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${g.r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${g.c0 - 1 + (g.w || 10)}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${g.r0 + (g.h || 18)}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Grafik ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`);
     });
     zip.file(`xl/drawings/drawing${drawNo}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchors.join('')}</xdr:wsDr>`);
     zip.file(`xl/drawings/_rels/drawing${drawNo}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${drels.join('')}</Relationships>`);
