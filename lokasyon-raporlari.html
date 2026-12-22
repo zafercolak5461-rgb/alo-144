@@ -1594,7 +1594,8 @@ async function excelUret(secimDisi){
   const fark = [];
   for (const S of sayfalar){
     const ws = S.ws, genis = {};
-    const gen = (c, v) => { const l = String(v == null ? '' : v).length + 2; if (!genis[c] || genis[c] < l) genis[c] = Math.min(l, 48); };
+    // Büyük harfli Türkçe adlar Calibri'de karakter başına ~1,2 birim kaplar → kesilmesin (22.12.2026)
+    const gen = (c, v) => { const x = String(v == null ? '' : v), l = Math.ceil(x.length * (/[A-ZÇĞİÖŞÜ]{3}/.test(x) ? 1.2 : 1)) + 3; if (!genis[c] || genis[c] < l) genis[c] = Math.min(l, 48); };
     // Seçim hücreleri
     Object.values(S.secim).forEach(({ r, c, s }) => {
       const lc = ws.getCell(r, c), vc = ws.getCell(r, c + 1);
