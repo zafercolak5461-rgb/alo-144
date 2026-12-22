@@ -560,7 +560,8 @@ function ayVardiya(ay){ return LR.veri.vardiya[vardiyaSekmesi(ay + '-15')] || {}
 function takimAciklama(tl, gunler, aylar){
   const V = LR.veri, sonAy = aylar[aylar.length - 1];
   const uyeler = Object.values(ayVardiya(sonAy)).filter(p => p.takim === tl);
-  const dinlenen = new Set(kaliteSuz(gunler, x => !!x.sicil).map(x => x.sicil));
+  // Yalnız takım liderinin kendi dinledikleri (Zafer, 22.12.2026: kalite ekibinin dinledikleri takım liderine sayılmaz)
+  const dinlenen = new Set(kaliteSuz(gunler, x => !!x.sicil && x.deg === tl).map(x => x.sicil));
   const say = { 'R':0, 'Dİ':0, 'ÜDİ':0, 'YENİ':0, 'İZİN':0 };
   let dn = 0; uyeler.forEach(p => { if (dinlenen.has(p.sicil)) dn++; const s = dinlenmeDurumu(p, sonAy); if (s) say[s]++; });
   const kisi = aylar.reduce((a, ay) => a + Object.values(ayVardiya(ay)).filter(p => p.takim === tl && !dinlenmeDurumu(p, ay)).length, 0);   // ay ay dinlenmesi gereken
