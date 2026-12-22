@@ -782,9 +782,9 @@ function raporAnket(HS){
     t.satirlar.push({ tur:'toplam', h:[ C('TOPLAM') ].concat(toplamDoldur(anketToplam(1), pTopla(w.gunler, y => V.tlAdlari.has(y.takim)))) });
     B.push(t);
   });
-  const ort = tablo({ id:'anketTrend', baslik:'TAKIM LİDERİ HAFTALIK TOPLAM ORTALAMA', kol:[{ad:'TAKIM LİDERİ',t:'metin'}].concat(HS.map(h => ({ ad:h.ad, t:'anket' }))),
-    grafik:{ tur:'line', baslik:'Takım lideri bazında anket ortalaması', kat:0, seriSutun: HS.map((h, i) => i + 1), satirSeri:true } });
-  V.tlListe.concat(['TOPLAM']).forEach((tl, r) => ort.satirlar.push({ tur: tl === 'TOPLAM' ? 'toplam' : undefined, h:[ C(tl) ].concat(HS.map((w, i) => C(pTopla(w.gunler, y => tl === 'TOPLAM' ? V.tlAdlari.has(y.takim) : y.takim === tl).to, `INDEX(@tcol(anketTl${i},11),${r + 1})`))) }));
+  // S1 ortalaması (Zafer, 22.12.2026: "hesaplamalar genelde S1 ortalaması üzerinden") — ekip toplamı S1 skor ÷ S1 adet; grafik yok (rakamlar çok yakın)
+  const ort = tablo({ id:'anketTrend', baslik:'TAKIM LİDERİ HAFTALIK S1 ORTALAMASI', kol:[{ad:'TAKIM LİDERİ',t:'metin'}].concat(HS.map(h => ({ ad:h.ad, t:'anket' }))) });
+  V.tlListe.concat(['TOPLAM']).forEach((tl, r) => ort.satirlar.push({ tur: tl === 'TOPLAM' ? 'toplam' : undefined, h:[ C(tl) ].concat(HS.map((w, i) => C(pTopla(w.gunler, y => tl === 'TOPLAM' ? V.tlAdlari.has(y.takim) : y.takim === tl).s1o, `INDEX(@tcol(anketTl${i},5),${r + 1})`))) }));
   ort.tcolTumu = true;
   B.push(ort);
   const G = haftaGunList(HS), n = HS.length;
@@ -930,11 +930,11 @@ function raporSaatlik(HS, sec){
 }
 
 // ---------- PERSONEL HAFTALIK ÖZETİ ----------
-const OZET_KOL = [{ad:'TAKIM LİDERİ',t:'metin'},{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'İŞ GÜNÜ',t:'int'},{ad:'ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'},{ad:'KÖPÜK',t:'int'},{ad:'ANKET ADET',t:'int'},{ad:'ANKET ORT',t:'anket'},{ad:'TOPLAM KATILIM',t:'pct'},{ad:'KKO ADET',t:'int'},{ad:'KKO ORT',t:'dec'},{ad:'SIFIRLANAN',t:'int'},{ad:'GERİ BİLDİRİM',t:'int'}];
+const OZET_KOL = [{ad:'TAKIM LİDERİ',t:'metin'},{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'İŞ GÜNÜ',t:'int'},{ad:'ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'},{ad:'KÖPÜK',t:'int'},{ad:'ANKET ADET',t:'int'},{ad:'S1 ORT',t:'anket'},{ad:'TOPLAM KATILIM',t:'pct'},{ad:'KKO ADET',t:'int'},{ad:'KKO ORT',t:'dec'},{ad:'SIFIRLANAN',t:'int'},{ad:'GERİ BİLDİRİM',t:'int'}];
 function ozetHucreleri(gunler, suzP, suzQ, kP, kQ){   // kP / kQ: SUMIFS ölçütü (personel / kalite)
   const t = pTopla(gunler, suzP), z = kaliteOzet(kaliteSuz(gunler, suzQ)), s = k => `SUMIFS(${RNG('p',k)},${kP},${sAr('p')})`;
   return [ C(t.ig, s('calisti')), C(t.gelen, s('gelen')), C(t.acht, IFE(`ROUND(${s('ahtW')}/@c(4),2)`)), C(t.kopuk, s('kopuk')), C(t.ta, `${s('s1a')}+${s('s2a')}`),
-    C(t.to, IFE(`(${s('s1s')}+${s('s2s')})/@c(7)`)), C(t.kt, IFE('@c(7)/2/(@c(4)-@c(6))')), C(z.n, `COUNTIFS(${kQ},${sAr('q')})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${kQ},${sAr('q')})/@c(10),2)`)),
+    C(t.s1o, IFE(`${s('s1s')}/${s('s1a')}`)),   // S1 ortalaması (22.12.2026) C(t.kt, IFE('@c(7)/2/(@c(4)-@c(6))')), C(z.n, `COUNTIFS(${kQ},${sAr('q')})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${kQ},${sAr('q')})/@c(10),2)`)),
     C(z.sifir, `COUNTIFS(${kQ},${RNG('q','sifir')},1,${sAr('q')})`), C(t.gb, s('gb')) ];
 }
 function raporOzet(HS, sec){
@@ -1078,7 +1078,7 @@ function kartKapaliMi(id, varsayilan){ return KAPALI_KART.has('__dokunuldu|' + i
 const OZET_METRIK = {
   cagri: [['Genel gelen', h => kuyrukTopla('GENEL', h.gunler).gelen, 'say'], ['Genel cevaplanan', h => kuyrukTopla('GENEL', h.gunler).cev, 'say'], ['Kaçan', h => kuyrukTopla('GENEL', h.gunler).kacan, 'say'], ['Genel ACHT', h => kuyrukTopla('GENEL', h.gunler).acht, 'dec'], ['AR', h => kuyrukTopla('GENEL', h.gunler).ar, 'dec'], ['Osmaniye cevaplanan', h => kuyrukTopla('OSMANİYE', h.gunler).cev, 'say'], ['Osmaniye payı', h => bol(kuyrukTopla('OSMANİYE', h.gunler).cev, kuyrukTopla('GENEL', h.gunler).cev), 'pct'], ['Osmaniye ACHT', h => kuyrukTopla('OSMANİYE', h.gunler).acht, 'dec']],
   kopuk: [['Genel köpük', h => Object.values(kopukHafta(h.gunler)).reduce((a, x) => a + x.genel, 0), 'say'], ['Osmaniye köpük', h => Object.values(kopukHafta(h.gunler)).reduce((a, x) => a + x.osm, 0), 'say'], ['Osmaniye payı', h => { const k = Object.values(kopukHafta(h.gunler)); return bol(k.reduce((a, x) => a + x.osm, 0), k.reduce((a, x) => a + x.genel, 0)); }, 'pct']],
-  anket: [['Anket adedi', h => pTopla(h.gunler, x => LR.veri.tlAdlari.has(x.takim)).ta, 'say'], ['Toplam ortalama', h => pTopla(h.gunler, x => LR.veri.tlAdlari.has(x.takim)).to, 'anket'], ['Toplam katılım', h => pTopla(h.gunler, x => LR.veri.tlAdlari.has(x.takim)).kt, 'pct']],
+  anket: [['Anket adedi', h => pTopla(h.gunler, x => LR.veri.tlAdlari.has(x.takim)).ta, 'say'], ['S1 ortalaması', h => pTopla(h.gunler, x => LR.veri.tlAdlari.has(x.takim)).s1o, 'anket'], ['Toplam katılım', h => pTopla(h.gunler, x => LR.veri.tlAdlari.has(x.takim)).kt, 'pct']],
   kko: [['Değerlendirme (tümü)', h => kaliteSuz(h.gunler).length, 'say'], ['Genel ortalama', h => kaliteOzet(kaliteSuz(h.gunler)).ort, 'dec'], ['Osmaniye TL ortalaması', h => kaliteOzet(kaliteSuz(h.gunler, x => LR.veri.tlAdlari.has(x.deg))).ort, 'dec'], ['Osmaniye personeli ortalaması', h => kaliteOzet(kaliteSuz(h.gunler, x => !!x.sicil)).ort, 'dec']],
   sifir: [['Sıfırlanan (tümü)', h => kaliteSuz(h.gunler, x => x.skor === 0).length, 'say'], ['Osmaniye personeli', h => kaliteSuz(h.gunler, x => x.skor === 0 && !!x.sicil).length, 'say']],
   geri: [['Geri bildirim / koçluk', h => pTopla(h.gunler, x => LR.veri.tlAdlari.has(x.takim)).gb, 'say']]
