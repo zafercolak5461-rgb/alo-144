@@ -181,6 +181,7 @@ table.doluluk th:first-child{ background:#002060; }
     <div class="eyebrow">ALO-144 · Lokasyon Raporları</div>
     <h1 id="sayfaBaslik">Çağrı</h1>
     <div class="serit" id="serit">
+      <label>Görünüm</label><span class="x-kap" id="gorunumKap"><select class="sec" id="gorunumSec"><option value="hafta">Hafta</option><option value="ay">Ay</option></select><span class="fx" id="gorunumX" title="Filtreyi kaldır (Hafta)">✕</span></span>
       <label>Hafta başı</label><span class="x-kap" id="haftaBasGunKap"><select class="sec" id="haftaBasGun"></select><span class="fx" id="haftaBasGunX" title="Filtreyi kaldır (Pazartesi)">✕</span></span>
       <label>Başlangıç</label><span id="haftaBasSec"></span>
       <label>Bitiş</label><span id="haftaBitSec"></span>
@@ -478,7 +479,24 @@ function aralikDuzelt(){
   if (!LR.aralik.bas || !var_(LR.aralik.bas) || LR.aralik.bas > LR.aralik.bit){ const s = H.find(h => h.bas === LR.aralik.bit); LR.aralik.bas = H.filter(x => x.ay === s.ay && x.bas <= s.bas)[0].bas; }
   LR.secili = LR.aralik.bit;
 }
-function aralikHaftalari(){ return LR.haftalar.filter(h => h.bas >= LR.aralik.bas && h.bas <= LR.aralik.bit); }
+function aralikHaftalari(){ return LR.gorunum === 'ay' ? ayDonemleri() : LR.haftalar.filter(h => h.bas >= LR.aralik.bas && h.bas <= LR.aralik.bit); }
+// Görünüm: Hafta / Ay (22.12.2026). Ay'da yalnız ayın kendi günleri alınır (ay geçişli haftanın öbür ayındaki günler karışmaz):
+//  tek ay seçilirse sütunlar ay sınırında kesilmiş haftalar (hafta başı günü şeritten), birden çok ay seçilirse sütunlar aylar.
+LR.gorunum = 'hafta';
+LR.ayAralik = { bas:null, bit:null };
+function ayListesi(){ const V = LR.veri; if (!V || !V.ilkGun) return []; const l = []; let a = V.ilkGun.slice(0, 7); while (a <= V.sonGun.slice(0, 7)){ l.push(a); const d = gunDate(a + '-01'); d.setMonth(d.getMonth() + 1); a = gunAnahtar(d).slice(0, 7); } return l; }
+function ayGunleri(ay){ const g = []; let d = ay + '-01'; while (d.slice(0, 7) === ay){ g.push(d); d = gunEkle(d, 1); } return g; }
+function ayAralikDuzelt(){ const L = ayListesi(); if (!L.length) return; const A = LR.ayAralik;
+  if (!L.includes(A.bit)) A.bit = L[L.length - 1]; if (!L.includes(A.bas) || A.bas > A.bit) A.bas = A.bit; }
+function ayDonemleri(){
+  ayAralikDuzelt(); const V = LR.veri, A = LR.ayAralik; if (!A.bit) return [];
+  const aylar = ayListesi().filter(a => a >= A.bas && a <= A.bit);
+  const don = gunler => { const bas = gunler[0], bit = gunler[gunler.length - 1]; return { bas, bit, gunler, ay: bas.slice(0, 7), devam: bit > V.sonGun }; };
+  if (aylar.length > 1) return aylar.map(a => Object.assign(don(ayGunleri(a)), { ad: ayAdi(a).toLocaleUpperCase('tr-TR') }));
+  const grup = new Map(); ayGunleri(aylar[0]).forEach(g => { const k = haftaBasi(g); if (!grup.has(k)) grup.set(k, []); grup.get(k).push(g); });
+  return [...grup.values()].filter(gl => gl[0] <= V.sonGun).map(gl => {   // tamamen gelecekteki hafta yok const d = don(gl), a = gunDate(d.bas), b = gunDate(d.bit), AY = AYLAR[a.getMonth()];
+    return Object.assign(d, { ad: d.bas === d.bit ? `${String(a.getDate()).padStart(2,'0')} ${AY}` : `${String(a.getDate()).padStart(2,'0')}-${String(b.getDate()).padStart(2,'0')} ${AY}` }); });
+}
 function seciliHafta(){ return LR.haftalar.find(h => h.bas === LR.secili); }
 function oncekiHafta(h){ const i = LR.haftalar.indexOf(h); return i > 0 ? LR.haftalar[i - 1] : null; }
 // Ayın haftaları: seçilen haftanın ayına düşen, seçilen haftaya kadarki bütün haftalar
@@ -756,12 +774,16 @@ function raporKopuk(HS){
   // --- 4) Personel köpük (seçilen lokasyon ya da HEPSİ): Personel | Sicil | (Lokasyon) | Takım Lideri | haftalar | Toplam;
   // 23 satır, dondurulmuş, sıralanır. HEPSİ'de Lokasyon sütunu gelir (Zafer: hatalı lokasyon görülürse düzeltilsin).
   const kL = kopukLok('kopukPerLok', true), hep = kL === 'HEPSİ', on = hep ? 4 : 3;
-  const pkol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'}].concat(hep ? [{ad:'LOKASYON',t:'metin'}] : []).concat([{ad:'TAKIM LİDERİ',t:'metin'}]).concat(HS.map(h => ({ ad: h.ad, t:'int' }))).concat([{ad:'TOPLAM',t:'int'}]);
+  const pkol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'}].concat(hep ? [{ad:'LOKASYON',t:'metin'}] : []).concat([{ad:'TAKIM LİDERİ',t:'metin'}]).concat(HS.map(h => ({ ad: h.ad, t:'int' }))).concat([{ad:'TOPLAM',t:'int'}])
+    .concat(kL === 'OSMANİYE' ? [{ad:'ORAN',t:'pct'}] : []);   // köpük ÷ cevaplanan, yalnız Osmaniye (22.12.2026)
   const pt = tablo({ id:'perKopuk', baslik:'PERSONEL KÖPÜK', kol: pkol, filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true, lokSec:'kopukPerLok', lokHepsi:true });
   if (kL === 'OSMANİYE'){
     personeller(haftaGunList(HS)).forEach(p => { const h = [ C(p.ad), C(+p.sicil || p.sicil), C(p.takim) ]; let top = 0;
       HS.forEach((w, i) => { const v = pTopla(w.gunler, x => x.sicil === p.sicil).kopuk; top += v; h.push(C(v, `SUMIFS(${RNG('p','kopuk')},${RNG('p','sicil')},@c(1),${hAr('p',i)})`)); });
-      h.push(C(top, `SUM(@c(3):@c(${2 + HS.length}))`)); pt.satirlar.push({ h, takim:p.takim, sicil:p.sicil }); });
+      h.push(C(top, `SUM(@c(3):@c(${2 + HS.length}))`));
+      const cev = pTopla(haftaGunList(HS), x => x.sicil === p.sicil).gelen;
+      h.push(C(bol(top, cev), IFE(`@c(${3 + HS.length})/SUMIFS(${RNG('p','gelen')},${RNG('p','sicil')},@c(1),${hAr('p',0,HS.length - 1)})`)));
+      pt.satirlar.push({ h, takim:p.takim, sicil:p.sicil }); });
   } else {   // diğer lokasyonlar ve HEPSİ: PERSONEL KÖPÜK'ten (takım lideri yalnız Osmaniye'de; Excel'de değer olarak)
     const m = new Map(), ilk = HS[0].bas, son = HS[HS.length - 1].bit, sonGun = son > V.sonGun ? V.sonGun : son;
     V.perKopuk.filter(x => (hep || x.il === kL) && x.gun >= ilk && x.gun <= son).forEach(x => { const k = x.il + '|' + (x.sicil || x.ad);
@@ -1072,6 +1094,19 @@ function haftaSeciciCiz(){
   };
   document.getElementById('haftaBasGunKap').classList.toggle('secili', LR.haftaBasGun !== 0);
   document.getElementById('haftaBasGunX').onclick = e => { e.preventDefault(); e.stopPropagation(); gs.value = '0'; gs.dispatchEvent(new Event('change')); };
+  const gv = document.getElementById('gorunumSec'); gv.value = LR.gorunum;
+  gv.onchange = () => { LR.gorunum = gv.value; LR.sec.hafta = null; if (LR.gorunum === 'ay' && !LR.ayAralik.bit){ const h = LR.haftalar.find(x => x.bas === LR.aralik.bit); LR.ayAralik = { bas: null, bit: h ? h.ay : null }; } haftaSeciciCiz(); sayfaCiz(); };
+  document.getElementById('gorunumKap').classList.toggle('secili', LR.gorunum !== 'hafta');
+  document.getElementById('gorunumX').onclick = e => { e.preventDefault(); e.stopPropagation(); gv.value = 'hafta'; gv.dispatchEvent(new Event('change')); };
+  if (LR.gorunum === 'ay'){   // Ay görünümü: başlangıç / bitiş ayı
+    ayAralikDuzelt(); const L = ayListesi(), A = LR.ayAralik, sa = L.slice().reverse().map(a => ({ deger: a, ad: ayAdi(a) })), son = L[L.length - 1];
+    aramaliSecim(document.getElementById('haftaBasSec'), sa, A.bas, d => { A.bas = d; if (A.bit < d) A.bit = d; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }, null, son);
+    aramaliSecim(document.getElementById('haftaBitSec'), sa, A.bit, d => { A.bit = d; if (A.bas > d) A.bas = d; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }, null, son);
+    ['haftaBasSec', 'haftaBitSec'].forEach(id => { const x = document.getElementById(id).querySelector('.fx'); if (x) x.onclick = e => { e.preventDefault(); e.stopPropagation(); LR.ayAralik = { bas:null, bit:null }; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }; });
+    const D = aralikHaftalari(), sd = D[D.length - 1], cok = A.bas !== A.bit;
+    document.getElementById('haftaBilgi').innerHTML = D.length ? `${gunTR(D[0].bas)} – ${gunTR(sd.bit)} · ${cok ? D.length + ' ay' : D.length + ' hafta (ayın içinde)'}${sd.devam ? '<span class="devam">devam ediyor</span>' : ''}` : '';
+    return;
+  }
   const s = LR.haftalar.slice().reverse().map(h => ({ deger: h.bas, ad: `${haftaEtiket(h)} · ${ayAdi(h.ay)}` }));
   // ✕: aralık varsayılana döner (bitiş = son hafta, başlangıç = onun ayının ilk haftası)
   const vars = (() => { const a = LR.aralik; LR.aralik = { bas:null, bit:null }; aralikDuzelt(); const v = Object.assign({}, LR.aralik); LR.aralik = a; LR.secili = a.bit; return v; })();
