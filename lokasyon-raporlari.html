@@ -345,7 +345,7 @@ async function veriYukle(){
     const vAylar = aylar.filter(a => vardiyaAd.has(a));
     const [arsivler, kopukler, vardiyalar] = await Promise.all([
       yillar.length ? topluOku(ARSIV_ID, yillar.map(y => `'${y}'!A2:M`), 'GÜNLÜK VERİ ARŞİVİ') : Promise.resolve([]),
-      topluOku(KOPUK_ID, KOPUK_IL.map(i => `'${i}'!A1:Z`).concat([`'PERSONEL KÖPÜK'!A2:F`]), 'KÖPÜK TALEP DAĞILIMI'),
+      topluOku(KOPUK_ID, KOPUK_IL.map(i => `'${i}'!A1:Z`).concat([`'PERSONEL KÖPÜK'!A2:F`, `'PERSONEL'!A2:C`]), 'KÖPÜK TALEP DAĞILIMI'),
       vAylar.length ? topluOku(VARDIYA_ID, vAylar.map(a => `'${a}'!A1:AI`), 'VARDİYA') : Promise.resolve([])
     ]);
     LR.veri = veriKur({ ayar, kuyruk, anketH, gbH, tutanakH, kaliteH, arsivler, kopukler, vardiyalar, vAylar, sonGun, ilkGun });
@@ -429,6 +429,8 @@ function veriKur(H){
     if (H.ilkGun && gun < H.ilkGun) return;
     satir(gun, sicil).kopuk += sayi(r[5]);
   });
+  // Köpük personel listesi (Ad | Sicil | Lokasyon): diğer lokasyon personelinin sicili (KKO personel tablosu, 22.12.2026)
+  V.perListe = (H.kopukler[KOPUK_IL.length + 1] || []).filter(r => r[0]).map(r => ({ ad: buyuk(r[0]), sicil: String(r[1] == null ? '' : r[1]).trim(), il: buyuk(r[2]) }));
   V.P = P;
   V.pGun = new Map();   // gün → [satırlar]
   P.forEach(x => { x.takim = V.takimOf(x.sicil, x.gun); const k = V.kisi.get(x.sicil) || {}; x.ad = k.ad || ''; x.grup = k.grup || ''; let l = V.pGun.get(x.gun); if (!l) V.pGun.set(x.gun, l = []); l.push(x); });
@@ -872,12 +874,12 @@ function raporKko(HS){
   const satirlar = [];
   if (pL === 'OSMANİYE' || hep) personeller(G).forEach(p => satirlar.push([p.ad, p.sicil, 'OSMANİYE', p.takim, x => x.sicil === p.sicil, sicilK(1)]));
   if (!(pL === 'OSMANİYE')){
-    const sm = new Map(); V.perKopuk.forEach(x => { if (x.sicil) sm.set(anahtar(x.ad) + '|' + x.il, x.sicil); });
+    const sm = new Map(); V.perKopuk.concat(V.perListe || []).forEach(x => { if (x.sicil) sm.set(anahtar(x.ad) + '|' + anahtar(x.il), x.sicil); });
     const m = new Map();
     kaliteSuz(G, x => anahtar(x.plok) !== 'OSMANIYE' && (hep || x.plok === pL)).forEach(x => { const k = x.plok + '|' + anahtar(x.per);
       const p = m.get(k) || { ad: x.per, lok: x.plok, tl:'' }; let t = buyuk(x.takimHam).trim(); if (t.startsWith(x.plok)) t = t.slice(x.plok.length).replace(/^[\s\-–_]+/, '');
       if (t) p.tl = t; m.set(k, p); });
-    m.forEach(p => satirlar.push([p.ad, sm.get(anahtar(p.ad) + '|' + p.lok) || '', p.lok, p.tl, x => x.plok === p.lok && anahtar(x.per) === anahtar(p.ad), adK(p.lok)]));
+    m.forEach(p => satirlar.push([p.ad, sm.get(anahtar(p.ad) + '|' + anahtar(p.lok)) || '', p.lok, p.tl, x => x.plok === p.lok && anahtar(x.per) === anahtar(p.ad), adK(p.lok)]));
   }
   satirlar.sort((a, b) => a[0].localeCompare(b[0], 'tr')).forEach(r => satirYaz(...r));
   B.push(pt);
