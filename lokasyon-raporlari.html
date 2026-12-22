@@ -1166,7 +1166,7 @@ function ozetSerit(sayfa, HS){
     const yy = !b ? '' : (f / b * 100 > 0 ? '+' : '') + (f / b * 100).toLocaleString('tr-TR', { maximumFractionDigits:1 }) + '%';
     return [y, yy, f > 0 ? 'art' : f < 0 ? 'az' : '']; };
   const fy = OZET_FARKSIZ.has(sayfa) ? 1 : HS.length;   // farksız sayfada fark sütunu üretilmez
-  const bas = '<tr><th rowspan="${fy > 1 ? 2 : 1}"></th>` + HS.map(h => `<th rowspan="${fy > 1 ? 2 : 1}">${esc(haftaEtiket(h))}</th>`).join('') + HS.slice(1, fy).map((h, i) => `<th colspan="2">FARK<br><span>${esc(HS[i].ad)} → ${esc(h.ad)}</span></th>`).join('') + '</tr>'
+  const bas = `<tr><th rowspan="${fy > 1 ? 2 : 1}"></th>` + HS.map(h => `<th rowspan="${fy > 1 ? 2 : 1}">${esc(haftaEtiket(h))}</th>`).join('') + HS.slice(1, fy).map((h, i) => `<th colspan="2">FARK<br><span>${esc(HS[i].ad)} → ${esc(h.ad)}</span></th>`).join('') + '</tr>'
     + (fy > 1 ? '<tr>' + HS.slice(1, fy).map(() => '<th>Fark</th><th>%</th>').join('') + '</tr>' : '');
   const sat = M.map(m => { const d = HS.map((h, i) => deg(m, i));
     return `<tr><td>${esc(m[0])}${devam && m[2] === 'say' ? ' <span style="color:#6B7280">(iş günü ort.)</span>' : ''}</td>` + d.map(v => `<td class="n">${yaz(v, m[2])}</td>`).join('')
