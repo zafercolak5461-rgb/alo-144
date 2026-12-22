@@ -968,80 +968,102 @@ function haftaSecimleri(HS, sec){
     { ad:'bit', etiket:'Bitiş', v: h.bit, t:'tarih', f:`INDEX(LİSTELER!$C:$C,MATCH(@sel(hafta),LİSTELER!$A:$A,0))` }
   ];
 }
+// ---------- ORTAK (Analiz, 22.12.2026) ----------
+const saatAd = s => `${String(s).padStart(2,'0')}:00-${String(s + 1).padStart(2,'0')}:00`;   // "08:00-09:00"
+// Görünür saatler: ilk dolu saatten ilk boş saate kadar (boşluktan sonraki tek tük gece saatleri gösterilmez)
+function gorunurSaatler(dolu){ const l = []; let bas = false; for (let s = 0; s <= 23; s++){ const d = dolu(s); if (d){ bas = true; l.push(s); } else if (bas) break; } return l; }
+// Verisi olan günler (ileri tarihli / girilmemiş gün yok)
+function veriGunleri(gunler, lok){ const V = LR.veri; return gunler.filter(g => g <= V.sonGun && V.kIdx.has(lok + '|' + g)); }
+const tarihAraligi = gl => gl.length ? `${gunTR(gl[0])} – ${gunTR(gl[gl.length - 1])}` : '';
+// Bütün dönemler (Hafta görünümünde verisi olan bütün haftalar, Ay görünümünde aylar)
+function tumDonemler(){
+  const V = LR.veri;
+  if (LR.gorunum === 'ay') return ayListesi().map(a => { const g = ayGunleri(a); return { bas:g[0], bit:g[g.length - 1], gunler:g, ay:a, ad: ayAdi(a).toLocaleUpperCase('tr-TR'), devam: g[g.length - 1] > V.sonGun }; });
+  return LR.haftalar.filter(h => h.bas <= V.sonGun);
+}
+function haftaFiltre(HS){   // Saatlik tablolarında ortak (senkron) hafta seçimi: '' = tüm aralık
+  const v = HS.some(h => h.bas === LR.sec.saatHafta) ? LR.sec.saatHafta : '';
+  return { deger: v, HSx: v ? HS.filter(h => h.bas === v) : HS,
+    aramaSec:{ ad:'saatHafta', etiket:'Hafta', bosAd:'Tüm aralık', secenekler:[{ deger:'', ad:'Tüm aralık' }].concat(HS.map(h => ({ deger:h.bas, ad: haftaEtiket(h) }))) } };
+}
+
 // ---------- SAATLİK ANALİZ ----------
 function raporSaatlik(HS, sec){
   const V = LR.veri, B = [];
-  const h = HS[sec.hafta] || HS[HS.length - 1], lok = sec.lok || 'OSMANİYE', sb = sec.saatBas, sbt = sec.saatBit;
-  const secim = haftaSecimleri(HS, sec).concat([
-    { ad:'lok', etiket:'Lokasyon', v: lok, liste:'lokasyonlar' },
-    { ad:'sb', etiket:'Saat başlangıç', v: sb, liste:'saatler', t:'int' },
-    { ad:'sbt', etiket:'Saat bitiş', v: sbt, liste:'saatler', t:'int' }
-  ]);
-  B.push({ tip:'secim', secimler: secim, not:'İlk dört tablo bitiş haftasını, "seçili aralık" yazanlar şeritteki aralığın tamamını gösterir.' });
-  const SAAT = []; for (let s = 8; s <= 23; s++) SAAT.push(s);
-  // Isı haritası: saat × gün (seçilen lokasyon)
-  const kol = [{ad:'SAAT',t:'saat'}].concat(h.gunler.map((g, d) => ({ ad: GUN_KISA[d], t:'int', basF: `TEXT(@sel(bas)+${d},"dd.mm")`, basV: gunTR(g).slice(0, 5) }))).concat([{ad:'TOPLAM',t:'int'}]);
-  const hm = tablo({ id:'isi', baslik:'SAAT × GÜN CEVAPLANAN (seçilen lokasyon)', kol, isi:true, ikiBaslik:true });
-  SAAT.forEach(s => { let top = 0; const r = [ C(s) ].concat(h.gunler.map((g, d) => { const v = kuyrukTopla(lok, [g], s, s + 1).cev; top += v; return C(v, `SUMIFS(${RNG('k','cev')},${RNG('k','lok')},@sel(lok),${RNG('k','tarih')},@sel(bas)+${d},${RNG('k','saat')},@c(0))`); }));
-    r.push(C(top, `SUM(@c(1):@c(7))`)); hm.satirlar.push({ h: r }); });
-  hm.satirlar.push({ tur:'toplam', h:[ C('TOPLAM') ].concat(h.gunler.map((g, d) => C(kuyrukTopla(lok, [g]).cev, `SUM(@col(${d + 1}))`))).concat([ C(kuyrukTopla(lok, h.gunler).cev, 'SUM(@col(8))') ]) });
-  B.push(hm);
-  // Saat dilimi özeti
-  const dl = tablo({ id:'dilim', baslik:`SAAT DİLİMİ ÖZETİ (${String(sb).padStart(2,'0')}:00–${String(sbt).padStart(2,'0')}:00)`, basF:`"SAAT DİLİMİ ÖZETİ ("&TEXT(@sel(sb),"00")&":00–"&TEXT(@sel(sbt),"00")&":00)"`,
-    kol:[{ad:'LOKASYON',t:'metin'},{ad:'CEVAPLANAN',t:'int'},{ad:'PAY %',t:'pct'},{ad:'ACHT',t:'dec'},{ad:'HAFTA TOPLAMI',t:'int'},{ad:'DİLİMİN HAFTADAKİ PAYI',t:'pct'}],
-    grafik:{ tur:'bar', baslik:'Saat diliminde lokasyon payı', kat:0, seriSutun:[2], yuzde:true } });
-  const SA = `${RNG('k','saat')},">="&@sel(sb),${RNG('k','saat')},"<"&@sel(sbt)`;
-  const genD = kuyrukTopla('GENEL', h.gunler, sb, sbt);
-  V.lokasyonlar.forEach(l => { const k = kuyrukTopla(l, h.gunler, sb, sbt), kt = kuyrukTopla(l, h.gunler); const L = `${RNG('k','lok')},@c(0)`;
-    dl.satirlar.push({ h:[ C(l), C(k.cev, `SUMIFS(${RNG('k','cev')},${L},${sAr('k')},${SA})`), C(bol(k.cev, genD.cev), IFE('@c(1)/@tot(1)')), C(k.acht, IFE(`ROUND(SUMIFS(${RNG('k','achtW')},${L},${sAr('k')},${SA})/@c(1),2)`)), C(kt.cev, `SUMIFS(${RNG('k','cev')},${L},${sAr('k')})`), C(bol(k.cev, kt.cev), IFE('@c(1)/@c(4)')) ] }); });
-  const gt = kuyrukTopla('GENEL', h.gunler);
-  dl.satirlar.push({ tur:'toplam', h:[ C('GENEL'), C(genD.cev, 'SUM(@col(1))'), C(1, IFE('@c(1)/@tot(1)')), C(genD.acht, IFE('ROUND(SUMPRODUCT(@col(3),@col(1))/SUM(@col(1)),2)')), C(gt.cev, 'SUM(@col(4))'), C(bol(genD.cev, gt.cev), IFE('@c(1)/@c(4)')) ] });
+  const lok = sec.lok || 'OSMANİYE', sb = sec.saatBas, sbt = sec.saatBit;
+  const secim = haftaSecimleri(HS, sec).concat([{ ad:'lok', etiket:'Lokasyon', v: lok, liste:'lokasyonlar' }]);
+  B.push({ tip:'secim', secimler: secim, not:'Lokasyon: ilk tabloyu belirler.' });
+  const HF = haftaFiltre(HS), DS = `${String(sb).padStart(2,'0')}:00-${String(sbt).padStart(2,'0')}:00`;
+  // Gün × saat tablosu (cevaplanan / kaçan / SL): sağa doğru bütün günler, her hafta sonunda hafta toplamı, en sağda dönem toplamı
+  const gunTablo = (id, baslikF, klok, deger, t, ters, agirlikli) => {
+    const per = HF.HSx.map(w => ({ w, gl: veriGunleri(w.gunler, klok) })).filter(x => x.gl.length), tumG = per.reduce((a, x) => a.concat(x.gl), []);
+    const kol = [{ad:'SAAT',t:'metin'}], ust = [{ ad:'', span:1 }], isiKol = [], cols = [];
+    per.forEach(x => { x.gl.forEach(g => { isiKol.push(kol.length); kol.push({ ad: GUN_KISA[(gunDate(g).getDay() + 6) % 7], basV: gunTR(g).slice(0, 5), t }); cols.push([g]); });
+      kol.push({ ad:'HAFTA TOPLAMI', t }); cols.push(x.gl); ust.push({ ad: haftaEtiket(x.w), span: x.gl.length + 1 }); });
+    if (per.length > 1){ kol.push({ ad:'DÖNEM TOPLAMI', t }); cols.push(tumG); ust.push({ ad:'', span:1 }); }
+    const saatler = gorunurSaatler(s => tumG.some(g => kuyrukTopla(klok, [g], s, s + 1).gelen > 0));
+    const tb = tablo({ id, baslik: baslikF(tarihAraligi(tumG)), kol, ust, isi:true, isiTers: !!ters, isiKol, ikiBaslik:true, aramaSec: HF.aramaSec, sadeceEkranAramaSec:true });
+    saatler.forEach(s => tb.satirlar.push({ h:[ C(saatAd(s)) ].concat(cols.map(gl => C(deger(kuyrukTopla(klok, gl, s, s + 1))))) }));
+    // TOPLAM satırı: görünen saatlerin toplamı (SL: ağırlıklı)
+    const satToplam = gl => { const k = { gelen:0, cev:0, kacan:0, slW:0 }; saatler.forEach(s => { const x = kuyrukTopla(klok, gl, s, s + 1); k.gelen += x.gelen; k.cev += x.cev; k.kacan += x.kacan; k.slW += x.slW; }); k.sl = bol(k.slW, k.gelen); return k; };
+    tb.satirlar.push({ tur:'toplam', h:[ C(agirlikli ? 'GENEL' : 'TOPLAM') ].concat(cols.map(gl => C(deger(satToplam(gl))))) });
+    return tb;
+  };
+  // 1) Saat × gün cevaplanan (seçilen lokasyon)
+  B.push(gunTablo('isi', ta => `SAAT × GÜN CEVAPLANAN — ${lok} (${ta})`, lok, k => k.cev, 'int'));
+  // 2) Saat dilimi özeti (seçili aralığın tamamı) — saat dilimi seçimi tablonun üstünde, dönemler tablosuyla senkron
+  const GA = haftaGunList(HS).filter(g => g <= V.sonGun), TA = tarihAraligi(veriGunleri(GA, 'GENEL'));
+  const dl = tablo({ id:'dilim', baslik:`SAAT DİLİMİ ${DS} ÖZETİ (${TA})`, saatSec:true,
+    kol:[{ad:'LOKASYON',t:'metin'},{ad:'CEVAPLANAN',t:'int'},{ad:'PAY %',t:'pct'},{ad:'ACHT',t:'dec'},{ad:'DÖNEM TOPLAMI',t:'int'},{ad:'DİLİMİN DÖNEMDEKİ PAYI',t:'pct'}] });
+  const genD = kuyrukTopla('GENEL', GA, sb, sbt), gt = kuyrukTopla('GENEL', GA);
+  V.lokasyonlar.forEach(l => { const k = kuyrukTopla(l, GA, sb, sbt), kt = kuyrukTopla(l, GA);
+    dl.satirlar.push({ h:[ C(l), C(k.cev), C(bol(k.cev, genD.cev)), C(k.acht), C(kt.cev), C(bol(k.cev, kt.cev)) ] }); });
+  dl.satirlar.push({ tur:'toplam', h:[ C('GENEL'), C(genD.cev), C(genD.cev ? 1 : null), C(genD.acht), C(gt.cev), C(bol(genD.cev, gt.cev)) ] });
   B.push(dl);
-  // Saat bazında lokasyonlar (seçilen hafta)
-  const sl = tablo({ id:'saatLok', baslik:'SAAT BAZINDA LOKASYON CEVAPLANAN (seçilen hafta)', kol:[{ad:'SAAT',t:'saat'}].concat(V.lokasyonlar.map(l => ({ ad:l, t:'int' }))).concat([{ad:'GENEL',t:'int'}]),
+  // 2b) Grafik: seçilen saat diliminde günlere göre lokasyonlar
+  const gg = tablo({ id:'dilimGun', baslik:'', kol:[{ad:'GÜN',t:'metin'}].concat(V.lokasyonlar.map(l => ({ ad:l, t:'int' }))),
+    grafik:{ tur:'bar', baslik:`Saat dilimi ${DS} — günlere göre lokasyonlar`, kat:0, seriSutun: V.lokasyonlar.map((l, i) => i + 1) } });
+  veriGunleri(GA, 'GENEL').forEach(g => gg.satirlar.push({ h:[ C(`${gunTR(g).slice(0, 5)} ${GUN_KISA[(gunDate(g).getDay() + 6) % 7]}`) ].concat(V.lokasyonlar.map(l => C(kuyrukTopla(l, [g], sb, sbt).cev))) }));
+  B.push({ tip:'grafik', sadeceEkran:true, id:'dilimGunG', tablo: gg });
+  // 3) Saat bazında lokasyon cevaplanan (hafta seçimi senkron; toplam)
+  const G3 = veriGunleri(haftaGunList(HF.HSx), 'GENEL');
+  const s3 = gorunurSaatler(s => kuyrukTopla('GENEL', G3, s, s + 1).gelen > 0);
+  const sl = tablo({ id:'saatLok', baslik:`SAAT BAZINDA LOKASYON CEVAPLANAN (${tarihAraligi(G3)})`, aramaSec: HF.aramaSec,
+    kol:[{ad:'SAAT',t:'metin'}].concat(V.lokasyonlar.map(l => ({ ad:l, t:'int' }))).concat([{ad:'GENEL',t:'int'}]),
     grafik:{ tur:'line', baslik:'Saat bazında cevaplanan', kat:0, seriSutun: V.lokasyonlar.map((l, i) => i + 1) } });
-  SAAT.forEach(s => sl.satirlar.push({ h:[ C(s) ].concat(V.lokasyonlar.concat(['GENEL']).map((l, j) => C(kuyrukTopla(l, h.gunler, s, s + 1).cev, `SUMIFS(${RNG('k','cev')},${RNG('k','lok')},${q(l)},${sAr('k')},${RNG('k','saat')},@c(0))`))) }));
+  s3.forEach(s => sl.satirlar.push({ h:[ C(saatAd(s)) ].concat(V.lokasyonlar.concat(['GENEL']).map(l => C(kuyrukTopla(l, G3, s, s + 1).cev))) }));
+  sl.satirlar.push({ tur:'toplam', h:[ C('TOPLAM') ].concat(V.lokasyonlar.concat(['GENEL']).map(l => C(s3.reduce((a, s) => a + kuyrukTopla(l, G3, s, s + 1).cev, 0)))) });
   B.push(sl);
-  // Ayın haftalarında seçilen dilim (Osmaniye akşam vardiyası döngüsü burada görünür)
-  const ah = tablo({ id:'dilimHafta', baslik:'SEÇİLEN SAAT DİLİMİ — AYIN HAFTALARI', kol:[{ad:'HAFTA',t:'metin'}].concat(V.lokasyonlar.map(l => ({ ad:l, t:'int' }))).concat([{ad:'GENEL',t:'int'},{ad:'OSMANİYE PAYI',t:'pct'}]) });
-  const oi = V.lokasyonlar.indexOf('OSMANİYE');
-  HS.forEach((w, i) => { const vals = V.lokasyonlar.concat(['GENEL']).map(l => kuyrukTopla(l, w.gunler, sb, sbt).cev);
-    ah.satirlar.push({ h:[ C(haftaEtiket(w)) ].concat(V.lokasyonlar.concat(['GENEL']).map((l, j) => C(vals[j], `SUMIFS(${RNG('k','cev')},${RNG('k','lok')},${q(l)},${hAr('k',i)},${SA})`))).concat([ C(oi >= 0 ? bol(vals[oi], vals[vals.length - 1]) : null, oi >= 0 ? IFE(`@c(${oi + 1})/@c(${V.lokasyonlar.length + 1})`) : '""') ]) }); });
-  B.push(ah);
-  // ===== Seçili aralığın tamamı (22.12.2026): genel kuyruk saatlik yük, kaçan / SL ısı haritaları, saat diliminin dönemleri =====
-  const G = haftaGunList(HS).filter(g => g <= V.sonGun), sn = v => v == null ? null : Math.round(v * 100) / 100;
-  // 1) Saatlik yük (GENEL): günlük ortalama gelen / cevaplanan / kaçan; oranlar toplamdan
-  const yk = tablo({ id:'saatYuk', baslik:'GENEL KUYRUK — SAATLİK YÜK (seçili aralık, günlük ortalama)',
-    kol:[{ad:'SAAT',t:'saat'},{ad:'GELEN',t:'dec'},{ad:'CEVAPLANAN',t:'dec'},{ad:'KAÇAN',t:'dec'},{ad:'KAÇAN %',t:'pct'},{ad:'SL',t:'dec'},{ad:'ORT. BEKLEME (SN)',t:'dec'},{ad:'EN UZUN BEKLEME (SN)',t:'int'},{ad:'20 SN İÇİNDE CEVAP %',t:'pct'}],
-    grafik:{ tur:'line', baslik:'Saatlik yük (günlük ortalama)', kat:0, seriSutun:[1, 2, 3] } });
-  SAAT.forEach(s => { const k = kuyrukTopla('GENEL', G, s, s + 1), n = k.gunSay || null;
-    yk.satirlar.push({ h:[ C(s), C(n && sn(k.gelen / n)), C(n && sn(k.cev / n)), C(n && sn(k.kacan / n)), C(k.kacO), C(sn(k.sl)), C(sn(k.asa)), C(k.maxw || null), C(k.a20o) ] }); });
-  { const k = kuyrukTopla('GENEL', G), n = k.gunSay || null;
-    yk.satirlar.push({ tur:'toplam', h:[ C('GÜN'), C(n && sn(k.gelen / n)), C(n && sn(k.cev / n)), C(n && sn(k.kacan / n)), C(k.kacO), C(sn(k.sl)), C(sn(k.asa)), C(k.maxw || null), C(k.a20o) ] }); }
-  B.push(yk);
-  // 2) Isı haritaları: saat × haftanın günü (seçili aralığın o günlerinin ortalaması)
-  // verisi olmayan gün (genel kuyruk hafta sonu yüklenmiyor) sütun olarak gösterilmez
-  const gunIdx = [0,1,2,3,4,5,6].filter(d => G.some(g => (gunDate(g).getDay() + 6) % 7 === d && V.kIdx.has('GENEL|' + g)));
-  const gunGrup = gunIdx.map(d => G.filter(g => (gunDate(g).getDay() + 6) % 7 === d));
-  const isiT = (id, baslik, f, t, ters) => { const tb = tablo({ id, baslik, kol:[{ad:'SAAT',t:'saat'}].concat(gunIdx.map(d => ({ ad:GUN_KISA[d], t }))), isi:true, isiTers: !!ters });
-    SAAT.forEach(s => tb.satirlar.push({ h:[ C(s) ].concat(gunGrup.map(gl => { const k = kuyrukTopla('GENEL', gl, s, s + 1); return C(k.gunSay ? f(k) : null); })) }));
-    tb.satirlar.push({ tur:'toplam', h:[ C('GÜN') ].concat(gunGrup.map(gl => { const k = kuyrukTopla('GENEL', gl); return C(k.gunSay ? f(k) : null); })) });
-    return tb; };
-  B.push(isiT('isiKacan', 'GENEL KUYRUK — KAÇAN ÇAĞRI (saat × gün, seçili aralık, günlük ortalama)', k => sn(k.kacan / k.gunSay), 'dec'));
-  B.push(isiT('isiSl', 'GENEL KUYRUK — SL (saat × gün, seçili aralık; düşük SL koyu)', k => sn(k.sl), 'dec', true));
-  // 3) Seçilen saat dilimi — dönemler yan yana (vardiya değişikliği öncesi / sonrası gibi), günlük ortalama
-  const dd = tablo({ id:'dilimDonem', baslik:`SEÇİLEN SAAT DİLİMİ (${String(sb).padStart(2,'0')}:00–${String(sbt).padStart(2,'0')}:00) — DÖNEMLER (seçili aralık, günlük ortalama)`,
-    kol:[{ad:'DÖNEM',t:'metin'}].concat(V.lokasyonlar.map(l => ({ ad:l, t:'dec' }))).concat([{ad:'GENEL CEVAPLANAN',t:'dec'},{ad:'GENEL KAÇAN',t:'dec'},{ad:'SL',t:'dec'},{ad:'ORT. BEKLEME (SN)',t:'dec'},{ad:'OSMANİYE PAYI',t:'pct'}]),
-    grafik:{ tur:'bar', baslik:'Saat diliminde lokasyonlar (günlük ortalama)', kat:0, seriSutun: V.lokasyonlar.map((l, i) => i + 1) } });
-  HS.forEach(w => { const gl = w.gunler.filter(g => g <= V.sonGun), gk = kuyrukTopla('GENEL', gl, sb, sbt), n = gk.gunSay || null;
-    const lv = V.lokasyonlar.map(l => { const k = kuyrukTopla(l, gl, sb, sbt); return n ? sn(k.cev / n) : null; }), osm = V.lokasyonlar.indexOf('OSMANİYE');
-    dd.satirlar.push({ h:[ C(haftaEtiket(w)) ].concat(lv.map(v => C(v))).concat([ C(n && sn(gk.cev / n)), C(n && sn(gk.kacan / n)), C(sn(gk.sl)), C(sn(gk.asa)), C(osm >= 0 && n ? bol(lv[osm], gk.cev / n) : null) ]) }); });
+  // 4) Saat dilimi — dönemler (ayın haftaları + dönemler birleşik; toplam; her lokasyon cevaplanan + pay)
+  const dk = [{ad:'DÖNEM',t:'metin'}]; V.lokasyonlar.forEach(() => dk.push({ad:'CEVAPLANAN',t:'int'},{ad:'PAY %',t:'pct'})); dk.push({ad:'GENEL CEVAPLANAN',t:'int'},{ad:'GENEL KAÇAN',t:'int'},{ad:'SL',t:'dec'},{ad:'ORT. BEKLEME (SN)',t:'dec'});
+  const dd = tablo({ id:'dilimDonem', baslik:`SAAT DİLİMİ ${DS} — DÖNEMLER (${TA})`, saatSec:true, kol: dk,
+    ust:[{ ad:'', span:1 }].concat(V.lokasyonlar.map(l => ({ ad:l, span:2 }))).concat([{ ad:'GENEL', span:4 }]),
+    grafik:{ tur:'bar', baslik:`Saat dilimi ${DS} — dönemlerde lokasyonlar`, kat:0, seriSutun: V.lokasyonlar.map((l, i) => 1 + i * 2) } });
+  const donSatir = (ad, gl) => { const gk = kuyrukTopla('GENEL', gl, sb, sbt); const h = [ C(ad) ];
+    V.lokasyonlar.forEach(l => { const k = kuyrukTopla(l, gl, sb, sbt); h.push(C(k.cev), C(bol(k.cev, gk.cev))); });
+    return h.concat([ C(gk.cev), C(gk.kacan), C(gk.sl), C(gk.asa) ]); };
+  HS.forEach(w => { const gl = w.gunler.filter(g => g <= V.sonGun); if (gl.length) dd.satirlar.push({ h: donSatir(haftaEtiket(w), gl) }); });
+  dd.satirlar.push({ tur:'toplam', h: donSatir('TOPLAM', GA) });
   B.push(dd);
+  // 5) Genel kuyruk — saatlik yük (seçili aralığın tamamı, toplam)
+  const GG = veriGunleri(GA, 'GENEL'), s5 = gorunurSaatler(s => kuyrukTopla('GENEL', GG, s, s + 1).gelen > 0);
+  const yk = tablo({ id:'saatYuk', baslik:`GENEL KUYRUK — SAATLİK YÜK (${tarihAraligi(GG)})`,
+    kol:[{ad:'SAAT',t:'metin'},{ad:'GELEN',t:'int'},{ad:'CEVAPLANAN',t:'int'},{ad:'KAÇAN',t:'int'},{ad:'KAÇAN %',t:'pct'},{ad:'SL',t:'dec'},{ad:'ORT. BEKLEME (SN)',t:'dec'},{ad:'EN UZUN BEKLEME (SN)',t:'int'},{ad:'20 SN İÇİNDE CEVAP %',t:'pct'}],
+    grafik:{ tur:'line', baslik:'Saatlik yük', kat:0, seriSutun:[1, 2, 3] } });
+  const yt = { gelen:0, cev:0, kacan:0, slW:0, asaW:0, a20:0, maxw:0 };
+  s5.forEach(s => { const k = kuyrukTopla('GENEL', GG, s, s + 1); ['gelen','cev','kacan','slW','asaW','a20'].forEach(x => yt[x] += k[x]); if (k.maxw > yt.maxw) yt.maxw = k.maxw;
+    yk.satirlar.push({ h:[ C(saatAd(s)), C(k.gelen), C(k.cev), C(k.kacan), C(k.kacO), C(k.sl), C(k.asa), C(k.maxw || null), C(k.a20o) ] }); });
+  yk.satirlar.push({ tur:'toplam', h:[ C('TOPLAM'), C(yt.gelen), C(yt.cev), C(yt.kacan), C(bol(yt.kacan, yt.gelen)), C(bol(yt.slW, yt.gelen)), C(bol(yt.asaW, yt.cev)), C(yt.maxw || null), C(bol(yt.a20, yt.cev)) ] });
+  B.push(yk);
+  // 6–7) Kaçan ve SL: saat × gün (genel kuyruk), cevaplananla aynı yapı
+  B.push(gunTablo('isiKacan', ta => `GENEL KUYRUK — KAÇAN ÇAĞRI (${ta})`, 'GENEL', k => k.kacan, 'int'));
+  B.push(gunTablo('isiSl', ta => `GENEL KUYRUK — SL (${ta}; düşük SL koyu)`, 'GENEL', k => k.sl, 'dec', true, true));
   return B;
 }
 
 // ---------- PERSONEL HAFTALIK ÖZETİ ----------
-const OZET_KOL = [{ad:'TAKIM LİDERİ',t:'metin'},{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'İŞ GÜNÜ',t:'int'},{ad:'ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'},{ad:'KÖPÜK',t:'int'},{ad:'ANKET ADET',t:'int'},{ad:'S1 ORT',t:'anket'},{ad:'TOPLAM KATILIM',t:'pct'},{ad:'KKO ADET',t:'int'},{ad:'KKO ORT',t:'dec'},{ad:'SIFIRLANAN',t:'int'},{ad:'GERİ BİLDİRİM',t:'int'}];
+// Sütunlar (22.12.2026): Personel | Sicil | Takım Lideri | … (takım lideri satırında ilk sütun takım lideri adı)
+const OZET_KOL = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'},{ad:'İŞ GÜNÜ',t:'int'},{ad:'ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'},{ad:'KÖPÜK',t:'int'},{ad:'ANKET ADET',t:'int'},{ad:'S1 ORT',t:'anket'},{ad:'TOPLAM KATILIM',t:'pct'},{ad:'KKO ADET',t:'int'},{ad:'KKO ORT',t:'dec'},{ad:'SIFIRLANAN',t:'int'},{ad:'GERİ BİLDİRİM',t:'int'}];
 function ozetHucreleri(gunler, suzP, suzQ, kP, kQ){   // kP / kQ: SUMIFS ölçütü (personel / kalite)
   const t = pTopla(gunler, suzP), z = kaliteOzet(kaliteSuz(gunler, suzQ)), s = k => `SUMIFS(${RNG('p',k)},${kP},${sAr('p')})`;
   return [ C(t.ig, s('calisti')), C(t.gelen, s('gelen')), C(t.acht, IFE(`ROUND(${s('ahtW')}/@c(4),2)`)), C(t.kopuk, s('kopuk')), C(t.ta, `${s('s1a')}+${s('s2a')}`),
@@ -1051,39 +1073,50 @@ function ozetHucreleri(gunler, suzP, suzQ, kP, kQ){   // kP / kQ: SUMIFS ölçü
 }
 function raporOzet(HS, sec){
   const V = LR.veri, B = [];
-  const h = HS[sec.hafta] || HS[HS.length - 1];
-  B.push({ tip:'secim', secimler: haftaSecimleri(HS, sec) });
-  const t = tablo({ id:'ozet', baslik:'PERSONEL HAFTALIK ÖZETİ (takım liderine göre gruplu)', kol: OZET_KOL, filtre:true, satirGrup:true });
+  // Ekranda gösterilen hafta ◀ ▶ ile bütün dönemlerde gezilir (varsayılan: aralığın son dönemi); Excel seçim hücreleriyle çalışır
+  const TD = tumDonemler(), ekran = !sec.__excel;
+  let h = HS[sec.hafta] || HS[HS.length - 1];
+  if (ekran){ const i = TD.findIndex(x => x.bas === LR.sec.ozetHafta); if (i >= 0) h = TD[i]; }
+  B.push({ tip:'secim', secimler: haftaSecimleri(HS, sec), sadeceExcel:true });
+  B.push({ tip:'haftaNav', sadeceEkran:true, ad:'ozetHafta', donemler: TD, secili: h.bas });
+  const t = tablo({ id:'ozet', baslik:`PERSONEL HAFTALIK ÖZETİ — ${haftaEtiket(h)} (takım liderine göre gruplu)`, kol: OZET_KOL, filtre:true, satirGrup:true, adKol:0, siralanir:true });
   const PL = personeller(h.gunler);
   V.tlListe.concat(['']).forEach(tl => {
     const uy = PL.filter(p => p.takim === tl); if (!uy.length) return;
-    t.satirlar.push({ tur:'tl', grupId: tl || '—', h:[ C(tl), C(tl ? `${uy.length} personel` : `TAKIMSIZ — ${uy.length} personel`), C('') ].concat(ozetHucreleri(h.gunler, x => x.takim === tl, x => x.takim === tl, `${RNG('p','takim')},@c(0)`, `${RNG('q','takim')},@c(0)`)) });
-    uy.forEach(p => t.satirlar.push({ seviye:1, grupId: tl || '—', takim: tl, sicil: p.sicil, h:[ C(tl), C(p.ad), C(+p.sicil || p.sicil) ].concat(ozetHucreleri(h.gunler, x => x.sicil === p.sicil, x => x.sicil === p.sicil, `${RNG('p','sicil')},@c(2)`, `${RNG('q','sicil')},@c(2)`)) }));
+    t.satirlar.push({ tur:'tl', grupId: tl || '—', h:[ C(tl || 'TAKIMSIZ'), C(`${uy.length} personel`), C('') ].concat(ozetHucreleri(h.gunler, x => x.takim === tl, x => x.takim === tl, `${RNG('p','takim')},@c(0)`, `${RNG('q','takim')},@c(0)`)) });
+    uy.forEach(p => t.satirlar.push({ seviye:1, grupId: tl || '—', takim: tl, sicil: p.sicil, h:[ C(p.ad), C(+p.sicil || p.sicil), C(tl) ].concat(ozetHucreleri(h.gunler, x => x.sicil === p.sicil, x => x.sicil === p.sicil, `${RNG('p','sicil')},@c(1)`, `${RNG('q','sicil')},@c(1)`)) }));
   });
   B.push(t);
+  // Personel seyri: seçilen personelin bütün dönemlerdeki durumu (yalnız ekranda)
+  if (ekran){
+    const PT = personeller(haftaGunList(TD)), sic = PT.some(p => p.sicil === LR.sec.seyirSicil) ? LR.sec.seyirSicil : '';
+    const sk = [{ad:'DÖNEM',t:'metin'}].concat(OZET_KOL.slice(3));
+    const st = tablo({ id:'seyir', baslik: sic ? `PERSONEL SEYRİ — ${(PT.find(p => p.sicil === sic) || {}).ad || ''}` : 'PERSONEL SEYRİ', kol: sk, sadeceEkran:true,
+      aramaSec:{ ad:'seyirSicil', etiket:'Personel', bosAd:'Personel seçin', secenekler:[{ deger:'', ad:'Personel seçin' }].concat(PT.map(p => ({ deger:p.sicil, ad:`${p.ad} — ${p.takim || 'takımsız'}` }))) } });
+    if (sic) TD.forEach(w => st.satirlar.push({ h:[ C(haftaEtiket(w)) ].concat(ozetHucreleri(w.gunler, x => x.sicil === sic, x => x.sicil === sic, '', '')) }));
+    B.push(st);
+    if (sic) B.push({ tip:'grafikSec', sadeceEkran:true, id:'seyirGrafik', baslik:'Personel seyri grafiği', varsayilan:1,
+      tablolar: sk.slice(1).map((k, i) => Object.assign({}, st, { id:'seyirG' + i, grafik:{ tur:'line', baslik: k.ad, kat:0, seriSutun:[i + 1] } })) });
+  }
   return B;
 }
 
 // ---------- TL KARŞILAŞTIRMA ----------
+// Takım liderlerinin dönemler arası seyri (22.12.2026): gösterge seçilir; satırlar takım liderleri + toplam, sütunlar bütün dönemler; grafik yok
 function raporTlk(HS, sec){
-  const V = LR.veri, B = [];
-  const h = HS[sec.hafta] || HS[HS.length - 1];
-  B.push({ tip:'secim', secimler: haftaSecimleri(HS, sec) });
-  const kol = [{ad:'TAKIM LİDERİ',t:'metin'},{ad:'EKİP',t:'int'}].concat(OZET_KOL.slice(3)).concat([{ad:'TL\'NİN DİNLEDİĞİ',t:'int'},{ad:'TL KKO ORT',t:'dec'}]);
-  const t = tablo({ id:'tlk', baslik:'TAKIM LİDERİ KARŞILAŞTIRMA (seçilen hafta)', kol,
-    grafik:{ tur:'bar', baslik:'Takım lideri karşılaştırma', kat:0, seriSutun:[7] } });
-  V.tlListe.forEach(tl => {
-    const ozet = ozetHucreleri(h.gunler, x => x.takim === tl, x => x.takim === tl, `${RNG('p','takim')},@c(0)`, `${RNG('q','takim')},@c(0)`);
-    // ozetHucreleri sütunları @c(3)… varsayar; burada bir sütun sağa kaydı (EKİP) → formülleri 1 düşür
-    ozet.forEach(c => { if (c.f) c.f = c.f.replace(/@c\((\d+)\)/g, (m, n) => `@c(${+n === 0 ? 0 : +n - 1})`); });
-    const m = V.vardiya[vardiyaSekmesi(h.bit)] || {};
-    const z = kaliteOzet(kaliteSuz(h.gunler, x => x.deg === tl));
-    t.satirlar.push({ h:[ C(tl), C(Object.values(m).filter(p => p.takim === tl).length) ].concat(ozet).concat([ C(z.n, `COUNTIFS(${RNG('q','deg')},@c(0),${sAr('q')})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${RNG('q','deg')},@c(0),${sAr('q')})/@c(13),2)`)) ]) });
-  });
+  const V = LR.veri, B = [], TD = tumDonemler();
+  const G = OZET_KOL.slice(3).map(k => k.ad).concat(['EKİP MEVCUDU']);
+  const gs = G.includes(LR.sec.tlkGosterge) ? LR.sec.tlkGosterge : 'ÇAĞRI', gi = G.indexOf(gs);
+  const tip = gi < 11 ? OZET_KOL[3 + gi].t : 'int';
+  const t = tablo({ id:'tlk', baslik:`TAKIM LİDERİ KARŞILAŞTIRMA — ${gs}`, kol:[{ad:'TAKIM LİDERİ',t:'metin'}].concat(TD.map(w => ({ ad: haftaEtiket(w), t: tip }))),
+    aramaSec:{ ad:'tlkGosterge', etiket:'Gösterge', bosAd:'ÇAĞRI', secenekler: G.map(g => ({ deger: g === 'ÇAĞRI' ? '' : g, ad:g })) } });
+  const ekip = (tl, w) => { const m = V.vardiya[vardiyaSekmesi(w.bit > V.sonGun ? V.sonGun : w.bit)] || {}; return Object.values(m).filter(p => tl === null ? V.tlAdlari.has(p.takim) : p.takim === tl).length; };
+  const deger = (tl, w) => gi < 11 ? ozetHucreleri(w.gunler, x => tl === null ? V.tlAdlari.has(x.takim) : x.takim === tl, x => tl === null ? V.tlAdlari.has(x.takim) : x.takim === tl, '', '')[gi].v : ekip(tl, w);
+  V.tlListe.forEach(tl => t.satirlar.push({ h:[ C(tl) ].concat(TD.map(w => C(deger(tl, w)))) }));
+  t.satirlar.push({ tur:'toplam', h:[ C('TOPLAM') ].concat(TD.map(w => C(deger(null, w)))) });
   B.push(t);
   return B;
 }
-
 const RAPORLAR = {
   cagri:  { ad:'Çağrı', f: raporCagri },
   kopuk:  { ad:'Köpük', f: raporKopuk },
@@ -1177,7 +1210,7 @@ function tabloHtml(t, baslikYok){
     const cls = [s.tur === 'toplam' ? 'toplam' : '', s.tur === 'tl' ? 'tl' : ''].filter(Boolean).join(' ');
     const ek = s.seviye ? ` data-grup="${esc(s.grupId)}" style="display:${LR.acikTl.has(t.id + '|' + s.grupId) ? '' : 'none'}"` : (s.tur === 'tl' ? ` data-tlbas="${esc(s.grupId)}"` : '');
     return `<tr class="${cls}" data-si="${si}"${ek}>` + gorunen.map(i => { const c = s.h[i] || {}, tt = c.t || t.kol[i].t; const num = !['metin', 'tarih'].includes(tt);
-      let st = ''; if (isi && i > 0 && i < 8 && s.tur !== 'toplam' && typeof c.v === 'number') st = ` style="background:${isi(c.v)}"`;
+      let st = ''; if (isi && (t.isiKol ? t.isiKol.includes(i) : i > 0 && i < 8) && s.tur !== 'toplam' && typeof c.v === 'number') st = ` style="background:${isi(c.v)}"`;
       // ters: artış kötü (köpük) → artış kırmızı, azalış yeşil
       const renk = ['fark', 'farkSay', 'farkYuz'].includes(tt) && typeof c.v === 'number' ? ((t.kol[i].ters ? -c.v : c.v) > 0 ? ' art' : (t.kol[i].ters ? -c.v : c.v) < 0 ? ' az' : '') : '';
       return `<td class="${num ? 'n' : ''}${renk}${c.uyari ? ' uyari' : ''}"${st}${c.ipucu ? ` title="${esc(c.ipucu)}"` : ''}>${(s.tur === 'tl' && i === 0 ? (LR.acikTl.has(t.id + '|' + s.grupId) ? '▾ ' : '▸ ') : '') + hucreYazi(c, tt)}</td>`; }).join('') + '</tr>';
@@ -1186,7 +1219,8 @@ function tabloHtml(t, baslikYok){
 }
 function isiOlcek(t){   // açık pastel ölçek: beyaz → krem → turuncu (Analiz ısı haritalarıyla aynı); isiTers: düşük değer koyu (SL)
   const tv = v => t.isiTers ? (typeof v === 'number' ? 100 - v : null) : v;
-  let mx = 0; t.satirlar.forEach(s => { if (s.tur !== 'toplam') s.h.slice(1, 8).forEach(c => { const x = tv(c.v); if (typeof x === 'number' && x > mx) mx = x; }); });
+  const kl = t.isiKol || [1,2,3,4,5,6,7];
+  let mx = 0; t.satirlar.forEach(s => { if (s.tur !== 'toplam') kl.forEach(i => { const c = s.h[i] || {}; const x = tv(c.v); if (typeof x === 'number' && x > mx) mx = x; }); });
   return v0 => { const v = tv(v0); if (!mx || !v) return '#FFFFFF'; const r = v / mx; const a = [255,255,255], b = [255,243,205], c = [253,186,116];
     const k = r < .5 ? [a, b, r * 2] : [b, c, (r - .5) * 2]; const m = k[0].map((x, i) => Math.round(x + (k[1][i] - x) * k[2])); return `rgb(${m.join(',')})`; };
 }
@@ -1263,6 +1297,7 @@ function sayfaCiz(){
     if (pers) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><span class="tlsec" data-tid="${esc(t.id)}"></span><span class="x-kap giris"><input class="ara" data-ara="${esc(t.id)}" data-bos="" placeholder="Personel ara…"><span class="fx" title="Aramayı temizle">✕</span></span>${t.satirGrup ? `<button class="btn" data-hepsi="${esc(t.id)}">Tümünü aç / kapat</button>` : ''}</div>`;
     if (t.lokSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">Lokasyon</label>${xSel(`<select class="sec" data-loksec="${esc(t.lokSec)}" data-bos="OSMANİYE">${KOPUK_IL.concat(t.lokHepsi ? ['HEPSİ'] : []).map(l => `<option${l === kopukLok(t.lokSec, t.lokHepsi) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`, kopukLok(t.lokSec, t.lokHepsi) !== 'OSMANİYE')}</div>`;
     if (t.aramaSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">${esc(t.aramaSec.etiket)}</label><span data-aramasec="${esc(t.id)}"></span></div>`;
+    if (t.saatSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">${saatSecHtml()}</div>`;   // saat dilimi (bu tabloyu belirler; senkron)
     // Bütün tablolarda ilk sütun ve başlıklar dondurulmuş (Zafer, 22.12.2026: "söylemeden"); kutu en fazla 23 satır ve ekran yüksekliği kadar
     if (t.altNot) ic += `<div class="durum" style="margin-bottom:6px">${esc(t.altNot)}</div>`;   // tablonun üstünde (uzun tabloda altta görünmüyordu)
     ic += `<div class="tablo-kaydir" data-satir="${t.kaydir || 23}">${tabloHtml(t, true)}</div>`;
@@ -1273,6 +1308,9 @@ function sayfaCiz(){
   B.forEach(b => {
     if (b.sadeceExcel) return;
     if (b.tip === 'secim'){ html += secimHtml(b.secimler, HS, b.not); return; }
+    if (b.tip === 'grafik'){ grafikler.push(b.tablo); html += kartHtml(b.id, b.tablo.grafik.baslik, `<div class="grafik-kutu" data-grafik="${esc(b.tablo.id)}"><div class="cipler"></div><div class="tur-grup"></div><div class="grafik-alan"><canvas></canvas></div></div>`, kartKapaliMi(b.id, false)); return; }
+    if (b.tip === 'haftaNav'){ const D = b.donemler, i = D.findIndex(x => x.bas === b.secili);   // ◀ hafta ▶ (bütün dönemler)
+      html += `<div class="kart"><div class="kart-ic" style="display:flex;gap:10px;align-items:center;justify-content:center"><button class="btn" data-nav="${esc(b.ad)}" data-hedef="${i > 0 ? esc(D[i - 1].bas) : ''}"${i > 0 ? '' : ' disabled'} title="Önceki">◀</button><b style="min-width:260px;text-align:center">${esc(i >= 0 ? haftaEtiket(D[i]) + ' · ' + tarihAraligi(D[i].gunler.filter(g => g <= LR.veri.sonGun)) : '')}</b><button class="btn" data-nav="${esc(b.ad)}" data-hedef="${i >= 0 && i < D.length - 1 ? esc(D[i + 1].bas) : ''}"${i >= 0 && i < D.length - 1 ? '' : ' disabled'} title="Sonraki">▶</button></div></div>`; return; }
     if (b.tip === 'grafikSec'){ grafikSecler.push(b); const i = grafikSecIdx(b);
       html += kartHtml(b.id, b.baslik, `<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><label class="durum">Gösterge</label><select class="sec" data-grafiksec="${esc(b.id)}">${b.tablolar.map((t, j) => `<option value="${j}"${j === i ? ' selected' : ''}>${esc(t.grafik.baslik)}</option>`).join('')}</select></div><div class="grafik-kutu" data-grafik="${esc(b.id)}"><div class="cipler"></div><div class="tur-grup"></div><div class="grafik-alan"><canvas></canvas></div></div>`, kartKapaliMi(b.id, false)); return; }
     if (b.tip === 'yan'){ html += `<div class="kart" data-kart="yan-${esc(b.bloklar[0].id)}"><div class="kart-ic"><div class="tablo-yan">${b.bloklar.map(t => `<div>${tabloHtml(t)}</div>`).join('')}</div></div></div>`; b.bloklar.filter(t => t.grafik).forEach(t => { html += kartHtml(t.id + '-g', t.grafik.baslik, `<div class="grafik-kutu" data-grafik="${esc(t.id)}"><div class="cipler"></div><div class="tur-grup"></div><div class="grafik-alan"><canvas></canvas></div></div>`, false); grafikler.push(t); }); return; }
@@ -1303,11 +1341,16 @@ function siralamaBagla(el, B){
     const S = (LR.sirala = LR.sirala || {});
     const uygula = () => { const z = S[t.id]; if (!z || z.k == null) return;
       const deger = tr => { const c = t.satirlar[+tr.dataset.si].h[z.k]; return c ? c.v : null; };
-      const sat = [...tb.querySelectorAll('tr[data-si]')].filter(tr => t.satirlar[+tr.dataset.si].tur !== 'toplam');
+      const sat = [...tb.querySelectorAll('tr[data-si]')].filter(tr => t.satirlar[+tr.dataset.si].tur !== 'toplam' && t.satirlar[+tr.dataset.si].tur !== 'tl');
       sat.sort((a, b) => { const x = deger(a), y = deger(b), bx = x == null || x === '' || x === 0, by = y == null || y === '' || y === 0;   // boş ve 0 her iki yönde sonda (Zafer, 22.12.2026)
         if (bx || by) return bx === by ? 0 : bx ? 1 : -1;
         return z.y * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr')); });
-      const son = tb.querySelector('tr.toplam'); sat.forEach(tr => son ? son.parentNode.insertBefore(tr, son) : tr.parentNode.appendChild(tr));
+      const son = tb.querySelector('tr.toplam');
+      if (t.satirGrup){   // gruplu tabloda (22.12.2026) sıralama her takımın içinde; takım lideri satırları yerinde
+        const govde = tb.querySelector('tr[data-si]').parentNode, tlar = [...tb.querySelectorAll('tr[data-si]')].filter(tr => t.satirlar[+tr.dataset.si].tur === 'tl');
+        tlar.forEach(tlr => { const g = t.satirlar[+tlr.dataset.si].grupId; govde.appendChild(tlr); sat.filter(tr => t.satirlar[+tr.dataset.si].grupId === g && t.satirlar[+tr.dataset.si].tur !== 'tl').forEach(tr => govde.appendChild(tr)); });
+        if (son) govde.appendChild(son);
+      } else sat.forEach(tr => son ? son.parentNode.insertBefore(tr, son) : tr.parentNode.appendChild(tr));
       tb.querySelectorAll('th[data-sk]').forEach(th => { th.querySelector('.sir-ok').innerHTML = +th.dataset.sk === z.k ? (z.y > 0 ? ' ▲' : ' ▼') : ' <span style="opacity:.35">↕</span>'; }); };
     tb.querySelectorAll('th[data-sk]').forEach(th => th.onclick = () => { const k = +th.dataset.sk, o = S[t.id];
       const yazi = ['metin', 'tarih'].includes(t.kol[k].t);
@@ -1340,6 +1383,8 @@ function xBagla(kok){
   kok.querySelectorAll('.x-kap .fx').forEach(x => { if (x.dataset.bagli) return; const sel = x.parentNode.querySelector('select[data-bos], input[data-bos]'); if (!sel) return; x.dataset.bagli = 1;
     x.onclick = e => { e.preventDefault(); e.stopPropagation(); sel.value = sel.dataset.bos; sel.dispatchEvent(new Event(sel.tagName === 'INPUT' ? 'input' : 'change')); }; });
 }
+function saatSecHtml(){ const op = v => { let o = ''; for (let s = 8; s <= 24; s++) o += `<option value="${s}"${s === v ? ' selected' : ''}>${String(s).padStart(2,'0')}:00</option>`; return o; };
+  return `<label class="durum">Saat dilimi</label>` + xSel(`<select class="sec" data-sec="saatBas" data-bos="17">${op(LR.sec.saatBas)}</select>`, LR.sec.saatBas !== 17) + ' – ' + xSel(`<select class="sec" data-sec="saatBit" data-bos="19">${op(LR.sec.saatBit)}</select>`, LR.sec.saatBit !== 19); }
 function secimHtml(S, HS, not){
   const lok = S.find(s => s.ad === 'lok'), sb = S.find(s => s.ad === 'sb');
   let h = `<div class="kart"><div class="kart-ic" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="durum">${esc(not || 'Bu sayfa şeritte seçilen bitiş haftasını gösterir.')}</span>`;
@@ -1353,6 +1398,7 @@ function secimBagla(el){
   // Tablo başındaki lokasyon seçicileri (köpük tabloları; 22.12.2026)
   el.querySelectorAll('[data-loksec]').forEach(s => s.onchange = () => { LR.sec[s.dataset.loksec] = s.value; sayfaCiz(); });
   el.querySelectorAll('[data-ozetmod]').forEach(s => s.onchange = () => { LR.ozetMod = s.value; sayfaCiz(); });
+  el.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { if (!b.dataset.hedef) return; LR.sec[b.dataset.nav] = b.dataset.hedef; sayfaCiz(); });
   xBagla(el);
 }
 function personelSuzBagla(el, B){
@@ -1438,7 +1484,7 @@ async function excelUret(secimDisi){
   const V = LR.veri, HS = ayHaftalari(secimDisi && secimDisi.hafta ? LR.haftalar.find(h => h.bas === secimDisi.hafta) : null);
   if (!HS.length) throw new Error('Seçilen dönemde veri yok.');
   const n = HS.length, son = HS[n - 1];
-  const sec = Object.assign({}, LR.sec, { hafta: n - 1 });
+  const sec = Object.assign({}, LR.sec, { hafta: n - 1, __excel: true });
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak'; wb.created = new Date(); wb.modified = new Date();
   wb.calcProperties = { fullCalcOnLoad: true };
@@ -1564,7 +1610,7 @@ async function excelUret(secimDisi){
       // Gizli (gruplu) sütunlar: haftanın günleri
       t.kol.forEach((k, i) => { if (k.gizli){ const col = ws.getColumn(y.c0 + i); col.outlineLevel = 1; col.hidden = true; } });
       // Isı haritası renkleri (açık pastel: beyaz → krem → turuncu)
-      if (t.isi) ws.addConditionalFormatting({ ref:`${harf(y.c0 + 1)}${y.rBas}:${harf(y.c0 + 7)}${y.rSon}`, rules:[{ type:'colorScale', priority:1, cfvo:[{ type:'min' }, { type:'percentile', value:50 }, { type:'max' }], color: t.isiTers ? [{ argb:'FFFDBA74' }, { argb:'FFFFF3CD' }, { argb:'FFFFFFFF' }] : [{ argb:'FFFFFFFF' }, { argb:'FFFFF3CD' }, { argb:'FFFDBA74' }] }] });
+      if (t.isi) ws.addConditionalFormatting({ ref:`${harf(y.c0 + (t.isiKol ? t.isiKol[0] : 1))}${y.rBas}:${harf(y.c0 + (t.isiKol ? t.isiKol[t.isiKol.length - 1] : 7))}${y.rSon}`, rules:[{ type:'colorScale', priority:1, cfvo:[{ type:'min' }, { type:'percentile', value:50 }, { type:'max' }], color: t.isiTers ? [{ argb:'FFFDBA74' }, { argb:'FFFFF3CD' }, { argb:'FFFFFFFF' }] : [{ argb:'FFFFFFFF' }, { argb:'FFFFF3CD' }, { argb:'FFFDBA74' }] }] });
       if (t.filtre && !ws.autoFilter) ws.autoFilter = { from:{ row: y.rKol, column: y.c0 }, to:{ row: y.rSon, column: y.c0 + w - 1 } };
     }
     Object.entries(genis).forEach(([c, l]) => { ws.getColumn(+c).width = Math.max(ws.getColumn(+c).width || 0, l); });
