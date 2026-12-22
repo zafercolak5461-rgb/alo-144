@@ -664,7 +664,9 @@ const listeEl = document.getElementById('liste');
 const sahneEl = document.getElementById('sahne');
 const bosEl = document.getElementById('bos');
 
-function programAdresi(p){ return p.url + (p.url.includes('?') ? '&' : '?') + 'panel=1'; }
+// _= zaman damgası (22.12.2026): tarayıcı / GitHub Pages önbelleğindeki eski sürüm açılmasın — program her açılışta en son yayınlanan sürümle gelir
+function programAdresi(p){ return p.url + (p.url.includes('?') ? '&' : '?') + 'panel=1&_=' + Date.now(); }
+function iframeTazele(id){ const d = durum[id], pr = PROGRAMLAR.find(x => x.id === id); if (d && d.iframe && pr) d.iframe.src = programAdresi(pr); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 // ===== GÖRÜNÜM SİMGELERİ (Panel ve programlarda ortak ad listesi) =====
@@ -743,7 +745,7 @@ function gorunumProgramlaraIlet(){
     const son = sonSayfaOku();
     if (son && son.program === id && son.sayfa){ geriYukle.id = id; geriYukle.sayfa = son.sayfa; }
     d.yuklendi = false; d.ogeler = null; d.kopruYok = false;
-    try { d.iframe.contentWindow.location.reload(); } catch(e){ d.iframe.src = d.iframe.src; }
+    iframeTazele(id);   // önbelleği atlayarak en son sürümle yeniden yükle
   });
   menuCiz();
 }
@@ -3273,7 +3275,7 @@ document.getElementById('yenileBtn').addEventListener('click', () => {
   if (son && son.program === aktifId && son.sayfa){ geriYukle.id = aktifId; geriYukle.sayfa = son.sayfa; }
   d.yuklendi = false; d.ogeler = null; d.kopruYok = false;
   menuCiz();
-  try { d.iframe.contentWindow.location.reload(); } catch(e){ d.iframe.src = d.iframe.src; }
+  iframeTazele(aktifId);   // önbelleği atlayarak en son sürümle yeniden yükle
 });
 
 menuCiz();
