@@ -1429,11 +1429,13 @@ function kuyrukCoz(T){
   return { satirlar, gunler: [...new Set(satirlar.map(x => x.gun))].sort(), bas };
 }
 function anketCoz(T){
-  const b = basBul(T, r => r.some(x => x.includes('SİCİL')) && r.some(x => /S1/.test(x)));
-  if (b < 0) throw new Error('Başlık satırı bulunamadı (Sicil ve S1 sütunları aranıyor). OperasyonelVerilerRaporu mu?');
-  const H = T[b].map(x => buyuk(x));
+  // Sistemin başlıkları "Soru 1 Anket Skoru / Soru 1 Anket Adeti …", kişi sütunu "User" (22.12.2026, gerçek dosya) → S1 / S2 olarak okunur
+  const sor = x => x.replace(/SORU\s*([12])/g, 'S$1');
+  const b = basBul(T, r => r.some(x => x.includes('SİCİL')) && r.some(x => /S1/.test(sor(x))));
+  if (b < 0) throw new Error('Başlık satırı bulunamadı (Sicil ve Soru 1 sütunları aranıyor). OperasyonelVerilerRaporu mu?');
+  const H = T[b].map(x => sor(buyuk(x)));
   const bul = (...k) => H.findIndex(h => k.every(x => h.includes(x)));
-  const c = { tarih: H.findIndex(h => h === 'DATE' || h === 'TARİH' || h.includes('TARİH') || h === 'GÜN'), sicil: bul('SİCİL'), ad: H.findIndex(h => h.includes('PERSONEL') || h.includes('AD SOYAD') || h.includes('TEMSİLCİ') || h === 'AD'),
+  const c = { tarih: H.findIndex(h => h === 'DATE' || h === 'TARİH' || h.includes('TARİH') || h === 'GÜN'), sicil: bul('SİCİL'), ad: H.findIndex(h => h === 'USER' || h.includes('PERSONEL') || h.includes('AD SOYAD') || h.includes('TEMSİLCİ') || h === 'AD'),
     s1s: bul('S1', 'SKOR'), s1a: bul('S1', 'ADET'), s2s: bul('S2', 'SKOR'), s2a: bul('S2', 'ADET') };
   const eksik = Object.entries(c).filter(([, v]) => v < 0).map(([k]) => ({ tarih:'Tarih (Date)', sicil:'Sicil', ad:'Personel', s1s:'S1 Skor', s1a:'S1 Adet', s2s:'S2 Skor', s2a:'S2 Adet' }[k]));
   if (eksik.length) throw new Error('Sütun bulunamadı: ' + eksik.join(', ') + '. Dosyadaki başlıklar: ' + T[b].filter(Boolean).join(' | '));
