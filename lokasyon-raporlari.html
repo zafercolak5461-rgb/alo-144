@@ -707,30 +707,21 @@ function raporCagri(HS){
     gT('lokG-acht', 'ACHT', 'dec', (l, h) => kuyrukTopla(l, h.gunler).acht) ] });
   // Osmaniye personel (iş günü, çağrı, ort, ACHT + gizli günlük sütunlar)
   const PL = personeller(haftaGunList(HS));
-  // Sütun sırası (22.12.2026): Personel, Sicil, Takım Lideri; ekranda personel sütunu ve başlıklar dondurulmuş, 23 satırlık kaydırmalı kutu.
-  // GRUP sütunu kaldırıldı (Zafer 22.12: gereksiz); En'lerin Asistan süzmesi gizli HESAP sayfasında VERİ_PERSONEL'den. Gün gün çağrılar Excel'de ayrı tabloda (aşağıda) — gizli sütun yok.
-  const kol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'}];
-  HS.forEach(h => { kol.push({ad:'İŞ GÜNÜ',t:'int'},{ad:'TOPLAM ÇAĞRI',t:'int'},{ad:'ORT ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'}); });
-  const pt = tablo({ id:'perCagri', baslik:'OSMANİYE PERSONEL ÇAĞRI', kol, ust: haftaUst(HS, 3, 4), filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true });
+  // Sütun sırası (22.12.2026): Personel, Sicil, Takım Lideri, Grup; ekranda personel sütunu ve başlıklar dondurulmuş, 23 satırlık kaydırmalı kutu
+  const kol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'},{ad:'GRUP',t:'metin'}];
+  HS.forEach(h => { kol.push({ad:'İŞ GÜNÜ',t:'int'},{ad:'TOPLAM ÇAĞRI',t:'int'},{ad:'ORT ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'}); h.gunler.forEach(g => kol.push({ ad: GUN_KISA[(gunDate(g).getDay() + 6) % 7] + ' ' + g.slice(8) + '.' + g.slice(5, 7), t:'int', gizli:true, ekran:false })); });
+  const pt = tablo({ id:'perCagri', baslik:'OSMANİYE PERSONEL ÇAĞRI', kol, ust: haftaUst(HS, 4, 11), filtre:true, sutunGrup:true, personel:true, adKol:0, kaydir:23, siralanir:true });
   PL.forEach(p => {
-    const h = [ C(p.ad), C(+p.sicil || p.sicil), C(p.takim) ];
-    HS.forEach((w, i) => { const t = pTopla(w.gunler, x => x.sicil === p.sicil), b = 3 + i * 4; const S = `${RNG('p','sicil')},@c(1)`;
+    const h = [ C(p.ad), C(+p.sicil || p.sicil), C(p.takim), C(p.grup) ];
+    HS.forEach((w, i) => { const t = pTopla(w.gunler, x => x.sicil === p.sicil), b = 4 + i * 11; const S = `${RNG('p','sicil')},@c(1)`;
       h.push(C(t.ig, `SUMIFS(${RNG('p','calisti')},${S},${hAr('p',i)})`), C(t.gelen, `SUMIFS(${RNG('p','gelen')},${S},${hAr('p',i)})`), C(t.ig ? Math.round(t.gelen / t.ig) : 0, IFE(`ROUND(@c(${b+1})/@c(${b}),0)`, 0)), C(t.acht || 0, IFE(`ROUND(SUMIFS(${RNG('p','ahtW')},${S},${hAr('p',i)})/@c(${b+1}),2)`, 0)));
+      w.gunler.forEach((g, d) => { const x = LR.veri.P.get(g + '|' + p.sicil); h.push(C(x ? x.gelen : 0, `SUMIFS(${RNG('p','gelen')},${S},${RNG('p','tarih')},@wb(${i})+${d})`)); });
     });
     pt.satirlar.push({ h, takim: p.takim, sicil: p.sicil });
   });
-  // Gün gün çağrılar (yalnız Excel; 22.12.2026, Zafer: gizli gün sütunları üstteki tabloları da gizliyordu → ayrı tablo, en altta)
-  const sonG = LR.veri.sonGun, GH = HS.map(w => w.gunler.filter(g => g <= sonG));
-  const gkol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'}];
-  GH.forEach(gl => gl.forEach(g => gkol.push({ ad: GUN_KISA[(gunDate(g).getDay() + 6) % 7] + ' ' + g.slice(8) + '.' + g.slice(5, 7), t:'int' })));
-  const gt = tablo({ id:'perGunCagri', baslik:'OSMANİYE PERSONEL GÜNLÜK ÇAĞRI', kol: gkol, sadeceExcel:true,
-    ust: [{ ad:'', span:3 }].concat(HS.map((h, i) => ({ ad: haftaEtiket(h), span: GH[i].length })).filter(u => u.span)) });
-  PL.forEach(p => { const h = [ C(p.ad), C(+p.sicil || p.sicil), C(p.takim) ];
-    GH.forEach(gl => gl.forEach(g => { const x = LR.veri.P.get(g + '|' + p.sicil); h.push(C(x ? x.gelen : 0, `SUMIFS(${RNG('p','gelen')},${RNG('p','sicil')},@c(1),${RNG('p','tarih')},DATE(${+g.slice(0,4)},${+g.slice(5,7)},${+g.slice(8)}))`)); }));
-    gt.satirlar.push({ h }); });
-  // En'ler (HESAP sayfasındaki anahtarlar: yalnız Asistan ve haftanın tam iş günü çalışanları; grup VERİ_PERSONEL'den sicille)
-  pt.hesap = [{ ad:'grup', f:`IFERROR(INDEX(${RNG('p','grup')},MATCH(@c(1),${RNG('p','sicil')},0)),"")` }];
-  HS.forEach((w, i) => { const b = 3 + i * 4, uy = `AND(@hc(grup)="Asistan",@c(${b})=MAXIFS(@col(${b}),@hcol(perCagri,grup),"Asistan"),@c(${b})>0)`;
+  // En'ler (HESAP sayfasındaki anahtarlar: yalnız Asistan ve haftanın tam iş günü çalışanları)
+  pt.hesap = [];
+  HS.forEach((w, i) => { const b = 4 + i * 11, uy = `AND(@c(3)="Asistan",@c(${b})=MAXIFS(@col(${b}),@col(3),"Asistan"),@c(${b})>0)`;
     pt.hesap.push({ ad:`cok${i}`, f:`IF(${uy},@c(${b+1})+ROW()/1000000,"")` }, { ad:`az${i}`, f:`IF(${uy},@c(${b+1})+ROW()/1000000,"")` },
                   { ad:`ay${i}`, f:`IF(${uy},@c(${b+3})+ROW()/1000000,"")` }, { ad:`ad${i}`, f:`IF(${uy},@c(${b+3})+ROW()/1000000,"")` }); });
   // Eşitlikte Excel'deki gibi (anahtar = değer + satır/1.000.000): büyükten sıralamada alttaki satır, küçükten sıralamada üstteki satır önce
@@ -744,7 +735,7 @@ function raporCagri(HS){
       const mx = Math.max(0, ...ad.map(x => x.ig)); return ad.filter(x => x.ig === mx).sort(sir); });
     for (let r = 0; r < 10; r++){
       const h = [ C(r + 1) ];
-      HS.forEach((w, i) => { const x = lists[i][r]; const key = `${fn}(@hcol(perCagri,${k}${i}),@c(0))`, m = `MATCH(${key},@hcol(perCagri,${k}${i}),0)`, b = 3 + i * 4;
+      HS.forEach((w, i) => { const x = lists[i][r]; const key = `${fn}(@hcol(perCagri,${k}${i}),@c(0))`, m = `MATCH(${key},@hcol(perCagri,${k}${i}),0)`, b = 4 + i * 11;
         h.push(C(x ? x.p.ad : '', IFE(`INDEX(@tcol(perCagri,0),${m})`)), C(x ? x.ig : null, IFE(`INDEX(@tcol(perCagri,${b}),${m})`)), C(x ? x.gelen : null, IFE(`INDEX(@tcol(perCagri,${b+1}),${m})`)), C(x ? x.acht : null, IFE(`INDEX(@tcol(perCagri,${b+3}),${m})`))); });
       t.satirlar.push({ h });
     }
@@ -753,7 +744,7 @@ function raporCagri(HS){
   B.push({ tip:'yan', bloklar: enT.slice(0, 2), sadeceEkran:true }, { tip:'yan', bloklar: enT.slice(2), sadeceEkran:true });
   // Excel (22.12.2026): dört liste alt alta — en çok çağrı, en düşük ACHT, en az çağrı, en yüksek ACHT
   [enT[0], enT[3], enT[1], enT[2]].forEach(t => B.push({ tip:'yan', bloklar:[t], sadeceExcel:true }));
-  B.push(pt, gt);
+  B.push(pt);
   return B;
 }
 
@@ -1584,7 +1575,6 @@ async function excelUret(secimDisi){
       .replace(/@wb\((\d+)\)/g, (m, k) => `LİSTELER!$B$${+k + 2}`).replace(/@we\((\d+)\)/g, (m, k) => `LİSTELER!$C$${+k + 2}`)
       .replace(/@sel\((\w+)\)/g, (m, k) => { const x = ctx.S.secim[k]; return `$${harf(x.c + 1)}$${x.r}`; })
       .replace(/@tcol\((\w+),(\d+)\)/g, (m, id, k) => { const y = tabloYeri[id], H = harf(y.c0 + +k); const bit = ctx.yer.t.tcolTumu && y.rTop ? y.rTop : y.rSon; return `${sayfaRef(y.sayfa)}!$${H}$${y.rBas}:$${H}$${bit}`; })
-      .replace(/@hc\((\w+)\)/g, (m, k) => `HESAP!${harf(hesapSut[ctx.yer.t.id + '|' + k])}${ctx.row}`)
       .replace(/@hcol\((\w+),(\w+)\)/g, (m, id, k) => { const y = tabloYeri[id], H = harf(hesapSut[id + '|' + k]); return `HESAP!$${H}$${y.rBas}:$${H}$${y.rSon}`; });
     return s.replace(/\bMAXIFS\(/g, '_xlfn.MAXIFS(').replace(/(^|[^'])LİSTELER!/g, "$1'LİSTELER'!");
   };
@@ -1652,9 +1642,7 @@ async function excelUret(secimDisi){
       if (t.filtre && !ws.autoFilter) ws.autoFilter = { from:{ row: y.rKol, column: y.c0 }, to:{ row: y.rSon, column: y.c0 + w - 1 } };
     }
     Object.entries(genis).forEach(([c, l]) => { ws.getColumn(+c).width = Math.max(ws.getColumn(+c).width || 0, l); });
-    // Sayı sütunları 9–16 arası; ama aynı sütun başka bir tabloda metin (personel, takım lideri) taşıyorsa en uzun metne göre geniş kalır (22.12.2026)
-    const metinSut = new Set(); S.tablolar.forEach(y => y.t.kol.forEach((k, i) => { if (k.t === 'metin' || k.t === 'tarih') metinSut.add(y.c0 + i); }));
-    S.tablolar.forEach(y => y.t.kol.forEach((k, i) => { if (k.t !== 'metin' && k.t !== 'tarih' && !metinSut.has(y.c0 + i)){ const col = ws.getColumn(y.c0 + i); if (col.width > 16) col.width = 16; if ((col.width || 0) < 9) col.width = 9; } }));
+    S.tablolar.forEach(y => y.t.kol.forEach((k, i) => { if (k.t !== 'metin' && k.t !== 'tarih'){ const col = ws.getColumn(y.c0 + i); if (col.width > 16) col.width = 16; if ((col.width || 0) < 9) col.width = 9; } }));
   }
   fark.forEach(({ ws, ref, ters }) => ws.addConditionalFormatting({ ref, rules:[{ type:'cellIs', operator:'greaterThan', priority:2, formulae:['0'], style:{ font:{ color:{ argb: ters ? 'FFB91C1C' : 'FF047857' } } } }, { type:'cellIs', operator:'lessThan', priority:3, formulae:['0'], style:{ font:{ color:{ argb: ters ? 'FF047857' : 'FFB91C1C' } } } }] }));
   let buf = await wb.xlsx.writeBuffer();
