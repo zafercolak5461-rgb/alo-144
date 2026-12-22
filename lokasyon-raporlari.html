@@ -1094,7 +1094,8 @@ function grafikSecIdx(b){ const i = (LR.grafikSecim || {})[b.id]; return i != nu
 function kaydirAyarla(kok){
   kok.querySelectorAll('.tablo-kaydir').forEach(k => {
     const tb = k.querySelector('table'); if (!tb || !tb.offsetHeight) return;
-    let ust = 0; [...tb.rows].filter(r => !r.hasAttribute('data-si')).forEach(r => { [...r.cells].forEach(c => c.style.top = ust + 'px'); ust += r.offsetHeight; });
+    // Satır yükseklikleri küsuratlı olabilir (ör. 24,67 px); alttaki başlık satırı 1 px üste bindirilir ki aradan veri görünmesin
+    let ust = 0; [...tb.rows].filter(r => !r.hasAttribute('data-si')).forEach((r, i) => { [...r.cells].forEach(c => c.style.top = Math.max(0, Math.floor(ust) - (i ? 1 : 0)) + 'px'); ust += r.getBoundingClientRect().height; });
     const vr = [...tb.querySelectorAll('tr[data-si]')].find(r => r.offsetHeight) ;
     k.style.maxHeight = (ust + (vr ? vr.offsetHeight : 26) * (+k.dataset.satir || 23) + 2) + 'px';
   });
