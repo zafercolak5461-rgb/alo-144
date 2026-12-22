@@ -86,6 +86,7 @@ table.lr tr.toplam td{ font-weight:700; }
 table.lr tr.tl td{ font-weight:700; background:#DDE4F0; cursor:pointer; }
 table.lr td.art{ color:var(--ok); }
 table.lr td.az{ color:var(--danger); }
+table.lr td.uyari{ color:#B91C1C; background:#FDECEC; font-weight:600; }
 .tablo-yan{ display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; }
 .tablo-baslik{ font-weight:700; font-size:13px; margin:6px 0 2px; }
 .ara{ border:1px solid var(--cerceve); border-radius:8px; padding:6px 10px; font-size:13px; min-width:220px; }
@@ -532,27 +533,36 @@ function degerlendirenler(gunler){
   const m = new Map(); kaliteSuz(gunler).forEach(x => { if (!m.has(x.deg)) m.set(x.deg, { ad: x.deg, tip: x.tip, lok: x.dlok }); });
   return [...m.values()].sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
 }
-// KKO "EKİP MEVCUDU / DİNLENEN PERSONEL / AÇIKLAMA" (toplantı dosyasındaki gibi): takımdan dönemde hiç dinlenmeyenlerin sebebi
-// Dİ: doğum izni, ÜDİ: ücretsiz doğum izni, YENİ: dönemde işe başladı, UZM: uzman, SM: sosyal medya, R: raporlu günü var.
-function takimAciklama(tl, gunler){
-  const V = LR.veri; const son = gunler[gunler.length - 1], ilk = gunler[0];
-  const m = V.vardiya[vardiyaSekmesi(son)] || {};
-  const uyeler = Object.values(m).filter(p => p.takim === tl);
+// KKO dinleme hedefi (Zafer, 22.12.2026): takım lideri ekibindeki her personeli ayda 7 çağrı dinler —
+// 2 tane 0-90 sn, 2 tane 90-180 sn, 2 tane 180-300 sn, 1 tane 300 sn üstü. Sayılar havuz AYARLAR'dan (Veri Yükleme › ayarlar), yoksa bu varsayılanlar.
+const KKO_DIL = ['0-90 SN','90-180 SN','180-300 SN','300> SN'];
+const KKO_HEDEF_VARS = { '0-90 SN':2, '90-180 SN':2, '180-300 SN':2, '300> SN':1 };
+function kkoHedef(d){ const v = LR.veri.ayar['KKO HEDEF ' + d]; return v === undefined || v === '' ? KKO_HEDEF_VARS[d] : sayi(v); }
+function kkoMinGun(){ const v = LR.veri.ayar['KKO EN AZ ÇALIŞMA GÜNÜ']; return v === undefined || v === '' ? 7 : sayi(v); }
+// Bir personelin o ay dinlenip dinlenmeyeceği (Zafer, 22.12.2026):
+//  YENİ: işe başladığı ay hiç dinlenmez (kaç gün çalıştığına bakılmaz);
+//  ay içinde en az 7 iş günü (VARDİYA'da vardiya saati yazan gün) çalışmadıysa dinlenmez — sebep: ÜDİ / Dİ / R / İZİN.
+//  Uzman ve sosyal medya personeli de dinlenir (outbound formu dahil), sebep sayılmaz.
+function dinlenmeDurumu(p, ay){   // ay: 'YYYY-MM' ; p: VARDİYA satırı → null (dinlenir) ya da sebep kodu
+  if (p.giris && p.giris.slice(0, 7) === ay) return 'YENİ';
+  const d = Object.entries(p.gunler).filter(([g]) => g.slice(0, 7) === ay).map(([, v]) => buyuk(v));
+  if (d.filter(v => /^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/.test(v)).length >= kkoMinGun()) return null;
+  if (d.includes('ÜCRETSİZ DOĞUM İZNİ')) return 'ÜDİ';
+  if (d.includes('DOĞUM İZNİ')) return 'Dİ';
+  if (d.includes('RAPOR')) return 'R';
+  return 'İZİN';
+}
+function ayVardiya(ay){ return LR.veri.vardiya[vardiyaSekmesi(ay + '-15')] || {}; }
+// Takım liderinin dönem özeti: ekip (bitiş ayının VARDİYA'sı), dinlenen personel, dinlenmeyeceklerin sebebi; hedef ay ay toplanır
+function takimAciklama(tl, gunler, aylar){
+  const V = LR.veri, sonAy = aylar[aylar.length - 1];
+  const uyeler = Object.values(ayVardiya(sonAy)).filter(p => p.takim === tl);
   const dinlenen = new Set(kaliteSuz(gunler, x => !!x.sicil).map(x => x.sicil));
-  const say = { 'Dİ':0, 'ÜDİ':0, 'YENİ':0, 'UZM':0, 'SM':0, 'R':0 };
-  let dn = 0;
-  uyeler.forEach(p => {
-    if (dinlenen.has(p.sicil)){ dn++; return; }
-    const degerler = gunler.map(g => { const mm = V.vardiya[vardiyaSekmesi(g)] || {}; const q = mm[p.sicil]; return q ? buyuk(q.gunler[g] || '') : ''; });
-    const grup = (V.kisi.get(p.sicil) || {}).grup;
-    if (degerler.includes('ÜCRETSİZ DOĞUM İZNİ')) say['ÜDİ']++;
-    else if (degerler.includes('DOĞUM İZNİ')) say['Dİ']++;
-    else if (p.giris && p.giris >= ilk && p.giris <= son) say['YENİ']++;
-    else if (grup === 'Uzman') say['UZM']++;
-    else if (grup === 'SM') say['SM']++;
-    else if (degerler.includes('RAPOR')) say['R']++;
-  });
-  return { mevcut: uyeler.length, dinlenen: dn, aciklama: Object.entries(say).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ') };
+  const say = { 'R':0, 'Dİ':0, 'ÜDİ':0, 'YENİ':0, 'İZİN':0 };
+  let dn = 0; uyeler.forEach(p => { if (dinlenen.has(p.sicil)) dn++; const s = dinlenmeDurumu(p, sonAy); if (s) say[s]++; });
+  const kisi = aylar.reduce((a, ay) => a + Object.values(ayVardiya(ay)).filter(p => p.takim === tl && !dinlenmeDurumu(p, ay)).length, 0);   // ay ay dinlenmesi gereken
+  return { mevcut: uyeler.length, dinlenen: dn, gereken: uyeler.length - Object.values(say).reduce((a, b) => a + b, 0), kisi,
+    aciklama: Object.entries(say).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ') };
 }
 // osm = seçilen ilin sayısı (varsayılan Osmaniye; köpük tablolarında lokasyon seçilebilir)
 function kopukHafta(gunler, secIl){
@@ -795,46 +805,81 @@ function raporAnket(HS){
 }
 
 // ---------- KKO ----------
+// Lokasyon sırası (22.12.2026): alfabetik, KALİTE en altta
+const lokSira = (a, b) => (anahtar(a) === 'KALITE') - (anahtar(b) === 'KALITE') || a.localeCompare(b, 'tr');
 function raporKko(HS){
   const V = LR.veri, B = [], G = haftaGunList(HS), n = HS.length;
-  const haftaliOrt = (id, baslik, satirlar, kriter, onKol, grafik) => {   // satirlar: [{ etiket:[...], suz }]
-    const kol = onKol.map(a => ({ ad:a, t:'metin' })); HS.forEach(() => kol.push({ad:'ORTALAMA SKOR',t:'dec'},{ad:'ÇAĞRI ADET',t:'int'}));
-    const t = tablo({ id, baslik, kol, ust: haftaUst(HS, onKol.length, 2), grafik });
+  // Her haftada önce ÇAĞRI ADET, sonra ORTALAMA SKOR (Zafer, 22.12.2026)
+  const haftaliOrt = (id, baslik, satirlar, kriter, onKol, ek) => {   // satirlar: [{ etiket:[...], suz }]
+    const kol = onKol.map(a => ({ ad:a, t:'metin' })); HS.forEach(() => kol.push({ad:'ÇAĞRI ADET',t:'int'},{ad:'ORTALAMA SKOR',t:'dec'}));
+    const t = tablo(Object.assign({ id, baslik, kol, ust: haftaUst(HS, onKol.length, 2) }, ek || {}));
     const o = onKol.length;
     satirlar.forEach(s => { const h = s.etiket.map(e => C(e));
       HS.forEach((w, i) => { const z = kaliteOzet(kaliteSuz(w.gunler, s.suz)), b = o + i * 2;
-        h.push(C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${kriter},${hAr('q',i)})/@c(${b+1}),2)`)), C(z.n, `COUNTIFS(${kriter},${hAr('q',i)})`)); });
+        h.push(C(z.n, `COUNTIFS(${kriter},${hAr('q',i)})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${kriter},${hAr('q',i)})/@c(${b}),2)`))); });
       t.satirlar.push({ h }); });
     const th = [ C('GENEL') ].concat(onKol.slice(1).map(() => C('')));
     HS.forEach((w, i) => { const z = kaliteOzet(kaliteSuz(w.gunler, x => satirlar.some(s => s.suz(x)))), b = o + i * 2;
-      th.push(C(z.ort, IFE(`ROUND(SUMPRODUCT(@col(${b}),@col(${b+1}))/SUM(@col(${b+1})),2)`)), C(z.n, `SUM(@col(${b+1}))`)); });
+      th.push(C(z.n, `SUM(@col(${b}))`), C(z.ort, IFE(`ROUND(SUMPRODUCT(@col(${b+1}),@col(${b}))/SUM(@col(${b})),2)`))); });
     t.satirlar.push({ tur:'toplam', h: th });
     return t;
   };
-  const D = degerlendirenler(G);
-  B.push(haftaliOrt('kkoDeg', 'DEĞERLENDİREN BAZINDA KKO', D.map(d => ({ etiket:[d.ad, d.tip, d.lok], suz: x => x.deg === d.ad })), `${RNG('q','deg')},@c(0)`, ['DEĞERLENDİREN','TİP','LOKASYON']));
-  B.push({ tip:'yan', bloklar:[
-    haftaliOrt('kkoTl', 'OSMANİYE TAKIM LİDERLERİ', V.tlListe.map(tl => ({ etiket:[tl], suz: x => x.deg === tl })), `${RNG('q','deg')},@c(0)`, ['TAKIM LİDERİ']),
-    haftaliOrt('kkoLok', 'LOKASYON (DEĞERLENDİRENİN LOKASYONU)', [...new Set(D.map(d => d.lok))].sort((a, b) => a.localeCompare(b, 'tr')).map(l => ({ etiket:[l], suz: x => x.dlok === l })), `${RNG('q','dlok')},@c(0)`, ['LOKASYON'],
-      { tur:'bar', baslik:'Lokasyon bazında KKO ortalaması', kat:0, seriSutun: HS.map((h, i) => 1 + i * 2) })
-  ] });
-  // Takım liderlerinin dönem özeti: ekip, dinlenen personel, açıklama, süre dilimleri
-  const DIL = ['0-90 SN','90-180 SN','180-300 SN','300> SN'];
-  const tt = tablo({ id:'kkoDilim', baslik:`DEĞERLENDİREN — ${HS[0].ad.split('-')[0]}…${HS[n-1].ad}`, kol:[{ad:'DEĞERLENDİREN',t:'metin'},{ad:'EKİP MEVCUDU',t:'int'},{ad:'DİNLENEN PERSONEL',t:'int'},{ad:'AÇIKLAMA',t:'metin'}].concat(DIL.map(d => ({ ad:d, t:'int' }))) });
-  V.tlListe.forEach(tl => { const ac = takimAciklama(tl, G), l = kaliteSuz(G, x => x.deg === tl);
-    tt.satirlar.push({ h:[ C(tl), C(ac.mevcut), C(ac.dinlenen), C(ac.aciklama) ].concat(DIL.map(d => C(l.filter(x => x.dilim === d).length, `COUNTIFS(${RNG('q','deg')},@c(0),${RNG('q','dilim')},${q(d)},${hAr('q',0,n-1)})`))) }); });
-  const tum = kaliteSuz(G, x => V.tlAdlari.has(x.deg));
-  tt.satirlar.push({ tur:'toplam', h:[ C('GENEL'), C(null, 'SUM(@col(1))'), C(null, 'SUM(@col(2))'), C('') ].concat(DIL.map((d, j) => C(tum.filter(x => x.dilim === d).length, `SUM(@col(${4 + j}))`))) });
-  tt.satirlar[tt.satirlar.length - 1].h[1].v = tt.satirlar.slice(0, -1).reduce((a, s) => a + s.h[1].v, 0);
-  tt.satirlar[tt.satirlar.length - 1].h[2].v = tt.satirlar.slice(0, -1).reduce((a, s) => a + s.h[2].v, 0);
+  // 1) Değerlendiren bazında: lokasyon (alfabetik, Kalite en altta) → değerlendiren A–Z; lokasyon filtresi; başlıktan sıralama yalnız Değerlendiren ve Lokasyon
+  const D = degerlendirenler(G).sort((a, b) => lokSira(a.lok, b.lok) || a.ad.localeCompare(b.ad, 'tr'));
+  const lokListe = [...new Set(D.map(d => d.lok))].sort(lokSira);
+  const fl = lokListe.includes(LR.sec.kkoDegLok) ? LR.sec.kkoDegLok : '';
+  B.push(haftaliOrt('kkoDeg', 'DEĞERLENDİREN BAZINDA KKO', D.filter(d => !fl || d.lok === fl).map(d => ({ etiket:[d.ad, d.tip, d.lok], suz: x => x.deg === d.ad })), `${RNG('q','deg')},@c(0)`, ['DEĞERLENDİREN','TİP','LOKASYON'],
+    { siralanir:true, siralaKol:[0, 2], aramaSec:{ ad:'kkoDegLok', etiket:'Lokasyon', bosAd:'Tüm lokasyonlar', secenekler:[{ deger:'', ad:'Tüm lokasyonlar' }].concat(lokListe.map(l => ({ deger:l, ad:l }))) } }));
+  // 2) Lokasyon (değerlendirenin lokasyonu) — grafik yok; Osmaniye takım liderleri tablosu kaldırıldı (lokasyon filtresi aynı işi görüyor)
+  B.push(haftaliOrt('kkoLok', 'LOKASYON (DEĞERLENDİRENİN LOKASYONU)', lokListe.map(l => ({ etiket:[l], suz: x => x.dlok === l })), `${RNG('q','dlok')},@c(0)`, ['LOKASYON']));
+  // 3) Takım liderlerinin dönem özeti: ekip, dinlenmesi gereken, dinlenen, açıklama, hedef / dinlenen / eksik çağrı, süre dilimleri (adet · % · hedef · eksik)
+  const aylar = [...new Set(HS.map(h => h.ay))], tek = aylar.length === 1;
+  const hTop = KKO_DIL.reduce((a, d) => a + kkoHedef(d), 0);
+  const kol = [{ad:'DEĞERLENDİREN',t:'metin'},{ad:'EKİP MEVCUDU',t:'int'},{ad:'DİNLENMESİ GEREKEN',t:'int'},{ad:'DİNLENEN PERSONEL',t:'int'},{ad:'AÇIKLAMA',t:'metin'},{ad:'HEDEF ÇAĞRI',t:'int'},{ad:'DİNLENEN ÇAĞRI',t:'int'},{ad:'EKSİK',t:'int'}];
+  KKO_DIL.forEach(() => kol.push({ad:'ADET',t:'int'},{ad:'%',t:'pct'},{ad:'HEDEF',t:'int'},{ad:'EKSİK',t:'int'}));
+  const tt = tablo({ id:'kkoDilim', baslik:`DEĞERLENDİREN — ${HS[0].ad.split('-')[0]}…${HS[n-1].ad} · ekip: ${ayAdi(aylar[aylar.length - 1]).toLocaleUpperCase('tr-TR')} VARDİYA`, kol,
+    ust: [{ ad:`ÇAĞRI HEDEFİ: kişi başı ayda ${hTop}${tek ? '' : ' (aylar toplamı)'}`, span:8 }].concat(KKO_DIL.map(d => ({ ad:`${d} (kişi başı ${kkoHedef(d)})`, span:4 }))) });
+  const RG = hAr('q', 0, n - 1);
+  V.tlListe.forEach(tl => { const ac = takimAciklama(tl, G, aylar), l = kaliteSuz(G, x => x.deg === tl), hedef = ac.kisi * hTop;
+    const h = [ C(tl), C(ac.mevcut), C(ac.gereken), C(ac.dinlenen), C(ac.aciklama), C(hedef, tek ? `@c(2)*${hTop}` : undefined), C(l.length, `COUNTIFS(${RNG('q','deg')},@c(0),${RG})`), C(Math.max(0, hedef - l.length), 'MAX(0,@c(5)-@c(6))') ];
+    KKO_DIL.forEach((d, j) => { const b = 8 + j * 4, a = l.filter(x => x.dilim === d).length, hd = ac.kisi * kkoHedef(d);
+      h.push(C(a, `COUNTIFS(${RNG('q','deg')},@c(0),${RNG('q','dilim')},${q(d)},${RG})`), C(bol(a, l.length), IFE(`@c(${b})/@c(6)`)), C(hd, tek ? `@c(2)*${kkoHedef(d)}` : undefined), C(Math.max(0, hd - a), `MAX(0,@c(${b + 2})-@c(${b}))`)); });
+    tt.satirlar.push({ h }); });
+  const sat = tt.satirlar.slice(), top = i => sat.reduce((a, s) => a + (s.h[i].v || 0), 0);
+  const th = [ C('GENEL'), C(top(1), 'SUM(@col(1))'), C(top(2), 'SUM(@col(2))'), C(top(3), 'SUM(@col(3))'), C(''), C(top(5), 'SUM(@col(5))'), C(top(6), 'SUM(@col(6))'), C(top(7), 'SUM(@col(7))') ];
+  KKO_DIL.forEach((d, j) => { const b = 8 + j * 4; th.push(C(top(b), `SUM(@col(${b}))`), C(bol(top(b), top(6)), IFE(`@c(${b})/@c(6)`)), C(top(b + 2), `SUM(@col(${b + 2}))`), C(top(b + 3), `SUM(@col(${b + 3}))`)); });
+  tt.satirlar.push({ tur:'toplam', h: th });
   B.push(tt);
-  // Personel (Osmaniye; bütün değerlendirenler)
-  const pk = [{ad:'TAKIM LİDERİ',t:'metin'},{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'}]; HS.forEach(() => pk.push({ad:'ORTALAMA SKOR',t:'dec'},{ad:'ÇAĞRI ADET',t:'int'}));
-  const pt = tablo({ id:'perKko', baslik:'OSMANİYE PERSONEL KKO', kol: pk, ust: haftaUst(HS, 3, 2), filtre:true, personel:true });
-  personeller(G).forEach(p => { const h = [ C(p.takim), C(p.ad), C(+p.sicil || p.sicil) ];
-    HS.forEach((w, i) => { const z = kaliteOzet(kaliteSuz(w.gunler, x => x.sicil === p.sicil)), K = `${RNG('q','sicil')},@c(2)`, b = 3 + i * 2;
-      h.push(C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${K},${hAr('q',i)})/@c(${b+1}),2)`)), C(z.n, `COUNTIFS(${K},${hAr('q',i)})`)); });
-    pt.satirlar.push({ h, takim:p.takim, sicil:p.sicil }); });
+  // 4) Personel KKO (lokasyon seçici + HEPSİ): Personel | Sicil | (Lokasyon) | Takım Lideri | haftalar (adet · ortalama) | dönem toplamı
+  // Osmaniye: arşivdeki personel, sicil ve takım lideri VARDİYA'dan. Diğer lokasyonlar: değerlendirme kayıtlarından (isimle; sicil köpük
+  // personel listesinden, takım lideri kaydın Takım yazısından). Bitiş ayında 7'den az dinlenen (dinlenmeyecekler hariç) isim kırmızı.
+  const pL = kopukLok('kkoPerLok', true), hep = pL === 'HEPSİ', on = hep ? 4 : 3;
+  const pk = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'}].concat(hep ? [{ad:'LOKASYON',t:'metin'}] : []).concat([{ad:'TAKIM LİDERİ',t:'metin'}]);
+  HS.forEach(() => pk.push({ad:'ÇAĞRI ADET',t:'int'},{ad:'ORTALAMA SKOR',t:'dec'})); pk.push({ad:'ÇAĞRI ADET',t:'int'},{ad:'ORTALAMA SKOR',t:'dec'});
+  const sonAy = HS[n - 1].ay, ayGun = haftaGunList(LR.haftalar.filter(h => h.ay === sonAy));
+  const pt = tablo({ id:'perKko', baslik:'PERSONEL KKO', kol: pk, ust: haftaUst(HS, on, 2).concat([{ ad:'DÖNEM TOPLAMI', span:2 }]), filtre:true, personel:true, adKol:0, kaydir:23, siralanir:true, lokSec:'kkoPerLok', lokHepsi:true,
+    altNot: pL === 'OSMANİYE' || hep ? `Kırmızı isim: ${ayAdi(sonAy)} ayında ${hTop}'den az dinlenen personel (o ay dinlenmeyecekler hariç — yeni başlayan, ${kkoMinGun()} iş gününden az çalışan).` : '' });
+  const satirYaz = (ad, sicil, lok, tl, suz, K) => {
+    const h = [ C(ad), C(+sicil || sicil || '') ].concat(hep ? [ C(lok) ] : []).concat([ C(tl) ]);
+    HS.forEach((w, i) => { const z = kaliteOzet(kaliteSuz(w.gunler, suz)), b = on + i * 2;
+      h.push(C(z.n, `COUNTIFS(${K},${hAr('q',i)})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${K},${hAr('q',i)})/@c(${b}),2)`))); });
+    const z = kaliteOzet(kaliteSuz(G, suz)), b = on + n * 2;
+    h.push(C(z.n, `COUNTIFS(${K},${RG})`), C(z.ort, IFE(`ROUND(SUMIFS(${RNG('q','skor')},${K},${RG})/@c(${b}),2)`)));
+    if (sicil && anahtar(lok) === 'OSMANIYE'){ const vp = ayVardiya(sonAy)[sicil], say = kaliteSuz(ayGun, x => x.sicil === sicil).length;
+      if (vp && !dinlenmeDurumu(vp, sonAy) && say < hTop){ h[0].uyari = true; h[0].ipucu = `${ayAdi(sonAy)}: ${say} / ${hTop} dinlendi`; } }
+    pt.satirlar.push({ h, takim: tl, sicil }); };
+  const sicilK = c => `${RNG('q','sicil')},@c(${c})`, adK = l => `${RNG('q','per')},@c(0),${RNG('q','plok')},${hep ? '@c(2)' : q(l)}`;
+  const satirlar = [];
+  if (pL === 'OSMANİYE' || hep) personeller(G).forEach(p => satirlar.push([p.ad, p.sicil, 'OSMANİYE', p.takim, x => x.sicil === p.sicil, sicilK(1)]));
+  if (!(pL === 'OSMANİYE')){
+    const sm = new Map(); V.perKopuk.forEach(x => { if (x.sicil) sm.set(anahtar(x.ad) + '|' + x.il, x.sicil); });
+    const m = new Map();
+    kaliteSuz(G, x => anahtar(x.plok) !== 'OSMANIYE' && (hep || x.plok === pL)).forEach(x => { const k = x.plok + '|' + anahtar(x.per);
+      const p = m.get(k) || { ad: x.per, lok: x.plok, tl:'' }; let t = buyuk(x.takimHam).trim(); if (t.startsWith(x.plok)) t = t.slice(x.plok.length).replace(/^[\s\-–_]+/, '');
+      if (t) p.tl = t; m.set(k, p); });
+    m.forEach(p => satirlar.push([p.ad, sm.get(anahtar(p.ad) + '|' + p.lok) || '', p.lok, p.tl, x => x.plok === p.lok && anahtar(x.per) === anahtar(p.ad), adK(p.lok)]));
+  }
+  satirlar.sort((a, b) => a[0].localeCompare(b[0], 'tr')).forEach(r => satirYaz(...r));
   B.push(pt);
   return B;
 }
@@ -1045,7 +1090,8 @@ function tabloHtml(t, baslikYok){
   let ust = '';
   if (t.ust){ let j = 0; ust = '<tr>' + t.ust.map(u => { const cols = []; for (let k = 0; k < u.span; k++) cols.push(j + k); j += u.span; const n = cols.filter(i => t.kol[i].ekran !== false).length; return n ? `<th colspan="${n}">${esc(u.ad)}</th>` : ''; }).join('') + '</tr>'; }
   const sir = t.siralanir ? ((LR.sirala || {})[t.id] || {}) : null;
-  const bas = '<tr class="kolbas">' + gorunen.map(i => `<th${sir ? ` data-sk="${i}" title="Sıralamak için basın" style="cursor:pointer;user-select:none"` : ''}>${esc(t.kol[i].ad)}${sir ? `<span class="sir-ok">${sir.k === i ? (sir.y > 0 ? ' ▲' : ' ▼') : ' <span style="opacity:.35">↕</span>'}</span>` : ''}${t.kol[i].basV ? '<br><span style="font-weight:400;color:#6B7280">' + esc(t.kol[i].basV) + '</span>' : ''}</th>`).join('') + '</tr>';
+  const skMi = i => sir && (!t.siralaKol || t.siralaKol.includes(i));
+  const bas = '<tr class="kolbas">' + gorunen.map(i => `<th${skMi(i) ? ` data-sk="${i}" title="Sıralamak için basın" style="cursor:pointer;user-select:none"` : ''}>${esc(t.kol[i].ad)}${skMi(i) ? `<span class="sir-ok">${sir.k === i ? (sir.y > 0 ? ' ▲' : ' ▼') : ' <span style="opacity:.35">↕</span>'}</span>` : ''}${t.kol[i].basV ? '<br><span style="font-weight:400;color:#6B7280">' + esc(t.kol[i].basV) + '</span>' : ''}</th>`).join('') + '</tr>';
   const isi = t.isi ? isiOlcek(t) : null;
   const govde = t.satirlar.map((s, si) => {
     const cls = [s.tur === 'toplam' ? 'toplam' : '', s.tur === 'tl' ? 'tl' : ''].filter(Boolean).join(' ');
@@ -1054,7 +1100,7 @@ function tabloHtml(t, baslikYok){
       let st = ''; if (isi && i > 0 && i < 8 && s.tur !== 'toplam' && typeof c.v === 'number') st = ` style="background:${isi(c.v)}"`;
       // ters: artış kötü (köpük) → artış kırmızı, azalış yeşil
       const renk = ['fark', 'farkSay', 'farkYuz'].includes(tt) && typeof c.v === 'number' ? ((t.kol[i].ters ? -c.v : c.v) > 0 ? ' art' : (t.kol[i].ters ? -c.v : c.v) < 0 ? ' az' : '') : '';
-      return `<td class="${num ? 'n' : ''}${renk}"${st}>${(s.tur === 'tl' && i === 0 ? (LR.acikTl.has(t.id + '|' + s.grupId) ? '▾ ' : '▸ ') : '') + hucreYazi(c, tt)}</td>`; }).join('') + '</tr>';
+      return `<td class="${num ? 'n' : ''}${renk}${c.uyari ? ' uyari' : ''}"${st}${c.ipucu ? ` title="${esc(c.ipucu)}"` : ''}>${(s.tur === 'tl' && i === 0 ? (LR.acikTl.has(t.id + '|' + s.grupId) ? '▾ ' : '▸ ') : '') + hucreYazi(c, tt)}</td>`; }).join('') + '</tr>';
   }).join('');
   return `${baslikYok ? '' : `<div class="tablo-baslik">${esc(t.baslik)}</div>`}<table class="lr" data-tid="${esc(t.id)}">${ust}${bas}${govde}</table>`;
 }
@@ -1087,10 +1133,13 @@ const OZET_METRIK = {
 function isGunu(h){ return h.gunler.filter(g => (gunDate(g).getDay() + 6) % 7 < 5 && LR.veri.kIdx.has('GENEL|' + g)).length; }
 // Seçilen haftalar (22.12.2026): haftalar soldan sağa eskiden yeniye, ardından her ardışık hafta çifti için bir fark sütunu
 // (başlığında hangi iki hafta olduğu yazar). Aralıkta devam eden hafta varsa adetler iş günü ortalamasıyla gösterilir.
+const OZET_MODSUZ = new Set(['kko']);
 function ozetSerit(sayfa, HS){
   const M = OZET_METRIK[sayfa]; if (!M || !HS || !HS.length) return '';
   // Toplam / Günlük ortalama (22.12.2026, Zafer seçer): seçilmemişse aralıkta devam eden hafta varsa günlük ortalama, yoksa toplam
-  const mod = LR.ozetMod || (HS.some(h => h.devam) ? 'ort' : 'toplam');
+  // KKO'da (22.12.2026) tek adet satırı var → seçim yok, adet her zaman toplam
+  const modYok = OZET_MODSUZ.has(sayfa);
+  const mod = modYok ? 'toplam' : LR.ozetMod || (HS.some(h => h.devam) ? 'ort' : 'toplam');
   const devam = mod === 'ort', ig = HS.map(isGunu);
   const deg = (m, i) => { const v = m[1](HS[i]); return m[2] === 'say' && devam ? (ig[i] ? v / ig[i] : null) : v; };
   const yaz = (v, t) => v == null ? '' : t === 'pct' ? fmtY(v) : t === 'anket' ? v.toLocaleString('tr-TR', { minimumFractionDigits:3, maximumFractionDigits:3 }) : t === 'dec' || devam ? fmt(v, 2) : fmt(v);
@@ -1106,7 +1155,7 @@ function ozetSerit(sayfa, HS){
     return `<tr><td>${esc(m[0])}${devam && m[2] === 'say' ? ' <span style="color:#6B7280">(iş günü ort.)</span>' : ''}</td>` + d.map(v => `<td class="n">${yaz(v, m[2])}</td>`).join('')
       + d.slice(1).map((v, i) => { const [y, yy, c] = farkYaz(v, d[i], m[2]); return `<td class="n ${c}">${y}</td><td class="n ${c}">${yy}</td>`; }).join('') + '</tr>'; }).join('');
   const modSec = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">Adetler</label><select class="sec" data-ozetmod>${[['toplam','Toplam'],['ort','Günlük ortalama']].map(([v, a]) => `<option value="${v}"${v === mod ? ' selected' : ''}>${a}</option>`).join('')}</select></div>`;
-  return kartHtml('serit-' + sayfa, 'Seçilen haftalar', `${modSec}<table class="lr">${bas}${sat}</table>${devam ? `<div class="durum">Adetler iş günü ortalaması (iş günü: ${ig.join(' / ')}).</div>` : HS.some(h => h.devam) ? `<div class="durum">Devam eden haftanın toplamı henüz tamamlanmadı.</div>` : ''}`, kartKapaliMi('serit-' + sayfa, false));
+  return kartHtml('serit-' + sayfa, 'Seçilen haftalar', `${modYok ? '' : modSec}<table class="lr">${bas}${sat}</table>${devam ? `<div class="durum">Adetler iş günü ortalaması (iş günü: ${ig.join(' / ')}).</div>` : HS.some(h => h.devam) ? `<div class="durum">Devam eden haftanın toplamı henüz tamamlanmadı.</div>` : ''}`, kartKapaliMi('serit-' + sayfa, false));
 }
 
 // ----- Sayfa çizimi -----
@@ -1129,7 +1178,9 @@ function sayfaCiz(){
     let ic = '';
     if (pers) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><span class="tlsec" data-tid="${esc(t.id)}"></span><span class="x-kap giris"><input class="ara" data-ara="${esc(t.id)}" data-bos="" placeholder="Personel ara…"><span class="fx" title="Aramayı temizle">✕</span></span>${t.satirGrup ? `<button class="btn" data-hepsi="${esc(t.id)}">Tümünü aç / kapat</button>` : ''}</div>`;
     if (t.lokSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">Lokasyon</label>${xSel(`<select class="sec" data-loksec="${esc(t.lokSec)}" data-bos="OSMANİYE">${KOPUK_IL.concat(t.lokHepsi ? ['HEPSİ'] : []).map(l => `<option${l === kopukLok(t.lokSec, t.lokHepsi) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`, kopukLok(t.lokSec, t.lokHepsi) !== 'OSMANİYE')}</div>`;
+    if (t.aramaSec) ic += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label class="durum">${esc(t.aramaSec.etiket)}</label><span data-aramasec="${esc(t.id)}"></span></div>`;
     ic += t.kaydir ? `<div class="tablo-kaydir" data-satir="${t.kaydir}">${tabloHtml(t, true)}</div>` : tabloHtml(t, true);
+    if (t.altNot) ic += `<div class="durum" style="margin-top:6px">${esc(t.altNot)}</div>`;
     if (t.grafik){ grafikler.push(t); ic += `<div class="grafik-kutu" data-grafik="${esc(t.id)}"><div class="cipler"></div><div class="tur-grup"></div><div class="grafik-alan"><canvas></canvas></div></div>`; }
     return kartHtml(t.id, t.baslik, ic, kartKapaliMi(t.id, !!t.personel), pers ? 'Takım lideri ve isimle süzülebilir' : '');
   };
@@ -1146,6 +1197,7 @@ function sayfaCiz(){
   kartlariBagla(el);
   secimBagla(el);
   personelSuzBagla(el, B);
+  B.filter(b => b.aramaSec).forEach(b => { const s = el.querySelector(`[data-aramasec="${b.id}"]`); if (s) aramaliSecim(s, b.aramaSec.secenekler, LR.sec[b.aramaSec.ad] || '', d => { LR.sec[b.aramaSec.ad] = d; sayfaCiz(); }, b.aramaSec.bosAd, ''); });
   grafikler.forEach(t => grafikKur(el.querySelector(`[data-grafik="${t.id}"]`), t));
   grafikSecler.forEach(b => {   // gösterge seçimli grafik: seçilen tablonun verisi çizilir
     const kutu = el.querySelector(`[data-grafik="${b.id}"]`), sel = el.querySelector(`[data-grafiksec="${b.id}"]`);
@@ -1550,9 +1602,11 @@ function yuklemeCiz(el){
       <div class="yukle-kutu"><h3>Çağrı Kalitesi (Değerlendirme Listesi)</h3><div class="aciklama">Personel Karnesi › Çağrı Kalitesi'nde (Rapor Yükle) yüklenir. Aynı yükleme bütün lokasyonların değerlendirmelerini havuzun KALİTE DEĞERLENDİRME sekmesine de yazar (CallID + değerlendiren zaten varsa atlanır). İkinci kez yüklemeye gerek yok.</div>
         <button class="btn" data-git="karne|kalitedeg">Çağrı Kalitesi sayfasını aç</button></div>
     </div><input type="file" id="ykDosya" accept=".xlsx,.xls" style="display:none">`, false) +
-    kartHtml('kadro', 'Lokasyon kadro sayıları', `<div class="aciklama durum" style="margin-bottom:8px">Çağrı sayfasındaki "PERSONEL SAYISI". Yeni alım olunca buradan değiştirin. Osmaniye VARDİYA'dan otomatik hesaplanır (haftanın Pazartesi'sinde kadroda olanlar + ek kadro).</div>
+    kartHtml('kadro', 'Kadro sayıları ve KKO hedefi', `<div class="aciklama durum" style="margin-bottom:8px">Çağrı sayfasındaki "PERSONEL SAYISI". Yeni alım olunca buradan değiştirin. Osmaniye VARDİYA'dan otomatik hesaplanır (haftanın Pazartesi'sinde kadroda olanlar + ek kadro).</div>
       ${kadro}<label class="durum" style="display:inline-flex;gap:6px;align-items:center;margin-right:12px">Osmaniye ek kadro (grup yöneticisi) <input class="ara" style="min-width:0;width:80px" type="number" min="0" data-kadro="__OSM" value="${esc(V.ayar['OSMANİYE EK KADRO'] == null ? '' : V.ayar['OSMANİYE EK KADRO'])}"></label>
-      <button class="btn ana" id="kadroKaydet">Kaydet</button> <span class="durum" id="kadroDurum"></span>`, false);
+      <div class="aciklama durum" style="margin:12px 0 8px">KKO dinleme hedefi (takım lideri, kişi başı, aylık) ve dinlenmek için ay içinde gereken en az çalışma günü.</div>
+      ${KKO_DIL.map(d => `<label class="durum" style="display:inline-flex;gap:6px;align-items:center;margin-right:12px">${esc(d)} <input class="ara" style="min-width:0;width:70px" type="number" min="0" data-kadro="__AYAR" data-ayarad="KKO Hedef ${esc(d)}" value="${kkoHedef(d)}"></label>`).join('')}<label class="durum" style="display:inline-flex;gap:6px;align-items:center;margin-right:12px">En az çalışma günü <input class="ara" style="min-width:0;width:70px" type="number" min="0" data-kadro="__AYAR" data-ayarad="KKO En Az Çalışma Günü" value="${kkoMinGun()}"></label>
+      <div style="margin-top:8px"><button class="btn ana" id="kadroKaydet">Kaydet</button> <span class="durum" id="kadroDurum"></span></div>`, false);
   kartlariBagla(el);
   document.getElementById('ykYenile').onclick = () => veriYukle();   // 22.12.2026: köpük / kalite başka programdan yüklenince
   aramaliSecim(document.getElementById('ykLok'), KUYRUK_LOKLAR.map(l => ({ deger:l, ad:l })), YK.lok, d => { YK.lok = d; yuklemeCiz(el); }, 'Lokasyon seçin');
@@ -1746,7 +1800,7 @@ async function kadroKaydet(){
     if (!sek.some(s => s.title === SEKME.ayar)) await gYaz(HAVUZ_ID, ':batchUpdate', { requests:[{ addSheet:{ properties:{ title: SEKME.ayar } } }] });
     const [mev] = await topluOku(HAVUZ_ID, [`'${SEKME.ayar}'!A1:B200`]);
     const satir = (mev && mev.length ? mev : [['Ayar', 'Değer']]).map(r => [r[0] == null ? '' : r[0], r[1] == null ? '' : r[1]]);
-    document.querySelectorAll('[data-kadro]').forEach(i => { const ad = i.dataset.kadro === '__OSM' ? 'Osmaniye Ek Kadro' : 'Kadro ' + i.dataset.kadro;
+    document.querySelectorAll('[data-kadro]').forEach(i => { const ad = i.dataset.ayarad || (i.dataset.kadro === '__OSM' ? 'Osmaniye Ek Kadro' : 'Kadro ' + i.dataset.kadro);
       const j = satir.findIndex(r => buyuk(r[0]) === buyuk(ad)); const v = i.value === '' ? '' : +i.value; if (j >= 0) satir[j][1] = v; else satir.push([ad, v]); });
     await gYaz(HAVUZ_ID, `/values/${encodeURIComponent(`'${SEKME.ayar}'!A1:B${satir.length}`)}?valueInputOption=RAW`, { values: satir }, 'PUT');
     satir.slice(1).forEach(r => { if (r[0]) LR.veri.ayar[buyuk(r[0])] = r[1]; });
