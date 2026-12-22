@@ -643,7 +643,7 @@ function raporCagri(HS){
   // Sütun sırası (22.12.2026): Personel, Sicil, Takım Lideri, Grup; ekranda personel sütunu ve başlıklar dondurulmuş, 23 satırlık kaydırmalı kutu
   const kol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'},{ad:'GRUP',t:'metin'}];
   HS.forEach(h => { kol.push({ad:'İŞ GÜNÜ',t:'int'},{ad:'TOPLAM ÇAĞRI',t:'int'},{ad:'ORT ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'}); h.gunler.forEach(g => kol.push({ ad: GUN_KISA[(gunDate(g).getDay() + 6) % 7] + ' ' + g.slice(8) + '.' + g.slice(5, 7), t:'int', gizli:true, ekran:false })); });
-  const pt = tablo({ id:'perCagri', baslik:'OSMANİYE PERSONEL ÇAĞRI', kol, ust: haftaUst(HS, 4, 11), filtre:true, sutunGrup:true, personel:true, adKol:0, kaydir:23 });
+  const pt = tablo({ id:'perCagri', baslik:'OSMANİYE PERSONEL ÇAĞRI', kol, ust: haftaUst(HS, 4, 11), filtre:true, sutunGrup:true, personel:true, adKol:0, kaydir:23, siralanir:true });
   PL.forEach(p => {
     const h = [ C(p.ad), C(+p.sicil || p.sicil), C(p.takim), C(p.grup) ];
     HS.forEach((w, i) => { const t = pTopla(w.gunler, x => x.sicil === p.sicil), b = 4 + i * 11; const S = `${RNG('p','sicil')},@c(1)`;
@@ -986,7 +986,8 @@ function tabloHtml(t, baslikYok){
   const gorunen = t.kol.map((k, i) => i).filter(i => t.kol[i].ekran !== false);
   let ust = '';
   if (t.ust){ let j = 0; ust = '<tr>' + t.ust.map(u => { const cols = []; for (let k = 0; k < u.span; k++) cols.push(j + k); j += u.span; const n = cols.filter(i => t.kol[i].ekran !== false).length; return n ? `<th colspan="${n}">${esc(u.ad)}</th>` : ''; }).join('') + '</tr>'; }
-  const bas = '<tr class="kolbas">' + gorunen.map(i => `<th>${esc(t.kol[i].ad)}${t.kol[i].basV ? '<br><span style="font-weight:400;color:#6B7280">' + esc(t.kol[i].basV) + '</span>' : ''}</th>`).join('') + '</tr>';
+  const sir = t.siralanir ? ((LR.sirala || {})[t.id] || {}) : null;
+  const bas = '<tr class="kolbas">' + gorunen.map(i => `<th${sir ? ` data-sk="${i}" title="Sıralamak için basın" style="cursor:pointer;user-select:none"` : ''}>${esc(t.kol[i].ad)}${sir ? `<span class="sir-ok">${sir.k === i ? (sir.y > 0 ? ' ▲' : ' ▼') : ' <span style="opacity:.35">↕</span>'}</span>` : ''}${t.kol[i].basV ? '<br><span style="font-weight:400;color:#6B7280">' + esc(t.kol[i].basV) + '</span>' : ''}</th>`).join('') + '</tr>';
   const isi = t.isi ? isiOlcek(t) : null;
   const govde = t.satirlar.map((s, si) => {
     const cls = [s.tur === 'toplam' ? 'toplam' : '', s.tur === 'tl' ? 'tl' : ''].filter(Boolean).join(' ');
@@ -1090,7 +1091,29 @@ function sayfaCiz(){
     sel.onchange = () => { (LR.grafikSecim = LR.grafikSecim || {})[b.id] = +sel.value; ciz(); };
     ciz();
   });
+  siralamaBagla(el, B);
   kaydirAyarla(el);
+}
+// Başlığa basınca sıralama (22.12.2026, Karne › Çağrı Kalitesi'ndeki gibi): rakamda önce büyükten küçüğe, yazıda önce A–Z;
+// aynı başlığa tekrar basınca tersi. Boş hücreler hep sonda; toplam satırları yerinde kalır. Seçim sayfa yenilenene kadar hatırlanır.
+function siralamaBagla(el, B){
+  const tum = []; B.forEach(b => b.tip === 'yan' ? tum.push(...b.bloklar) : b.tip === 'tablo' && tum.push(b));
+  tum.filter(t => t.siralanir).forEach(t => {
+    const tb = el.querySelector(`table[data-tid="${t.id}"]`); if (!tb) return;
+    const S = (LR.sirala = LR.sirala || {});
+    const uygula = () => { const z = S[t.id]; if (!z || z.k == null) return;
+      const deger = tr => { const c = t.satirlar[+tr.dataset.si].h[z.k]; return c ? c.v : null; };
+      const sat = [...tb.querySelectorAll('tr[data-si]')].filter(tr => t.satirlar[+tr.dataset.si].tur !== 'toplam');
+      sat.sort((a, b) => { const x = deger(a), y = deger(b), bx = x == null || x === '', by = y == null || y === '';
+        if (bx || by) return bx === by ? 0 : bx ? 1 : -1;
+        return z.y * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr')); });
+      const son = tb.querySelector('tr.toplam'); sat.forEach(tr => son ? son.parentNode.insertBefore(tr, son) : tr.parentNode.appendChild(tr));
+      tb.querySelectorAll('th[data-sk]').forEach(th => { th.querySelector('.sir-ok').innerHTML = +th.dataset.sk === z.k ? (z.y > 0 ? ' ▲' : ' ▼') : ' <span style="opacity:.35">↕</span>'; }); };
+    tb.querySelectorAll('th[data-sk]').forEach(th => th.onclick = () => { const k = +th.dataset.sk, o = S[t.id];
+      const yazi = ['metin', 'tarih'].includes(t.kol[k].t);
+      S[t.id] = o && o.k === k ? { k, y: -o.y } : { k, y: yazi ? 1 : -1 }; uygula(); });
+    uygula();
+  });
 }
 function grafikSecIdx(b){ const i = (LR.grafikSecim || {})[b.id]; return i != null && i < b.tablolar.length ? i : (b.varsayilan || 0); }
 // Kaydırmalı tablolar: başlık satırlarının üst konumları ve kutunun yüksekliği (başlıklar + n veri satırı) ölçülerek ayarlanır.
