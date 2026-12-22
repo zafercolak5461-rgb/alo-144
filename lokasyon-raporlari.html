@@ -1347,7 +1347,7 @@ function yuklemeCiz(el){
   if (!LR.veri){ el.innerHTML = '<div class="bos">Veriler okunuyor…</div>'; return; }
   const V = LR.veri;
   const kadro = V.lokasyonlar.filter(l => anahtar(l) !== 'OSMANIYE').map(l => `<label class="durum" style="display:inline-flex;gap:6px;align-items:center;margin-right:12px">${esc(l)} <input class="ara" style="min-width:0;width:80px" type="number" min="0" data-kadro="${esc(l)}" value="${esc(V.ayar['KADRO ' + l] == null ? '' : V.ayar['KADRO ' + l])}"></label>`).join('');
-  el.innerHTML = kartHtml('doluluk', 'Havuzdaki veriler (gün bazında)', dolulukHtml(), false, 'Yeşil: var · Kırmızı: iş günü eksik · Gri: hafta sonu / tatil, veri yok') +
+  el.innerHTML = kartHtml('doluluk', 'Havuzdaki veriler (gün bazında)', `<div style="margin-bottom:8px"><button class="btn" id="ykYenile" title="Başka programdan yüklenen köpük / kalite dahil, tabloları yeniden oku">↻ Verileri yenile</button></div>` + dolulukHtml(), false, 'Yeşil: var · Kırmızı: iş günü eksik · Gri: hafta sonu / tatil, veri yok') +
     kartHtml('yuklekart', 'Rapor yükle', `<div class="yukle-grid">
       <div class="yukle-kutu"><h3>Çağrı Kuyruk Raporu (saatlik)</h3><div class="aciklama">Genel ALO 144 kuyruğu ve 4 lokasyon için ayrı ayrı çekilen saatlik rapor. Dosyada lokasyon yazmadığı için yüklerken seçin. Rapor haftanın Pazartesi'sinden başlamalı.</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span id="ykLok"></span><button class="btn" data-dosya="kuyruk">Dosya seç</button></div><div class="onizleme" id="ykKuyruk"></div></div>
@@ -1364,6 +1364,7 @@ function yuklemeCiz(el){
       ${kadro}<label class="durum" style="display:inline-flex;gap:6px;align-items:center;margin-right:12px">Osmaniye ek kadro (grup yöneticisi) <input class="ara" style="min-width:0;width:80px" type="number" min="0" data-kadro="__OSM" value="${esc(V.ayar['OSMANİYE EK KADRO'] == null ? '' : V.ayar['OSMANİYE EK KADRO'])}"></label>
       <button class="btn ana" id="kadroKaydet">Kaydet</button> <span class="durum" id="kadroDurum"></span>`, false);
   kartlariBagla(el);
+  document.getElementById('ykYenile').onclick = () => veriYukle();   // 22.12.2026: köpük / kalite başka programdan yüklenince
   aramaliSecim(document.getElementById('ykLok'), KUYRUK_LOKLAR.map(l => ({ deger:l, ad:l })), YK.lok, d => { YK.lok = d; yuklemeCiz(el); }, 'Lokasyon seçin');
   const inp = document.getElementById('ykDosya'); let tur = '';
   el.querySelectorAll('[data-dosya]').forEach(b => b.onclick = () => { if (b.dataset.dosya === 'kuyruk' && !YK.lok){ alert('Önce lokasyonu seçin.'); return; } tur = b.dataset.dosya; inp.value = ''; inp.click(); });
