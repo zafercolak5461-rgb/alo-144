@@ -720,9 +720,9 @@ function raporCagri(HS){
     });
     pt.satirlar.push({ h, takim: p.takim, sicil: p.sicil });
   });
-  // En'ler (HESAP sayfasındaki anahtarlar: yalnız Asistan ve haftanın tam iş günü çalışanları)
+  // En'ler (HESAP sayfasındaki anahtarlar: yalnız Asistan; 23.12.2026: iş günü şartı yok, dönemde çağrı alan herkes)
   pt.hesap = [];
-  HS.forEach((w, i) => { const b = 4 + i * 11, uy = `AND(@c(3)="Asistan",@c(${b})=MAXIFS(@col(${b}),@col(3),"Asistan"),@c(${b})>0)`;
+  HS.forEach((w, i) => { const b = 4 + i * 11, uy = `AND(@c(3)="Asistan",@c(${b})>0,@c(${b+1})>0)`;
     pt.hesap.push({ ad:`cok${i}`, f:`IF(${uy},@c(${b+1})+ROW()/1000000,"")` }, { ad:`az${i}`, f:`IF(${uy},@c(${b+1})+ROW()/1000000,"")` },
                   { ad:`ay${i}`, f:`IF(${uy},@c(${b+3})+ROW()/1000000,"")` }, { ad:`ad${i}`, f:`IF(${uy},@c(${b+3})+ROW()/1000000,"")` }); });
   // Eşitlikte Excel'deki gibi (anahtar = değer + satır/1.000.000): büyükten sıralamada alttaki satır, küçükten sıralamada üstteki satır önce
@@ -732,8 +732,8 @@ function raporCagri(HS){
   const enT = enler.map(([bas, k, fn, sir]) => {
     const kol = [{ad:'SIRA',t:'int'}]; HS.forEach(() => kol.push({ad:'PERSONEL',t:'metin'},{ad:'İG',t:'int'},{ad:'ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'}));
     const t = tablo({ id:'en' + k, baslik: bas, kol, ust: haftaUst(HS, 1, 4) });
-    const lists = HS.map(w => { const ad = PL.map(p => Object.assign({ p }, pTopla(w.gunler, x => x.sicil === p.sicil))).filter(x => x.p.grup === 'Asistan' && x.ig > 0);
-      const mx = Math.max(0, ...ad.map(x => x.ig)); return ad.filter(x => x.ig === mx).sort(sir); });
+    const lists = HS.map(w => { const ad = PL.map(p => Object.assign({ p }, pTopla(w.gunler, x => x.sicil === p.sicil))).filter(x => x.p.grup === 'Asistan' && x.ig > 0 && x.gelen > 0);
+      return ad.sort(sir); });
     for (let r = 0; r < 10; r++){
       const h = [ C(r + 1) ];
       HS.forEach((w, i) => { const x = lists[i][r]; const key = `${fn}(@hcol(perCagri,${k}${i}),@c(0))`, m = `MATCH(${key},@hcol(perCagri,${k}${i}),0)`, b = 4 + i * 11;
