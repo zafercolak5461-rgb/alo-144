@@ -1207,11 +1207,14 @@ function takvimSecim(el, { tur, deger, yazi, aralik, varsayilan, degisti, sifirl
 function haftaSeciciCiz(){
   const gs = document.getElementById('haftaBasGun');
   gs.innerHTML = ['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'].map((a, i) => `<option value="${i}"${i === LR.haftaBasGun ? ' selected' : ''}>${a}</option>`).join('');
-  gs.onchange = () => {   // seçili aralık korunur: eski haftaların ilk / son günlerini içeren yeni haftalar
-    const eskiBas = LR.aralik.bas, eskiBit = LR.aralik.bit ? gunEkle(LR.aralik.bit, 6) : null;
+  gs.onchange = () => {   // seçili aralık korunur: kullanıcının seçtiği ilk / son günü içeren yeni haftalar.
+    // Hesap hep son elle seçilen aralıktan yapılır (23.12.2026); yoksa gün her değiştiğinde aralık başa doğru uzuyordu.
+    const A = LR.aralik, E = LR.aralikEsas;
+    if (!E || E.bas !== A.bas || E.bit !== A.bit) LR.aralikEsas = { ilk: A.bas, son: A.bit ? gunEkle(A.bit, 6) : null };
+    const { ilk, son } = LR.aralikEsas;
     LR.haftaBasGun = +gs.value;
-    LR.aralik = { bas: eskiBas ? haftaBasi(eskiBas) : null, bit: eskiBit ? haftaBasi(eskiBit) : null };
-    haftalariKur(); sayfaCiz();
+    LR.aralik = { bas: ilk ? haftaBasi(ilk) : null, bit: son ? haftaBasi(son) : null };
+    haftalariKur(); LR.aralikEsas = { ilk, son, bas: LR.aralik.bas, bit: LR.aralik.bit }; sayfaCiz();
   };
   document.getElementById('haftaBasGunKap').classList.toggle('secili', LR.haftaBasGun !== 0);
   document.getElementById('haftaBasGunX').onclick = e => { e.preventDefault(); e.stopPropagation(); gs.value = '0'; gs.dispatchEvent(new Event('change')); };
