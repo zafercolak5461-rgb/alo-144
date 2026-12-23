@@ -842,7 +842,7 @@ function raporAnket(HS){
   ort.tcolTumu = true;
   B.push(ort);
   const G = haftaGunList(HS), n = HS.length;
-  const pt = tablo({ id:'perAnket', baslik:`PERSONEL — ${HS[0].ad.split('-')[0]}…${HS[n-1].ad} (AY TOPLAMI)`, kol:[{ad:'TAKIM LİDERİ',t:'metin'},{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'}].concat(ANKET_KOL), filtre:true, personel:true });
+  const pt = tablo({ id:'perAnket', baslik:`PERSONEL — ${HS[0].ad.split('-')[0]}…${HS[n-1].ad} (AY TOPLAMI)`, kol:[{ad:'TAKIM LİDERİ',t:'metin'},{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'}].concat(ANKET_KOL), filtre:true, personel:true, siralanir:true });
   personeller(G).forEach(p => { const x = pTopla(G, y => y.sicil === p.sicil); pt.satirlar.push({ h:[ C(p.takim), C(p.ad), C(+p.sicil || p.sicil) ].concat(anketHucreleri(x, `${RNG('p','sicil')},@c(2)`, hAr('p', 0, n - 1), 3)), takim:p.takim, sicil:p.sicil }); });
   B.push(pt);
   return B;
