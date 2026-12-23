@@ -108,6 +108,23 @@ select.sec{ border:1px solid var(--cerceve); border-radius:8px; padding:6px 8px;
 .aramali .liste .oge{ padding:6px 8px; border-radius:6px; cursor:pointer; font-size:13px; }
 .aramali .liste .oge:hover{ background:var(--hover); }
 .aramali .liste .oge.secili{ background:var(--secili); font-weight:600; }
+/* Hafta / ay takvimi (23.12.2026) */
+.aramali .liste.takvim{ width:300px; min-width:0; max-height:none; overflow:visible; padding:10px; }
+.takvim button{ font-family:inherit; color:var(--text); background:none; border:0; padding:0; cursor:pointer; }
+.takvim .tk-ust{ display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-size:13.5px; font-weight:700; }
+.takvim .tk-ust button{ width:32px; height:30px; border:1px solid var(--cerceve); border-radius:7px; font-size:12px; }
+.takvim .tk-ust button:hover:not(:disabled){ background:var(--hover); }
+.takvim button:disabled{ opacity:.35; cursor:default; }
+.takvim .tk-gun, .takvim .tk-hafta{ display:grid; grid-template-columns:repeat(7,1fr); width:100%; text-align:center; }
+.takvim .tk-gun{ font-size:11.5px; font-weight:600; color:var(--dim2); padding-bottom:4px; }
+.takvim .tk-hafta{ font-size:13px; line-height:32px; border-radius:7px; margin-bottom:2px; }
+.takvim .tk-hafta .dis{ color:#9CA3AF; }
+.takvim .tk-aylar{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.takvim .tk-ay{ font-size:13px; line-height:38px; border-radius:7px; }
+.takvim .sec-oge:hover:not(:disabled){ background:var(--hover); box-shadow:inset 0 0 0 1px var(--accent); }
+.takvim .sec-oge.arada{ background:#DBE5FA; }
+.takvim .sec-oge.secili, .takvim .sec-oge.secili:hover{ background:var(--accent); color:#fff; font-weight:600; }
+.takvim .sec-oge.secili .dis{ color:#C7D2EE; }
 
 /* Grafik (panel standardı: çipler + Çubuk/Çizgi/Pasta/Halka) */
 .grafik-kutu{ margin-top:8px; }
@@ -1148,6 +1165,44 @@ function aramaliSecim(el, secenekler, deger, degisti, bosAd, bos){
   kutu.querySelectorAll('.oge').forEach(o => o.onclick = e => { e.stopPropagation(); kutu.classList.remove('acik'); degisti(o.dataset.d); });
 }
 document.addEventListener('click', () => document.querySelectorAll('.aramali.acik').forEach(x => x.classList.remove('acik')));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.aramali.acik').forEach(x => x.classList.remove('acik')); });
+
+// Hafta / ay seçimi takvimi (23.12.2026). tur 'hafta': satırlar şeritteki hafta başı gününden başlar, güne basınca içinde bulunduğu hafta seçilir.
+// tur 'ay': yılın 12 ayı kutucuk. aralik = seçili başlangıç / bitiş (arası renkli). Verisi olmayan hafta / ay seçilemez.
+function takvimSecim(el, { tur, deger, yazi, aralik, varsayilan, degisti, sifirla }){
+  const hafta = tur === 'hafta', gecerli = hafta ? LR.haftalar.map(h => h.bas) : ayListesi();
+  el.classList.add('x-kap'); el.classList.toggle('secili', deger !== varsayilan);
+  el.innerHTML = `<div class="aramali"><button class="btn" type="button">${esc(yazi)} ▾</button><div class="liste takvim"></div></div><span class="fx" title="Filtreyi kaldır">✕</span>`;
+  el.querySelector('.fx').onclick = e => { e.preventDefault(); e.stopPropagation(); sifirla(); };
+  const kutu = el.firstChild, liste = kutu.querySelector('.takvim');
+  if (!gecerli.length) return;
+  const H = LR.haftalar, secili = hafta && H.find(h => h.bas === deger);
+  // Gezinme sınırı: hafta takviminde ilk haftanın son gününün ayı … son haftanın ilk gününün ayı; ay takviminde ilk … son yıl
+  const ilk = hafta ? H[0].bit.slice(0, 7) : gecerli[0].slice(0, 4), son = hafta ? H[H.length - 1].bas.slice(0, 7) : gecerli[gecerli.length - 1].slice(0, 4);
+  const acilis = () => { const g = hafta ? (secili ? secili.ay : son) : String(deger || son).slice(0, 4); return g < ilk ? ilk : g > son ? son : g; };
+  const kaydir = (g, n) => { if (!hafta) return String(+g + n); const d = gunDate(g + '-01'); d.setMonth(d.getMonth() + n); return gunAnahtar(d).slice(0, 7); };
+  const oge = (d, sinif, ic, ipucu) => `<button type="button" class="${sinif} sec-oge${d === aralik.bas || d === aralik.bit ? ' secili' : d > aralik.bas && d < aralik.bit ? ' arada' : ''}" data-d="${d}"${ipucu ? ` title="${esc(ipucu)}"` : ''}${gecerli.includes(d) ? '' : ' disabled'}>${ic}</button>`;
+  let gosterilen;
+  const ciz = () => {
+    let ic = '';
+    if (hafta){
+      const G = ['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'];
+      ic = `<div class="tk-gun">${G.map((_, i) => `<span>${G[(i + LR.haftaBasGun) % 7]}</span>`).join('')}</div>`;
+      const gunler = ayGunleri(gosterilen), sonGun = gunler[gunler.length - 1];
+      for (let b = haftaBasi(gunler[0]); b <= sonGun; b = gunEkle(b, 7)){
+        const h = H.find(x => x.bas === b);
+        ic += oge(b, 'tk-hafta', haftaGunleri(b).map(g => `<span${g.slice(0, 7) === gosterilen ? '' : ' class="dis"'}>${+g.slice(8)}</span>`).join(''), h ? haftaEtiket(h) : '');
+      }
+    } else ic = `<div class="tk-aylar">${AYLAR.map((a, i) => oge(`${gosterilen}-${String(i + 1).padStart(2, '0')}`, 'tk-ay', esc(a))).join('')}</div>`;
+    liste.innerHTML = `<div class="tk-ust"><button type="button" data-yon="-1" aria-label="Önceki"${gosterilen <= ilk ? ' disabled' : ''}>◀</button><span>${esc(hafta ? ayAdi(gosterilen) : gosterilen)}</span><button type="button" data-yon="1" aria-label="Sonraki"${gosterilen >= son ? ' disabled' : ''}>▶</button></div>${ic}`;
+    liste.querySelectorAll('[data-yon]').forEach(b => b.onclick = () => { gosterilen = kaydir(gosterilen, +b.dataset.yon); ciz(); });
+    liste.querySelectorAll('.sec-oge').forEach(b => b.onclick = () => { kutu.classList.remove('acik'); degisti(b.dataset.d); });
+  };
+  liste.onclick = e => e.stopPropagation();
+  kutu.querySelector('button').onclick = e => { e.stopPropagation();
+    document.querySelectorAll('.aramali.acik').forEach(x => { if (x !== kutu) x.classList.remove('acik'); });
+    if (kutu.classList.toggle('acik')){ gosterilen = acilis(); ciz(); } };
+}
 
 function haftaSeciciCiz(){
   const gs = document.getElementById('haftaBasGun');
@@ -1165,21 +1220,22 @@ function haftaSeciciCiz(){
   document.getElementById('gorunumKap').classList.toggle('secili', LR.gorunum !== 'hafta');
   document.getElementById('gorunumX').onclick = e => { e.preventDefault(); e.stopPropagation(); gv.value = 'hafta'; gv.dispatchEvent(new Event('change')); };
   if (LR.gorunum === 'ay'){   // Ay görünümü: başlangıç / bitiş ayı
-    ayAralikDuzelt(); const L = ayListesi(), A = LR.ayAralik, sa = L.slice().reverse().map(a => ({ deger: a, ad: ayAdi(a) })), son = L[L.length - 1];
-    aramaliSecim(document.getElementById('haftaBasSec'), sa, A.bas, d => { A.bas = d; if (A.bit < d) A.bit = d; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }, null, son);
-    aramaliSecim(document.getElementById('haftaBitSec'), sa, A.bit, d => { A.bit = d; if (A.bas > d) A.bas = d; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }, null, son);
-    ['haftaBasSec', 'haftaBitSec'].forEach(id => { const x = document.getElementById(id).querySelector('.fx'); if (x) x.onclick = e => { e.preventDefault(); e.stopPropagation(); LR.ayAralik = { bas:null, bit:null }; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }; });
+    ayAralikDuzelt(); const L = ayListesi(), A = LR.ayAralik, son = L[L.length - 1];
+    const ciz = () => { LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); };
+    const ortak = { tur:'ay', aralik:A, varsayilan:son, sifirla: () => { LR.ayAralik = { bas:null, bit:null }; ciz(); } };
+    takvimSecim(document.getElementById('haftaBasSec'), { ...ortak, deger:A.bas, yazi: A.bas ? ayAdi(A.bas) : '', degisti: d => { A.bas = d; if (A.bit < d) A.bit = d; ciz(); } });
+    takvimSecim(document.getElementById('haftaBitSec'), { ...ortak, deger:A.bit, yazi: A.bit ? ayAdi(A.bit) : '', degisti: d => { A.bit = d; if (A.bas > d) A.bas = d; ciz(); } });
     const D = aralikHaftalari(), sd = D[D.length - 1], cok = A.bas !== A.bit;
     document.getElementById('haftaBilgi').innerHTML = D.length ? `${gunTR(D[0].bas)} – ${gunTR(sd.bit)} · ${cok ? D.length + ' ay' : D.length + ' hafta (ayın içinde)'}${sd.devam ? '<span class="devam">devam ediyor</span>' : ''}` : '';
     return;
   }
-  const s = LR.haftalar.slice().reverse().map(h => ({ deger: h.bas, ad: `${haftaEtiket(h)} · ${ayAdi(h.ay)}` }));
   // ✕: aralık varsayılana döner (bitiş = son hafta, başlangıç = onun ayının ilk haftası)
   const vars = (() => { const a = LR.aralik; LR.aralik = { bas:null, bit:null }; aralikDuzelt(); const v = Object.assign({}, LR.aralik); LR.aralik = a; LR.secili = a.bit; return v; })();
-  const sifirla = () => { LR.aralik = { bas:null, bit:null }; aralikDuzelt(); LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); };
-  aramaliSecim(document.getElementById('haftaBasSec'), s, LR.aralik.bas, d => { LR.aralik.bas = d; if (LR.aralik.bit < d) LR.aralik.bit = d; LR.secili = LR.aralik.bit; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }, null, vars.bas);
-  aramaliSecim(document.getElementById('haftaBitSec'), s, LR.aralik.bit, d => { LR.aralik.bit = d; if (LR.aralik.bas > d) LR.aralik.bas = d; LR.secili = LR.aralik.bit; LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); }, null, vars.bit);
-  ['haftaBasSec', 'haftaBitSec'].forEach(id => { const x = document.getElementById(id).querySelector('.fx'); if (x) x.onclick = e => { e.preventDefault(); e.stopPropagation(); sifirla(); }; });
+  const ciz = () => { LR.sec.hafta = null; haftaSeciciCiz(); sayfaCiz(); };
+  const yazi = b => { const h = LR.haftalar.find(x => x.bas === b); return h ? `${haftaEtiket(h)} · ${ayAdi(h.ay)}` : ''; };
+  const ortak = { tur:'hafta', aralik:LR.aralik, sifirla: () => { LR.aralik = { bas:null, bit:null }; aralikDuzelt(); ciz(); } };
+  takvimSecim(document.getElementById('haftaBasSec'), { ...ortak, deger:LR.aralik.bas, varsayilan:vars.bas, yazi:yazi(LR.aralik.bas), degisti: d => { LR.aralik.bas = d; if (LR.aralik.bit < d) LR.aralik.bit = d; LR.secili = LR.aralik.bit; ciz(); } });
+  takvimSecim(document.getElementById('haftaBitSec'), { ...ortak, deger:LR.aralik.bit, varsayilan:vars.bit, yazi:yazi(LR.aralik.bit), degisti: d => { LR.aralik.bit = d; if (LR.aralik.bas > d) LR.aralik.bas = d; LR.secili = LR.aralik.bit; ciz(); } });
   const HS = aralikHaftalari(), son = HS[HS.length - 1];
   document.getElementById('haftaBilgi').innerHTML = HS.length ? `${gunTR(HS[0].bas)} – ${gunTR(son.bit)} · ${HS.length} hafta${son.devam ? '<span class="devam">devam ediyor</span>' : ''}` : '';
 }
