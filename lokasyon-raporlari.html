@@ -221,6 +221,7 @@ const HAVUZ_ID  = '1zVGmiDojsJwB3fwpWdc8qr2Jk8IBo0PNvvBUUINkPCk';   // OPERASYON
 const ARSIV_ID  = '1IIVfbBzmfKjRh1n1cC-z1sksPKZ237447xghPR3pSRE';   // GÜNLÜK VERİ ARŞİVİ (yıl sekmeleri: 2026, 2027…)
 const KOPUK_ID  = '1c_UbNhrzunhYFkGfXEyMTvvfDhT3a1hkoLdJXy9tl1w';   // KÖPÜK TALEP DAĞILIMI
 const VARDIYA_ID = '1OxOBP7oodSFx7LuRvOmBlmHZx7xWDi32BL_5OZChmQQ';  // VARDİYA (ay sekmeleri: ARALIK-2026…)
+const YOKLAMA_ID = '1QqUxdK_A2uTjXCwd9BKkf4SKTxlXsJgxpVhZXIvB010';  // YOKLAMA (GÖREVLER: Görev | Rapor Grubu)
 const SEKME = { kuyruk:'KUYRUK SAATLİK', anket:'ANKET', gb:'GERİ BİLDİRİM', tutanak:'TUTANAK DEVİR', kalite:'KALİTE DEĞERLENDİRME', ayar:'AYARLAR', kilit:'KİLİT' };
 const KOPUK_IL = ['OSMANİYE', 'AYDIN', 'AFYON', 'GAZİANTEP'];         // köpük dosyasındaki il sekmeleri
 const AYLAR = ['OCAK','ŞUBAT','MART','NİSAN','MAYIS','HAZİRAN','TEMMUZ','AĞUSTOS','EYLÜL','EKİM','KASIM','ARALIK'];
@@ -361,12 +362,14 @@ async function veriYukle(){
     const aylar = []; if (ilkGun){ let g = ilkGun.slice(0, 8) + '01'; const son = gunEkle(sonGun || ilkGun, 7); while (g <= son){ aylar.push(vardiyaSekmesi(g)); const d = gunDate(g); d.setMonth(d.getMonth() + 1); g = gunAnahtar(d); } }
     const vardiyaAd = new Set(vardiyaSek.map(s => s.title));
     const vAylar = aylar.filter(a => vardiyaAd.has(a));
-    const [arsivler, kopukler, vardiyalar] = await Promise.all([
+    const [arsivler, kopukler, vardiyalar, gorevler] = await Promise.all([
       yillar.length ? topluOku(ARSIV_ID, yillar.map(y => `'${y}'!A2:M`), 'GÜNLÜK VERİ ARŞİVİ') : Promise.resolve([]),
       topluOku(KOPUK_ID, KOPUK_IL.map(i => `'${i}'!A1:Z`).concat([`'PERSONEL KÖPÜK'!A2:F`, `'PERSONEL'!A2:C`]), 'KÖPÜK TALEP DAĞILIMI'),
-      vAylar.length ? topluOku(VARDIYA_ID, vAylar.map(a => `'${a}'!A1:AI`), 'VARDİYA') : Promise.resolve([])
+      vAylar.length ? topluOku(VARDIYA_ID, vAylar.map(a => `'${a}'!A1:AI`), 'VARDİYA') : Promise.resolve([]),
+      // Görev adları (24.12.2026): YOKLAMA › GÖREVLER (Görev | Rapor Grubu) — ekranda/Excel'de rapor grubu kodu (Asistan, SM…) yerine görev yazılır
+      topluOku(YOKLAMA_ID, [`'GÖREVLER'!A2:B`], 'YOKLAMA').then(x => x[0] || []).catch(() => [])
     ]);
-    LR.veri = veriKur({ ayar, kuyruk, anketH, gbH, tutanakH, kaliteH, arsivler, kopukler, vardiyalar, vAylar, sonGun, ilkGun });
+    LR.veri = veriKur({ ayar, kuyruk, anketH, gbH, tutanakH, kaliteH, arsivler, kopukler, vardiyalar, vAylar, sonGun, ilkGun, gorevler });
     haftalariKur();
     durum('');
     document.getElementById('excelBtn').disabled = false;
@@ -380,6 +383,9 @@ async function veriYukle(){
 
 function veriKur(H){
   const V = { ayar: H.ayar, kuyruk: H.kuyruk, sonGun: H.sonGun, ilkGun: H.ilkGun };
+  // Rapor grubu kodu → görev adı (YOKLAMA › GÖREVLER); kod iç hesaplarda (ör. En'ler yalnız vatandaş temsilcileri), görev ekranda/Excel'de
+  V.gorevAd = new Map(); (H.gorevler || []).forEach(r => { if (r[0] && r[1]) V.gorevAd.set(anahtar(r[1]), buyuk(r[0])); });
+  V.gorev = kod => V.gorevAd.get(anahtar(kod)) || buyuk(kod);
   // --- VARDİYA: ay → sicil → { ad, takim, giris, gunler{gun:değer} } ; TL'ler = Takım sütununda adı geçen kişiler
   V.vardiya = {};
   V.tlAdlari = new Set();
@@ -411,7 +417,7 @@ function veriKur(H){
     const gun = gunAnahtar(r[0]), sicil = String(r[1] == null ? '' : r[1]).trim(); if (!gun || !sicil) return;
     if (H.ilkGun && gun < H.ilkGun) return;
     const ad = buyuk(r[2]), grup = String(r[4] || '').trim();
-    const k = V.kisi.get(sicil) || {}; V.kisi.set(sicil, { ad: ad || k.ad, grup: grup || k.grup || '' });
+    const k = V.kisi.get(sicil) || {}; V.kisi.set(sicil, { ad: ad || k.ad, kod: grup || k.kod || '', grup: grup ? V.gorev(grup) : (k.grup || '') });
     if (r[3]) V.isimSicil.set(anahtar(r[3]), sicil);
     if (ad) V.isimSicil.set(anahtar(ad), sicil);
     const x = satir(gun, sicil);
@@ -451,7 +457,7 @@ function veriKur(H){
   V.perListe = (H.kopukler[KOPUK_IL.length + 1] || []).filter(r => r[0]).map(r => ({ ad: buyuk(r[0]), sicil: String(r[1] == null ? '' : r[1]).trim(), il: buyuk(r[2]) }));
   V.P = P;
   V.pGun = new Map();   // gün → [satırlar]
-  P.forEach(x => { x.takim = V.takimOf(x.sicil, x.gun); const k = V.kisi.get(x.sicil) || {}; x.ad = k.ad || ''; x.grup = k.grup || ''; let l = V.pGun.get(x.gun); if (!l) V.pGun.set(x.gun, l = []); l.push(x); });
+  P.forEach(x => { x.takim = V.takimOf(x.sicil, x.gun); const k = V.kisi.get(x.sicil) || {}; x.ad = k.ad || ''; x.grup = k.grup || ''; x.kod = k.kod || ''; let l = V.pGun.get(x.gun); if (!l) V.pGun.set(x.gun, l = []); l.push(x); });
   // --- Tutanak devri
   // Sicili olmayan devir satırları da alınır (ayrılmış personel; 22.12.2026) — yeni tutanaklar yalnız sicille eşleşir
   V.tutanak = H.tutanakH.filter(r => r[0] || r[1]).map(r => ({ ad: buyuk(r[0]), sicil: String(r[1] == null ? '' : r[1]).trim(), devir: sayi(r[2]) }));
@@ -564,7 +570,7 @@ function pTopla(gunler, suz){
 // Dönemdeki Osmaniye personeli (çağrı/anket/köpük/geri bildirim satırı olan) — takım: dönemin son gününe göre
 function personeller(gunler){
   const V = LR.veri; const m = new Map();
-  gunler.forEach(g => (V.pGun.get(g) || []).forEach(x => { const p = m.get(x.sicil) || { sicil:x.sicil, ad:x.ad, grup:x.grup, takim:'' }; if (x.takim) p.takim = x.takim; m.set(x.sicil, p); }));
+  gunler.forEach(g => (V.pGun.get(g) || []).forEach(x => { const p = m.get(x.sicil) || { sicil:x.sicil, ad:x.ad, grup:x.grup, kod:x.kod, takim:'' }; if (x.takim) p.takim = x.takim; m.set(x.sicil, p); }));
   const son = gunler[gunler.length - 1];
   m.forEach(p => { const t = V.takimOf(p.sicil, son); if (t) p.takim = t; });
   return [...m.values()].filter(p => p.ad).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
@@ -709,7 +715,7 @@ function raporCagri(HS){
   // Osmaniye personel (iş günü, çağrı, ort, ACHT + gizli günlük sütunlar)
   const PL = personeller(haftaGunList(HS));
   // Sütun sırası (22.12.2026): Personel, Sicil, Takım Lideri, Grup; ekranda personel sütunu ve başlıklar dondurulmuş, 23 satırlık kaydırmalı kutu
-  const kol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'},{ad:'GRUP',t:'metin'}];
+  const kol = [{ad:'PERSONEL',t:'metin'},{ad:'SİCİL',t:'sicil'},{ad:'TAKIM LİDERİ',t:'metin'},{ad:'GÖREV',t:'metin'}];
   HS.forEach(h => { kol.push({ad:'İŞ GÜNÜ',t:'int'},{ad:'TOPLAM ÇAĞRI',t:'int'},{ad:'ORT ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'}); h.gunler.forEach(g => kol.push({ ad: GUN_KISA[(gunDate(g).getDay() + 6) % 7] + ' ' + g.slice(8) + '.' + g.slice(5, 7), t:'int', gizli:true, ekran:false })); });
   const pt = tablo({ id:'perCagri', baslik:'OSMANİYE PERSONEL ÇAĞRI', kol, ust: [{ ad:'', span:4 }].concat(HS.map(h => ({ ad: haftaEtiket(h), span: 4 + h.gunler.length }))), filtre:true, sutunGrup:true, personel:true, adKol:0, kaydir:23, siralanir:true });
   PL.forEach(p => {
@@ -722,7 +728,7 @@ function raporCagri(HS){
   });
   // En'ler (HESAP sayfasındaki anahtarlar: yalnız Asistan; 23.12.2026: iş günü şartı yok, dönemde çağrı alan herkes)
   pt.hesap = [];
-  HS.forEach((w, i) => { const b = 4 + i * 11, uy = `AND(@c(3)="Asistan",@c(${b})>0,@c(${b+1})>0)`;
+  HS.forEach((w, i) => { const b = 4 + i * 11, uy = `AND(@c(3)="${LR.veri.gorev('Asistan')}",@c(${b})>0,@c(${b+1})>0)`;
     pt.hesap.push({ ad:`cok${i}`, f:`IF(${uy},@c(${b+1})+ROW()/1000000,"")` }, { ad:`az${i}`, f:`IF(${uy},@c(${b+1})+ROW()/1000000,"")` },
                   { ad:`ay${i}`, f:`IF(${uy},@c(${b+3})+ROW()/1000000,"")` }, { ad:`ad${i}`, f:`IF(${uy},@c(${b+3})+ROW()/1000000,"")` }); });
   // Eşitlikte Excel'deki gibi (anahtar = değer + satır/1.000.000): büyükten sıralamada alttaki satır, küçükten sıralamada üstteki satır önce
@@ -732,7 +738,7 @@ function raporCagri(HS){
   const enT = enler.map(([bas, k, fn, sir]) => {
     const kol = [{ad:'SIRA',t:'int'}]; HS.forEach(() => kol.push({ad:'PERSONEL',t:'metin'},{ad:'İG',t:'int'},{ad:'ÇAĞRI',t:'int'},{ad:'ACHT',t:'dec'}));
     const t = tablo({ id:'en' + k, baslik: bas, kol, ust: haftaUst(HS, 1, 4) });
-    const lists = HS.map(w => { const ad = PL.map(p => Object.assign({ p }, pTopla(w.gunler, x => x.sicil === p.sicil))).filter(x => x.p.grup === 'Asistan' && x.ig > 0 && x.gelen > 0);
+    const lists = HS.map(w => { const ad = PL.map(p => Object.assign({ p }, pTopla(w.gunler, x => x.sicil === p.sicil))).filter(x => x.p.kod === 'Asistan' && x.ig > 0 && x.gelen > 0);
       return ad.sort(sir); });
     for (let r = 0; r < 10; r++){
       const h = [ C(r + 1) ];
@@ -1589,7 +1595,7 @@ async function excelUret(secimDisi){
   // ---- 2) Veri sekmeleri ve listeler
   const kaliteBas = [HS[0].bas, gunEkle(tutanakListe(son.bit).devirBit, 1)].sort()[0];
   const gunlerHS = haftaGunList(HS);
-  veriSayfasi(wb, VS.p, ['Tarih','Sicil','Personel','Takım Lideri','Grup','Çalıştı','Gelen Çağrı','AHT×Gelen','Köpük','S1 Skor','S1 Adet','S2 Skor','S2 Adet','Geri Bildirim'],
+  veriSayfasi(wb, VS.p, ['Tarih','Sicil','Personel','Takım Lideri','Görev','Çalıştı','Gelen Çağrı','AHT×Gelen','Köpük','S1 Skor','S1 Adet','S2 Skor','S2 Adet','Geri Bildirim'],
     gunlerHS.reduce((a, g) => a.concat((V.pGun.get(g) || []).map(x => [xlTarih(g), +x.sicil || x.sicil, x.ad, x.takim, x.grup, x.calisti, x.gelen, x.ahtW, x.kopuk, x.s1s, x.s1a, x.s2s, x.s2a, x.gb])), []), [0]);
   veriSayfasi(wb, VS.k, ['Lokasyon','Tarih','Saat','Gelen','Cevaplanan','Kaçan','ACHT','ACHT×Cevaplanan','SL','SL×Gelen'],
     V.kuyruk.filter(x => x.gun >= HS[0].bas && x.gun <= son.bit).map(x => [x.lok, xlTarih(x.gun), x.saat, x.gelen, x.cev, x.kacan, x.acht, x.acht * x.cev, x.sl, x.sl * x.gelen]), [1]);
