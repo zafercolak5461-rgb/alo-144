@@ -2049,6 +2049,93 @@ window.HAZIR_RAPOR_URET['haftalik'] = async (secim) => {
   const { buf } = await excelUret({ hafta: h.bas });
   return buf;
 };
+// ----- Gelen Arama Dağılımı (24.12.2026, Zafer): her perşembe hazırlanan 4 lokasyonlu yıl tablosu -----
+// Biçim: gelen-arama-dagilimi-sablon.xlsx (Zafer'in dosyasının sayısız hali). Sayılar her üretimde yeniden okunur.
+// Sabit aylar: havuz › GELEN ARAMA AYLIK (Ay = 2026-01…); burada olan ay hesaplanmaz, aynen yazılır.
+// Diğer aylar: cevaplanan = havuz › KUYRUK SAATLİK, köpük = KÖPÜK TALEP DAĞILIMI il sekmeleri (Genel Toplam), seçilen güne kadar.
+// Tablonun altındaki satırlar: havuz › GELEN ARAMA EK (Yıl, Satır, F…L); yalnız o yılın dosyasına yazılır (2027'de satır yok).
+// Eksik gün: hafta içi olup verisi bulunmayan gün. Köpüğü dört lokasyonda da 0 yazılmış, çağrısı olmayan gün resmî tatildir.
+const GD = {
+  ayAd: ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'],
+  lok: [['AYDIN','Aydın','F','M','J','B'], ['AFYON','Afyon','G','N','','C'], ['GAZİANTEP','Gaziantep','H','O','K','D'], ['OSMANİYE','Osmaniye','I','P','L','E']]   // ad, yazılış, cevaplanan, köpük, kaçan, gelen sütunu
+};
+function gdHesapla(o){   // { bit, bugun, kuyruk, kopukler, aylik } → { aylar: { ayNo: { cev, kop, kac } }, eksik: [satır] }
+  const yil = o.bit.slice(0, 4), sonAy = +o.bit.slice(5, 7);
+  if (o.bit >= o.bugun) throw new Error(`En son dünün tarihi (${gunTR(gunEkle(o.bugun, -1))}) seçilebilir.`);
+  const sabit = {};
+  o.aylik.forEach(r => { const k = String(r[0] || '').trim(); if (/^\d{4}-\d{2}$/.test(k)) sabit[k] = r; });
+  if (sabit[o.bit.slice(0, 7)]) throw new Error(`${GD.ayAd[sonAy - 1]} ${yil} dosyadaki sayılarla sabit; daha sonraki bir ayın tarihini seçin.`);
+  const cev = {}, kop = {};
+  GD.lok.forEach(([l]) => { cev[l] = new Map(); kop[l] = new Map(); });
+  o.kuyruk.forEach(r => { const l = buyuk(r[0]), g = gunAnahtar(r[1]); if (cev[l] && g) cev[l].set(g, (cev[l].get(g) || 0) + sayi(r[6])); });
+  GD.lok.forEach(([l], i) => {
+    const T = o.kopukler[i] || [], j = (T[0] || []).findIndex(b => buyuk(b) === 'GENEL TOPLAM');
+    if (j < 0) throw new Error(`KÖPÜK TALEP DAĞILIMI › ${l} sekmesinde "Genel Toplam" sütunu bulunamadı.`);
+    T.slice(1).forEach(r => { const g = gunAnahtar(r[0]); if (g && r[j] !== undefined && r[j] !== '') kop[l].set(g, sayi(r[j])); });
+  });
+  const aylar = {}, eksikC = {}, eksikK = {};
+  for (let a = 1; a <= sonAy; a++){
+    const k = `${yil}-${String(a).padStart(2, '0')}`, s = sabit[k];
+    const bos = v => v === undefined || v === null || v === '' ? null : sayi(v);
+    if (s){ aylar[a] = { cev: s.slice(1, 5).map(bos), kac: [bos(s[5]), null, bos(s[6]), bos(s[7])], kop: [8, 9, 10, 11].map(i => bos(s[i])) }; continue; }
+    const x = aylar[a] = { cev: [0, 0, 0, 0], kac: [null, null, null, null], kop: [0, 0, 0, 0] };
+    for (let g = k + '-01'; g.slice(0, 7) === k && g <= o.bit; g = gunEkle(g, 1)){
+      const hs = [0, 6].includes(gunDate(g).getDay());
+      const tatil = GD.lok.every(([l]) => kop[l].get(g) === 0 && !cev[l].has(g));
+      GD.lok.forEach(([l, ad], i) => {
+        x.cev[i] += cev[l].get(g) || 0; x.kop[i] += kop[l].get(g) || 0;
+        if (hs || tatil) return;
+        if (!cev[l].has(g)) (eksikC[ad] = eksikC[ad] || []).push(g);
+        if (!kop[l].has(g)) (eksikK[ad] = eksikK[ad] || []).push(g);
+      });
+    }
+  }
+  const yaz = (b, e) => { const l = Object.entries(e); return l.length ? `${b}: ` + l.map(([ad, g]) => `${ad} (${g.length > 8 ? `${gunTR(g[0])} – ${gunTR(g[g.length - 1])} arası ${g.length} gün` : g.map(gunTR).join(', ')})`).join(' · ') : ''; };
+  return { yil, sonAy, aylar, eksik: [yaz('Cevaplanan', eksikC), yaz('Köpük', eksikK)].filter(Boolean) };
+}
+function gdDoldur(ws, h, bit, ek){
+  const f = (adres, formul, sonuc) => { ws.getCell(adres).value = { formula: formul, result: sonuc }; };
+  ws.getCell('B1').value = `${h.yil} YILI ALO 144 HATTINA GELEN ARAMALARIN DAĞILIMI`;
+  const T = {}, ekle = (s, v) => { T[s] = (T[s] || 0) + (v || 0); };
+  for (let a = 1; a <= 12; a++){
+    const r = a + 3, x = h.aylar[a], q = { Q: 0, R: 0, S: 0, T: 0 };
+    let ad = GD.ayAd[a - 1];
+    if (a === h.sonAy && gunEkle(bit, 1).slice(0, 7) === bit.slice(0, 7)) ad += +bit.slice(8) === 1 ? ' (1)' : ` (1-${+bit.slice(8)} Arası)`;   // ay tamamlanınca yalnız ay adı
+    ws.getCell('A' + r).value = ad;
+    if (x) GD.lok.forEach(([, , c, k, m, g], i) => {
+      const cv = x.cev[i], kv = x.kop[i], mv = m ? x.kac[i] : null;
+      if (cv !== null){ ws.getCell(c + r).value = cv; ekle(c, cv); q.R += cv; }
+      if (kv !== null){ ws.getCell(k + r).value = kv; ekle(k, kv); q.T += kv; }
+      if (mv !== null){ ws.getCell(m + r).value = mv; ekle(m, mv); q.S += mv; f(g + r, `${c}${r}+${m}${r}`, (cv || 0) + mv); ekle(g, (cv || 0) + mv); q.Q += (cv || 0) + mv; }
+    });
+    [['Q', 'B', 'E'], ['R', 'F', 'I'], ['S', 'J', 'L'], ['T', 'M', 'P']].forEach(([s, b, e]) => { f(s + r, `SUM(${b}${r}:${e}${r})`, q[s]); ekle(s, q[s]); });
+  }
+  'BCDEFGHIJKLMNOPQRST'.split('').forEach(s => { if (s === 'C') return; f(s + '16', `SUM(${s}4:${s}15)`, T[s] || 0); });
+  const satirlar = ek.filter(r => String(r[0]) === h.yil && +r[1] > 16);
+  if (satirlar.length) satirlar.forEach(r => 'FGHIJKL'.split('').forEach((s, i) => {
+    let v = r[i + 2]; if (v === undefined || v === '') return;
+    const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/); if (m) v = new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
+    ws.getCell(s + r[1]).value = v;
+  }));
+  else {   // alt satırları olmayan yıl: şablondaki alt bölüm biçimiyle birlikte kalkar
+    ((ws.model && ws.model.merges) || []).slice().forEach(m => { if (+(m.match(/\d+/) || [0])[0] > 16) ws.unMergeCells(m); });
+    for (let r = 17; r <= ws.rowCount; r++) ws.getRow(r).eachCell({ includeEmpty: true }, c => { c.value = null; c.style = {}; });
+  }
+}
+window.HAZIR_RAPOR_URET['gelen-dagilim'] = async (secim) => {
+  const bit = gunAnahtar(secim.bit || ''); if (!bit) throw new Error('Tarih seçin.');
+  const [[kuyruk, aylik, ek], kopukler, sablon] = await Promise.all([
+    topluOku(HAVUZ_ID, [`'${SEKME.kuyruk}'!A2:G`, `'GELEN ARAMA AYLIK'!A2:L`, `'GELEN ARAMA EK'!A2:I`], 'OPERASYON VERİ HAVUZU'),
+    topluOku(KOPUK_ID, GD.lok.map(([l]) => `'${l}'!A1:Z`), 'KÖPÜK TALEP DAĞILIMI'),
+    fetch('gelen-arama-dagilimi-sablon.xlsx?_=' + Date.now()).then(r => { if (!r.ok) throw new Error('Dosya şablonu okunamadı.'); return r.arrayBuffer(); })
+  ]);
+  const h = gdHesapla({ bit, bugun: gunAnahtar(new Date()), kuyruk, kopukler, aylik });
+  if (h.eksik.length) throw new Error('Eksik gün var, dosya hazırlanmadı. ' + h.eksik.join(' — '));
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(sablon);
+  wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak'; wb.created = new Date(); wb.modified = new Date();
+  gdDoldur(wb.worksheets[0], h, bit, ek);
+  return await wb.xlsx.writeBuffer();
+};
 (function(){
   if (window.parent === window) return;
   let sira = Promise.resolve();
