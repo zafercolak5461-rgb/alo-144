@@ -1181,8 +1181,8 @@ function yazmaIzniAl(){
 // ===== HAZIR RAPORLAR (11.12.2026 — deneme aşaması, yalnız Süper Yetkili) =====
 // Liste: RAPOR AYARLARI › HAZIR RAPORLAR (Sıra, Grup, Rapor, Açıklama, Kaynak, Üretici, Seçim, Aktif).
 //   Üretici = "program|kimlik" (ör. alo144|gelen-detay): Excel'i o program kendi koduyla üretir (window.HAZIR_RAPOR_URET).
-//   Seçim = "Tarih aralığı", "Ay aralığı" ya da "Tek tarih (dün)" (24.12.2026): tek tarih kutusu, kendiliğinden dün;
-//   dönem o ayın 1'inden seçilen güne kadardır (ör. Gelen Arama Dağılımı).
+//   Seçim = "Tarih aralığı", "Ay aralığı" ya da "Tek tarih (dün)" (24.12.2026): tek tarih kutusu, kendiliğinden bugün;
+//   bugün seçiliyse düne kadar, başka gün seçiliyse o gün dahil. Dönem o ayın 1'inden başlar (ör. Gelen Arama Dağılımı).
 //   Tablo (12.12.2026) = boş → kartta "Tablo" (Excel Tablosu) kutusu var; "Hayır" → yok (ör. Vardiya Günlük Detay:
 //   personel adı ara satırları Excel Tablosu'na uymuyor). Şablon ve Dönem yaz bundan etkilenmez.
 // Şablonlar: RAPOR AYARLARI › HAZIR RAPOR ŞABLONLARI (Üretici, Dosya, Yükleyen, Tarih, JSON parçaları E…).
@@ -1289,16 +1289,17 @@ function hrAyIso(d){ return `${d.getFullYear()}-${hrP2(d.getMonth() + 1)}`; }
 function hrAyMi(r){ return /AY/.test(hrAnahtar(r['SEÇİM'])); }
 function hrDunMu(r){ return /DÜN/.test(hrAnahtar(r['SEÇİM'])); }
 function hrDun(){ const b = new Date(); return new Date(b.getFullYear(), b.getMonth(), b.getDate() - 1); }
+function hrDunBit(iso){ const z = hrIso(hrDun()); return iso && iso > z ? z : iso; }   // bugün (ve sonrası) → dün
 function hrAyBasi(iso){ return iso ? iso.slice(0, 8) + '01' : ''; }
 function hrVarsayilan(r){
   const b = new Date();
-  if (hrDunMu(r)){ const z = hrIso(hrDun()); return { bas: hrAyBasi(z), bit: z }; }
+  if (hrDunMu(r))return { bas: hrAyBasi(hrIso(hrDun())), bit: hrIso(b) };
   if (hrAyMi(r)) return { bas: `${b.getFullYear()}-01`, bit: hrAyIso(b) };
   return { bas: hrIso(new Date(b.getFullYear(), b.getMonth(), 1)), bit: hrIso(b) };
 }
 function hrHizli(r, tur){
   const b = new Date(), y = b.getFullYear(), m = b.getMonth();
-  if (tur === 'dun') return hrVarsayilan(r);
+  if (tur === 'bugun') return hrVarsayilan(r);
   if (hrAyMi(r)){
     if (tur === 'buay') return { bas: hrAyIso(b), bit: hrAyIso(b) };
     if (tur === 'buyil') return { bas: `${y}-01`, bit: hrAyIso(b) };
@@ -1378,6 +1379,8 @@ function hrSeciliSablon(r, kart){
 function hrSablonDonemli(sab){ return !!sab && (sab.veri.ust || []).some(x => (x.h || []).some(h => /\{\s*(DÖNEM|DONEM)\s*\}/i.test(String(h.v || '')))); }
 function hrKartKutulari(kart){
   const r = HR.liste[+kart.dataset.hr];
+  const dz = kart.querySelector('[data-hrdunozet]');   // tek tarih: hangi günlerin geleceği (bugün → düne kadar)
+  if (dz){ const z = hrDunBit(kart.querySelector('[data-hrbit]').value); dz.textContent = z ? `→ ${hrDonemYazi(r, { bas: hrAyBasi(z), bit: z })}` : ''; }
   const ak = kart.querySelector('[data-hraykutu]');
   if (ak){ const b = kart.querySelector('[data-hrbas]').value, z = kart.querySelector('[data-hrbit]').value; ak.style.display = hrAylaraBol(r, { bas: b, bit: z }).length > 1 ? '' : 'none'; }
   if (hrSablonKapali(r)) return;
@@ -1406,7 +1409,7 @@ function hrCiz(){
       const secenekHtml = hrSecenekler(r).map(o => `<div class="hr-secenek" data-hrsecad="${esc(o.ad)}">${esc(o.ad)}: ${o.degerler.map(d => `<button class="y-btn${d === o.varsayilan ? ' ana-btn' : ''}" data-hrsec="${esc(d)}">${esc(d)}</button>`).join('')}</div>`).join('');
       const tip = ay ? 'month' : 'date';
       const dun = hrDunMu(r);
-      const hizli = dun ? [['dun', 'Dün'], ['gecenay', 'Geçen ay']] : ay ? [['buay', 'Bu ay'], ['buyil', 'Bu yıl'], ['gecenyil', 'Geçen yıl'], ['son12', 'Son 12 ay']] : [['buay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['buyil', 'Bu yıl']];
+      const hizli = dun ? [['bugun', 'Bugün'], ['gecenay', 'Geçen ay']] : ay ? [['buay', 'Bu ay'], ['buyil', 'Bu yıl'], ['gecenyil', 'Geçen yıl'], ['son12', 'Son 12 ay']] : [['buay', 'Bu ay'], ['gecenay', 'Geçen ay'], ['buyil', 'Bu yıl']];
       // Başlık satırı (kart kapalıyken de görünür): ad, dönem, hızlı seçim, seçenekler, kutular, Excel Al / Önizle.
       // Gövde (açılınca): açıklama, kaynak, şablon. Açık/kapalı rapor başına hatırlanır (11.12.2026).
       return `<div class="hr-kart${t.acik ? ' acik' : ''}" data-hr="${i}">
@@ -1414,7 +1417,7 @@ function hrCiz(){
           <span class="hr-ok" data-hrkatla title="Aç / kapat">▸</span>
           <div class="hr-ad" data-hrkatla title="${esc(r['RAPOR'])}">${esc(r['RAPOR'])}</div>
           <div class="hr-bas-sol">
-          <div class="hr-secim">${ay ? 'Ay' : 'Tarih'}: ${dun ? `<input type="hidden" data-hrbas value="${v.bas}"><input type="date" data-hrbit value="${v.bit}" max="${hrIso(hrDun())}">` : `<input type="${tip}" data-hrbas value="${v.bas}"> – <input type="${tip}" data-hrbit value="${v.bit}">`}</div>
+          <div class="hr-secim">${ay ? 'Ay' : 'Tarih'}: ${dun ? `<input type="hidden" data-hrbas value="${v.bas}"><input type="date" data-hrbit value="${v.bit}" max="${hrIso(new Date())}"> <span data-hrdunozet></span>` : `<input type="${tip}" data-hrbas value="${v.bas}"> – <input type="${tip}" data-hrbit value="${v.bit}">`}</div>
           <div class="hr-hizli">${hizli.map(([k, t]) => `<button class="y-btn" data-hrhizli="${k}">${t}</button>`).join('')}</div>
           ${secenekHtml}
           ${hrFiltreAdlari(r).length ? `<span class="hr-filtre-ozet" data-hrkatla title="Filtreler (kartı açınca değiştirilir)">${esc(hrFiltreOzet(r))}</span>` : ''}
@@ -1784,7 +1787,7 @@ function hrFiltreKaydet(kart, ad, deger){
 async function hrUret(kart){
   const r = HR.liste[+kart.dataset.hr];
   const secim = { bas: kart.querySelector('[data-hrbas]').value, bit: kart.querySelector('[data-hrbit]').value };
-  if (hrDunMu(r)) secim.bas = hrAyBasi(secim.bit);
+  if (hrDunMu(r)){ secim.bit = hrDunBit(secim.bit); secim.bas = hrAyBasi(secim.bit); }
   if (!secim.bas || !secim.bit) throw new Error(hrDunMu(r) ? 'Tarih seçin.' : 'Başlangıç ve bitiş seçin.');
   const secenekler = {};
   kart.querySelectorAll('[data-hrsecad]').forEach(g => { const b = g.querySelector('.ana-btn'); if (b) secenekler[g.dataset.hrsecad] = b.dataset.hrsec; });
