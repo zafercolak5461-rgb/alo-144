@@ -2134,6 +2134,7 @@ window.HAZIR_RAPOR_URET['gelen-dagilim'] = async (secim) => {
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(sablon);
   wb.creator = 'Zafer Çolak'; wb.lastModifiedBy = 'Zafer Çolak'; wb.created = new Date(); wb.modified = new Date();
   gdDoldur(wb.worksheets[0], h, bit, ek);
+  const ws = wb.worksheets[0]; ws.views = [Object.assign({}, (ws.views || [])[0], { showGridLines: false })];   // kılavuz çizgileri kapalı
   return await wb.xlsx.writeBuffer();
 };
 (function(){
