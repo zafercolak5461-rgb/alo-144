@@ -1842,12 +1842,14 @@ async function hrUret(kart){
   return kart.__onbellek;
 }
 
+// "Dosya Adı" sütunu (24.12.2026): doluysa dosya bu adla iner; {YIL} = seçilen dönemin bitiş yılı. Boşsa rapor adı + dönem.
+function hrOzelAd(u){ const yil = (String(u.donem).match(/\d{4}/g) || []).pop() || ''; return String(u.r['DOSYA ADI'] || '').replace(/\{\s*YIL\s*\}/gi, yil); }
 async function hrExcelAl(kart){
   const btn = kart.querySelector('[data-hrexcel]');
   try {
     btn.disabled = true;
     const u = await hrUret(kart);
-    hrIndir(u.buf.slice(0), hrDosyaAdi(`${u.r['RAPOR']}${u.ek ? ' ' + u.ek : ''} ${u.donem.replace(/ – /g, '-')}`) + '.xlsx');
+    hrIndir(u.buf.slice(0), hrDosyaAdi(hrOzelAd(u) || `${u.r['RAPOR']}${u.ek ? ' ' + u.ek : ''} ${u.donem.replace(/ – /g, '-')}`) + '.xlsx');
     hrKartDurum(kart, `✓ İndirildi (${u.donem}${u.sablonlu ? ', şablon: ' + u.sablonAd : ''}${u.tablo ? ', Excel Tablosu' : ''}${u.aySayisi ? `, ${u.aySayisi} ay sayfası` : ''}${u.bosAylar && u.bosAylar.length ? `; verisi olmayan ay: ${u.bosAylar.join(', ')}` : ''}).`, 'tamam');
     sendLog('indir', { page: 'Hazır Raporlar', detail: `${u.r['RAPOR']} ${u.donem}` });
   } catch(e){ hrKartDurum(kart, '✗ ' + e.message, 'hata'); }
