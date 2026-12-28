@@ -1324,6 +1324,11 @@ function hrSecenekler(r){
 }
 // ŞABLON sütunu "Hayır" / "Yok": rapor kendi biçimiyle gelir (ör. Karşılaştırma), şablon yüklenmez ve uygulanmaz.
 function hrSablonKapali(r){ return /^(HAYIR|YOK|FALSE|0)$/.test(hrAnahtar(r['ŞABLON'])); }
+// ŞABLON sütunu "Sayfalı" (28.12.2026, Yıl Sonu Raporu): çok sayfalı, formüllü, grafikli dosya. Şablonu (renkler) program okur ve
+// Excel'i üretirken kendisi uygular; "Aylar ayrı"da ay sayfalarını da program ekler (dosya birleştirilmez, formüller ve grafikler korunur).
+function hrSayfaliMi(r){ return hrAnahtar(r['ŞABLON']) === 'SAYFALI'; }
+// VERİ YÜKLE sütunu "Evet": kartta Excel'den veri yükleme düğmesi (program kendi tablosuna yazar).
+function hrVeriYukleMi(r){ return dogruMu(r['VERİ YÜKLE']) || hrAnahtar(r['VERİ YÜKLE']) === 'EVET'; }
 function hrDonemYazi(r, secim){
   if (hrAyMi(r)){
     const ay = k => { const [y, m] = k.split('-').map(Number); return `${HR_AYLAR[m - 1]} ${y}`; };
@@ -1422,7 +1427,7 @@ function hrCiz(){
           ${secenekHtml}
           ${hrFiltreAdlari(r).length ? `<span class="hr-filtre-ozet" data-hrkatla title="Filtreler (kartı açınca değiştirilir)">${esc(hrFiltreOzet(r))}</span>` : ''}
           ${kapali && !hrAySayfaIzin(r) ? '' : `<div class="hr-kutular">
-            ${kapali ? '' : `<label data-hrdonemkutu><input type="checkbox" data-hrdonem${t.donem ? ' checked' : ''}> Dönem yaz</label>
+            ${kapali || hrSayfaliMi(r) ? '' : `<label data-hrdonemkutu><input type="checkbox" data-hrdonem${t.donem ? ' checked' : ''}> Dönem yaz</label>
             ${hrTabloIzin(r) ? `<label><input type="checkbox" data-hrtablo${t.tablo ? ' checked' : ''}> Tablo</label>` : ''}`}
             ${hrAySayfaIzin(r) ? `<label data-hraykutu><input type="checkbox" data-hray${t.ay ? ' checked' : ''}> Aylar ayrı</label>` : ''}
           </div>`}
@@ -1446,6 +1451,7 @@ function hrCiz(){
           </div>
           <div class="hr-ad-form" style="display:none"><span data-hradyazi>Şablon adı:</span><input data-hradgir maxlength="80" placeholder="Şablon adı"><button class="y-btn ana-btn" data-hradkaydet>Kaydet</button><button class="y-btn" data-hradvazgec>Vazgeç</button></div>
           <div class="hr-sablon"></div>`}
+          ${hrVeriYukleMi(r) ? `<div class="hr-sablon-satir">Veri: <label class="y-btn" style="cursor:pointer">⬆ Veri Yükle<input type="file" accept=".xlsx" data-hrveri style="display:none"></label></div>` : ''}
         </div>
         <div class="hr-kart-durum"></div>
         <div class="hr-onizleme"></div>
@@ -1719,9 +1725,10 @@ function hrFiltreOzet(r){
       const adl = t ? v.map(x => (t.secenekler.find(o => o.deger === x) || {}).ad).filter(Boolean) : [];
       return adl.length && adl.length <= 2 ? adl.join(', ') : `${v.length} ${ad.toLocaleLowerCase('tr-TR')}`;
     }
+    if (v === undefined && !t && hrSayfaliMi(r)) return '';   // varsayılanı program bilir; liste gelince yazılır
     if (v === undefined || v === '' || (t && v === t.varsayilan)) return t ? ((t.secenekler.find(o => o.deger === t.varsayilan) || {}).ad || `${ad}: tümü`) : `${ad}: tümü`;
     return t ? ((t.secenekler.find(o => o.deger === v) || {}).ad || v) : v;
-  }).join(' · ');
+  }).filter(Boolean).join(' · ');
 }
 // Dosya adı / başlık eki: yalnız varsayılandan farklı seçimler
 function hrFiltreEk(r){
@@ -1816,12 +1823,14 @@ async function hrUret(kart){
     if ((v === '' || v == null) && bos){ if (!kart.classList.contains('acik')){ kart.classList.add('acik'); hrFiltreCiz(kart); } throw new Error(`${ad} seçin (kartın Filtreler kısmında).`); }
   }
   hrKartDurum(kart, 'Hazırlanıyor…');
-  const cevap = await hrIste(prog, kimlik, secim);
+  const sayfali = hrSayfaliMi(r);
+  const cevap = await hrIste(prog, kimlik, sayfali ? Object.assign({}, secim, { ayAyri: aySayfa, sablon: sab ? sab.veri : null }) : secim);
   let buf = cevap.buf;
   const donem = hrDonemYazi(r, secim);
   // Her ay ayrı sayfa: 1. sayfa aralığın tamamı, sonra her ay için program ayrıca çalışır; veri olmayan ay atlanır.
   let donemler = [donem], aySayisi = 0; const bosAylar = [];
-  if (aySayfa){
+  if (aySayfa && sayfali) aySayisi = parcalar.length;
+  else if (aySayfa){
     const aylar = [];
     for (let i = 0; i < parcalar.length; i++){
       const p = parcalar[i], ad = hrAySayfaAdi(p.bas);
@@ -1834,10 +1843,10 @@ async function hrUret(kart){
       buf = b.buf; donemler = b.donemler.map(x => x === null ? donem : x); aySayisi = aylar.length;
     }
   }
-  if (sab){ hrKartDurum(kart, 'Şablon uygulanıyor…'); buf = await hrSablonUygula(buf, sab.veri, { donem, donemler, rapor: r['RAPOR'] }); }
+  if (sab && !sayfali){ hrKartDurum(kart, 'Şablon uygulanıyor…'); buf = await hrSablonUygula(buf, sab.veri, { donem, donemler, rapor: r['RAPOR'] }); }
   const ek = [secim.secenekler ? Object.values(secim.secenekler).join(' ') : '', hrFiltreEk(r)].filter(Boolean).join(' ');
   const baslik = d => donemYaz ? `${r['RAPOR']}${ek ? ' ' + ek : ''} — ${d}` : '';
-  buf = await hrSonIslem(buf, aySayisi ? { baslik: donemler.map(baslik), tablo, tumSayfalar: true, tabloAdi: r['RAPOR'] } : { baslik: baslik(donem), tablo, tabloAdi: r['RAPOR'] });
+  if (!sayfali) buf = await hrSonIslem(buf, aySayisi ? { baslik: donemler.map(baslik), tablo, tumSayfalar: true, tabloAdi: r['RAPOR'] } : { baslik: baslik(donem), tablo, tabloAdi: r['RAPOR'] });
   kart.__onbellek = { anahtar, zaman: Date.now(), buf, donem, sablonlu: !!sab, sablonAd: sab ? sab.ad : '', r, ek, tablo, aySayisi, bosAylar };
   return kart.__onbellek;
 }
@@ -2301,7 +2310,9 @@ async function hrSablonKaydet(kart, dosya, ad){
   const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'];
   try {
     hrKartDurum(kart, 'Şablon okunuyor…');
-    const veri = await hrSablonOku(dosya);
+    let veri;
+    if (hrSayfaliMi(r)){ const { prog, kimlik } = await hrProgramHazir(kart, r); veri = (await hrIste(prog, kimlik, { dosya: await dosya.arrayBuffer() }, 'rapor-sablon')).sablon; }
+    else veri = await hrSablonOku(dosya);
     const json = JSON.stringify(veri), parca = []; for (let i = 0; i < json.length; i += 45000) parca.push(json.slice(i, i + 45000));
     if (parca.length > 40) throw new Error('Şablon çok büyük; daha az satırlı bir örnek yükleyin.');
     const now = new Date(), tarih = `${hrP2(now.getDate())}.${hrP2(now.getMonth() + 1)}.${now.getFullYear()}`;
@@ -2314,7 +2325,7 @@ async function hrSablonKaydet(kart, dosya, ad){
     l.push({ ad, yukleyen: satir[2], tarih, veri, satir: no });
     hrTercih(u, { sablon: ad });
     hrCiz();
-    hrKartDurum(document.querySelector(`.hr-kart[data-hr="${kart.dataset.hr}"]`), `✓ "${ad}" kaydedildi (${veri.basliklar.filter(Boolean).length} sütun${veri.ust.length ? ', başlık üstü ' + veri.ust.length + ' satır' : ''}${veri.toplam ? ', toplam satırı' : ''}).`, 'tamam');
+    hrKartDurum(document.querySelector(`.hr-kart[data-hr="${kart.dataset.hr}"]`), `✓ "${ad}" kaydedildi (${veri.tur === 'sayfali' ? veri.sayfaSayisi + ' sayfa' : `${veri.basliklar.filter(Boolean).length} sütun${veri.ust.length ? ', başlık üstü ' + veri.ust.length + ' satır' : ''}${veri.toplam ? ', toplam satırı' : ''}`}).`, 'tamam');
   } catch(e){ hrKartDurum(kart, '✗ ' + e.message, 'hata'); }
 }
 async function hrSablonAdDegistir(kart, eski, yeni){
@@ -2342,6 +2353,19 @@ async function hrSablonSil(kart, btn){
     hrTercih(u, { sablon: '' });
     hrCiz();
     hrKartDurum(document.querySelector(`.hr-kart[data-hr="${kart.dataset.hr}"]`), `✓ "${sab.ad}" kaldırıldı.`, 'tamam');
+  } catch(e){ hrKartDurum(kart, '✗ ' + e.message, 'hata'); }
+}
+// Veri Yükle (28.12.2026): seçilen Excel programa gider, program verileri kendi tablosuna yazar.
+async function hrVeriYukle(kart, dosya){
+  const r = HR.liste[+kart.dataset.hr];
+  try {
+    hrKartDurum(kart, 'Veri yükleniyor…');
+    await yazmaIzniAl();
+    const buf = await dosya.arrayBuffer(), { prog, kimlik } = await hrProgramHazir(kart, r);
+    hrKartDurum(kart, 'Veri yükleniyor…');
+    const c = await hrIste(prog, kimlik, { dosya: buf }, 'rapor-veri');
+    kart.__onbellek = null;
+    hrKartDurum(kart, c.mesaj || '✓ Yüklendi.', 'tamam');
   } catch(e){ hrKartDurum(kart, '✗ ' + e.message, 'hata'); }
 }
 // Ad formu: yükleme (dosya seçildikten sonra) ya da ad değiştirme için aynı kutu
@@ -2431,6 +2455,7 @@ document.getElementById('hrListe').addEventListener('change', e => {
   if (e.target.closest('[data-hrtablo]')){ hrTercih(u, { tablo: e.target.checked }); return; }
   if (e.target.closest('[data-hray]')){ hrTercih(u, { ay: e.target.checked }); return; }
   if (e.target.closest('[data-hrbas], [data-hrbit]')){ hrKartKutulari(kart); return; }
+  const vy = e.target.closest('[data-hrveri]'); if (vy){ if (vy.files[0]) hrVeriYukle(kart, vy.files[0]); vy.value = ''; return; }
   const inp = e.target.closest('[data-hrsablon]'); if (!inp || !inp.files[0]) return;
   kart.__bekleyenDosya = inp.files[0]; inp.value = '';
   hrAdFormu(kart, 'yukle', '');   // adı Zafer verir; boş ad kaydedilmez

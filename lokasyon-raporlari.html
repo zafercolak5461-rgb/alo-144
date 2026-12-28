@@ -1748,11 +1748,12 @@ async function grafikEkle(buf, G, tabloYeri){
     drawNo++;
     const anchors = [], drels = [];
     liste.forEach((g, i) => {
+      const Y = g.yer || [g.c0 - 1, g.r0, g.c0 + 9, g.r0 + 18];
       chartNo++;
-      zip.file(`xl/charts/chart${chartNo}.xml`, grafikXml(g, tabloYeri));
+      zip.file(`xl/charts/chart${chartNo}.xml`, g.xml || grafikXml(g, tabloYeri));   // g.xml / g.yer: hazır grafik ve yeri (Yıl Sonu Raporu)
       ct = ct.replace('</Types>', `<Override PartName="/xl/charts/chart${chartNo}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
       drels.push(`<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${chartNo}.xml"/>`);
-      anchors.push(`<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${g.c0 - 1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${g.r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${g.c0 + 9}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${g.r0 + 18}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Grafik ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`);
+      anchors.push(`<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${Y[0]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${Y[1]}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${Y[2]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${Y[3]}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Grafik ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`);
     });
     zip.file(`xl/drawings/drawing${drawNo}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchors.join('')}</xdr:wsDr>`);
     zip.file(`xl/drawings/_rels/drawing${drawNo}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${drels.join('')}</Relationships>`);
@@ -2143,17 +2144,498 @@ window.HAZIR_RAPOR_URET['gelen-dagilim'] = async (secim) => {
   const ws = wb.worksheets[0]; ws.views = [Object.assign({}, (ws.views || [])[0], { showGridLines: false })];   // kılavuz çizgileri kapalı
   return await wb.xlsx.writeBuffer();
 };
+// ===== YIL SONU RAPORU (28.12.2026, Zafer): Panel › Hazır Raporlar › Yıl Sonu Raporu =====
+// Kaynaklar — genel: Alo 144 Genel Çağrı Raporu; lokasyon cevaplanan/köpük: havuz › GELEN ARAMA AYLIK (olmayan ay: KUYRUK SAATLİK +
+// KÖPÜK TALEP DAĞILIMI); yüklenmiş veriler: havuz › YIL SONU KİŞİ ve YIL SONU LOKASYON (karttaki "Veri Yükle" yazar).
+// Kişi verisi yüklenmemiş ay, havuzun kapsadığı aylardaysa canlı tablolardan gelir (VARDİYA, arşiv, ANKET, PERSONEL KÖPÜK, OSMANİYE-PERFORMANS).
+// Raporlu olup performansı 0 yazılanlar ortalamaya katılmaz. Yıl performansı = ayların ortalaması. Takım lideri = kişinin o ayki lideri.
+// Eksik veri: hücre boş kalır, koşullu biçimle sarı görünür (yazı yazılmaz). Renkler: karttaki şablon (sayfa › bölüm › satır › sütun adıyla eşlenir).
+(function(){
+const GENEL_ID = '1O9g3ik4k_vAeYL34DbovvrZB5KME3unQCgHqTLn0AHY', PERF_ID = '1X37_Dk7DAYIZCls-ZudA5U7LOznX9eMdxPEadNqzqys';
+const SK = 'YIL SONU KİŞİ', SL = 'YIL SONU LOKASYON', LOK = ['AFYON', 'AYDIN', 'GAZİANTEP', 'OSMANİYE'], OSM = 'OSMANİYE';
+const KIMLIK = 'yil-sonu';
+const KB = ['YIL','AY','SİCİL','PERSONEL','TAKIM LİDERİ','GÖREV','ÇALIŞILAN GÜN','DURUM','PERFORMANS','KKO','1. SORU ADET','1. SORU PUAN','2. SORU ADET','2. SORU PUAN','SINAV','ACHT','ÇAĞRI SAYISI','KÖPÜK','RAPOR (GÜN)','GEÇ LOGİN (DK)','YAZILI UYARI','TEŞEKKÜR'];
+const KA = ['','','sicil','ad','tl','gorev','gun','durum','pf','kko','a1','p1','a2','p2','sinav','acht','cagri','kop','rapor','gec','uyari','tes'];
+const LB = ['YIL','AY','LOKASYON','ÇALIŞAN KİŞİ','PERFORMANS','KKO','1. SORU ADET','1. SORU PUAN','2. SORU ADET','2. SORU PUAN','ACHT'];
+const LA = ['','','','ck','pf','kko','a1','p1','a2','p2','acht'];
+const METIN = new Set(['ad','tl','gorev','durum']);
+const METRIK = ['ÇALIŞAN KİŞİ SAYISI','PERFORMANS','KKO','ANKET','SINAV','ÇAĞRI SAYISI','ACHT','KÖPÜK','SL / AR','RAPOR','GEÇ LOGİN','YAZILI UYARI','TEŞEKKÜR'];
+// VERİ_PERSONEL sütunu → alan
+const F = { I:'pf', J:'kko', K:'a1', M:'a2', O:'sinav', P:'acht', Q:'cagri', R:'kop', T:'rapor', U:'gec', V:'uyari', W:'tes', X:'p1', Y:'p2', Z:'gor', AA:'acg' };
+const OLCU = [   // ad, tür, pay sütunu, payda sütunu, metrik
+  ['ÇALIŞAN KİŞİ SAYISI','kisi',null,null,'ÇALIŞAN KİŞİ SAYISI'], ['PERFORMANS','ort','I',null,'PERFORMANS'], ['KKO','ort','J',null,'KKO'],
+  ['ANKET 1. SORU ORT.','ank','X','K','ANKET'], ['ANKET 1. SORU ADET','top','K',null,'ANKET'], ['ANKET 2. SORU ORT.','ank','Y','M','ANKET'], ['ANKET 2. SORU ADET','top','M',null,'ANKET'],
+  ['SINAV','ort0','O',null,'SINAV'], ['ÇAĞRI SAYISI','top','Q',null,'ÇAĞRI SAYISI'], ['ACHT (SN)','agr','Z','AA','ACHT'], ['KÖPÜK','top','R',null,'KÖPÜK'], ['KÖPÜK ORANI (%)','oran','R','Q','KÖPÜK'],
+  ['RAPOR (GÜN)','top','T',null,'RAPOR'], ['GEÇ LOGİN (DK)','top','U',null,'GEÇ LOGİN'], ['YAZILI UYARI','top','V',null,'YAZILI UYARI'], ['TEŞEKKÜR','top','W',null,'TEŞEKKÜR'] ];
+const LPAR = [   // lokasyon parametreleri: ad, tür, pay, payda, metrik
+  ['CEVAPLANAN ÇAĞRI','top','cev',null,'ÇAĞRI SAYISI'], ['ACHT (SN)','agr','acht','cev','ACHT'], ['KÖPÜK ÇAĞRI','top','kop',null,'KÖPÜK'], ['KÖPÜK ORANI (%)','oran','kop','cev','KÖPÜK'],
+  ['ANKET 1. SORU ADET','top','a1',null,'ANKET'], ['ANKET 1. SORU ORTALAMA','ank','p1','a1','ANKET'], ['ANKET 2. SORU ADET','top','a2',null,'ANKET'], ['ANKET 2. SORU ORTALAMA','ank','p2','a2','ANKET'],
+  ['ÇALIŞAN KİŞİ SAYISI','kisi','ck',null,'ÇALIŞAN KİŞİ SAYISI'], ['PERFORMANS ORTALAMASI','ort','pf',null,'PERFORMANS'], ['KKO ORTALAMASI','ort','kko',null,'KKO'] ];
+const LS = { ck:'C', pf:'D', kko:'E', a1:'F', p1:'G', a2:'H', p2:'I', cev:'J', acht:'K', kop:'L' };   // VERİ_LOKASYON sütunları
+const GOS = [['PERFORMANS','I','PERFORMANS'],['KKO','J','KKO'],['ANKET','L','ANKET'],['SINAV','O','SINAV'],['ACHT','P','ACHT'],['ÇAĞRI SAYISI','Q','ÇAĞRI SAYISI'],['KÖPÜK','R','KÖPÜK'],['KÖPÜK ORANI %','S','KÖPÜK'],['RAPOR (GÜN)','T','RAPOR'],['GEÇ LOGİN (DK)','U','GEÇ LOGİN'],['YAZILI UYARI','V','YAZILI UYARI'],['TEŞEKKÜR','W','TEŞEKKÜR']];
+const GOS_TOP = ['ÇAĞRI SAYISI','KÖPÜK','RAPOR (GÜN)','GEÇ LOGİN (DK)','YAZILI UYARI','TEŞEKKÜR'];
+const BIN = '#,##0', ANK = '0.000';
+const yuv = (x, n) => { const k = Math.pow(10, n); return Math.round((x + Number.EPSILON * Math.sign(x)) * k * (1 + 1e-15)) / k; };
+const sayiMi = v => typeof v === 'number' && isFinite(v);
+const say = v => { if (v === null || v === undefined || v === '') return null; if (sayiMi(v)) return v; const s = String(v).trim(); return /^-?[\d.,\s]+%?$/.test(s) ? sayi(s) : null; };
+const topla = a => a.reduce((t, x) => t + (sayiMi(x) ? x : 0), 0), ort = a => { const l = a.filter(sayiMi); return l.length ? topla(l) / l.length : null; };
+const ayNo = v => { const b = anahtar(v); return AYLAR.findIndex(a => anahtar(a) === b); };
+const trSira = (a, b) => a.localeCompare(b, 'tr');
+const p2 = n => String(n).padStart(2, '0');
+
+// ----- Veri -----
+async function veriTopla(yil, a0, a1){
+  const bas = Date.now(); while (!LR.veri){ if (Date.now() - bas > 60000) throw new Error('Veriler okunamadı.'); await new Promise(r => setTimeout(r, 300)); }
+  const V = LR.veri;
+  const [hs, ps] = await Promise.all([sekmeler(HAVUZ_ID, 'OPERASYON VERİ HAVUZU'), sekmeler(PERF_ID, 'OSMANİYE-PERFORMANS')]);
+  const var_ = new Set(hs.map(s => s.title)), perfVar = new Set(ps.map(s => s.title));
+  const aral = [`'GELEN ARAMA AYLIK'!A2:L`]; if (var_.has(SK)) aral.push(`'${SK}'!A1:V`); if (var_.has(SL)) aral.push(`'${SL}'!A1:K`);
+  const [[aylik, ...ek], [gn]] = await Promise.all([topluOku(HAVUZ_ID, aral, 'OPERASYON VERİ HAVUZU'), topluOku(GENEL_ID, [`'Sayfa1'!A2:I`], 'Alo 144 Genel Çağrı Raporu')]);
+  const kisiT = var_.has(SK) ? ek.shift() : [], lokT = var_.has(SL) ? ek.shift() : [];
+  // genel
+  const genel = [];
+  gn.forEach(r => { const g = gunAnahtar(r[0]); if (!g || +g.slice(0, 4) !== yil) return; const a = +g.slice(5, 7) - 1; if (a < a0 || a > a1) return;
+    const gel = say(r[1]), ach = say(r[7]); if (gel === null || ach === null) return;
+    genel.push({ g, ay: a, gelen: gel, cev: say(r[2]) || 0, kac: say(r[3]) || 0, sl: say(r[4]) || 0, acht: ach, kop: say(r[8]) || 0 }); });
+  genel.sort((x, y) => x.g < y.g ? -1 : 1);
+  // lokasyon
+  const sabit = {}; aylik.forEach(r => { const k = String(r[0] || '').trim(); if (/^\d{4}-\d{2}$/.test(k)) sabit[k] = r; });
+  const yuklu = {}; satirNesne(lokT, LB, LA).forEach(o => { if (o.yil === yil) yuklu[o.ay + '|' + buyuk(o.ham[2])] = o; });
+  const canliMi = a => { const k = `${yil}-${p2(a + 1)}`; return !!V.ilkGun && k >= V.ilkGun.slice(0, 7) && k <= V.sonGun.slice(0, 7); };
+  const lok = {};
+  for (let a = a0; a <= a1; a++) LOK.forEach(l => {
+    const k = `${yil}-${p2(a + 1)}`, s = sabit[k], y = yuklu[a + '|' + l] || {}, x = {};
+    ['ck','pf','kko','a1','p1','a2','p2','acht'].forEach(f => { x[f] = l === OSM && f !== 'acht' ? null : (y[f] === undefined ? null : y[f]); });
+    let c = 0, w = 0; if (canliMi(a)) V.kuyruk.forEach(q => { if (q.lok === l && q.gun.slice(0, 7) === k){ c += q.cev; w += q.cev * q.acht; } });
+    if (s){ const i = { AYDIN:1, AFYON:2, 'GAZİANTEP':3, 'OSMANİYE':4 }[l]; x.cev = say(s[i]); x.kop = say(s[i + 7]); }
+    else if (c){ x.cev = c; x.kop = null; Object.entries((V.kopukIl || {})[l] || {}).forEach(([g, o]) => { if (g.slice(0, 7) === k) x.kop = (x.kop || 0) + topla(Object.values(o)); }); }
+    else { x.cev = null; x.kop = null; }
+    if (x.acht === null && c) x.acht = yuv(w / c, 2);
+    lok[a + '|' + l] = x;
+  });
+  const aylar = []; for (let a = a0; a <= a1; a++) if (genel.some(g => g.ay === a) || LOK.some(l => lok[a + '|' + l].cev !== null)) aylar.push(a);
+  if (!aylar.length) throw new Error('Seçilen dönemde veri yok.');
+  // kişi
+  const per = [], yk = satirNesne(kisiT, KB, KA).filter(o => o.yil === yil), eksik = [];
+  const canli = aylar.filter(a => !yk.some(o => o.ay === a));
+  const perfAy = canli.filter(a => canliMi(a) && perfVar.has(`${AYLAR[a]}-${yil}`));
+  const perfT = perfAy.length ? await topluOku(PERF_ID, perfAy.map(a => `'${AYLAR[a]}-${yil}'!A1:P`), 'OSMANİYE-PERFORMANS') : [];
+  aylar.forEach(a => {
+    if (!canli.includes(a)) yk.forEach(o => { if (o.ay === a) per.push(o); });
+    else if (canliMi(a)) canliKisi(yil, a, perfT[perfAy.indexOf(a)]).forEach(o => per.push(o));
+    else eksik.push(AYLAR[a]);
+  });
+  if (eksik.length) throw new Error(`${eksik.join(', ')} ${yil} kişi verisi yüklenmemiş. Kartta "Veri Yükle" ile yükleyin.`);
+  per.forEach(o => { o.sicil = +o.sicil || o.sicil; o.ad = buyuk(o.ad); o.tl = buyuk(o.tl); o.gorev = buyuk(o.gorev); o.durum = buyuk(o.durum);
+    o.gor = o.acht && o.cagri ? o.acht * o.cagri : null; o.acg = o.acht && o.cagri ? o.cagri : null; });
+  per.sort((x, y) => x.ay - y.ay || trSira(x.ad, y.ad));
+  return { yil, aylar, genel: genel.filter(g => aylar.includes(g.ay)), lok, per };
+}
+function satirNesne(T, bas, alan){
+  if (!T || T.length < 2) return [];
+  const b = T[0].map(buyuk), yer = bas.map(x => b.indexOf(buyuk(x)));
+  return T.slice(1).filter(r => r[yer[0]] !== undefined && r[yer[0]] !== '').map(r => { const o = { ham: yer.map(j => r[j]), yil: +r[yer[0]], ay: ayNo(r[yer[1]]) };
+    alan.forEach((f, i) => { if (f) o[f] = METIN.has(f) ? String(r[yer[i]] == null ? '' : r[yer[i]]).trim() : say(r[yer[i]]); }); return o; }).filter(o => o.ay >= 0);
+}
+function canliKisi(yil, a, T){
+  const V = LR.veri, k = `${yil}-${p2(a + 1)}`, vt = V.vardiya[`${AYLAR[a]}-${yil}`] || {}, K = new Map();
+  const al = s => { s = String(s); let o = K.get(s); if (!o){ const v = vt[s], ki = V.kisi.get(s) || {}, ad = (v && v.ad) || ki.ad || ''; if (!ad) return null;
+    const tlMi = V.tlAdlari.has(ad), kod = anahtar(ki.kod || '');
+    K.set(s, o = { yil, ay: a, sicil: s, ad, tl: !tlMi && kod !== 'UZMAN' && v && V.tlAdlari.has(v.takim) ? v.takim : '', gorev: tlMi ? 'TAKIM LİDERİ' : kod === 'UZMAN' ? 'UZMAN' : 'VATANDAŞ TEMSİLCİSİ',
+      gun: v ? Object.entries(v.gunler).filter(([g, d]) => g <= V.sonGun0 && /\d\d:\d\d/.test(d)).length : 0, durum:'', pf:null, kko:null, a1:0, p1:0, a2:0, p2:0, sinav:null, acht:null, cagri:0, kop:0, rapor:null, gec:null, uyari:null, tes:null, w:0 }); } return o; };
+  V.sonGun0 = gunEkle(gunAnahtar(new Date()), -1);   // vardiya planı ileri günleri de içerir: düne kadar sayılır
+  Object.keys(vt).forEach(al);
+  V.pGun.forEach((l, g) => { if (g.slice(0, 7) !== k) return; l.forEach(x => { if (!(x.gelen || x.kopuk || x.s1a || x.s2a)) return; const o = al(x.sicil); if (!o) return; o.cagri += x.gelen; o.w += x.ahtW; o.kop += x.kopuk; o.a1 += x.s1a; o.p1 += x.s1s; o.a2 += x.s2a; o.p2 += x.s2s; }); });
+  if (T && T.length > 1){
+    const b = T[0].map(buyuk), c = ad => b.findIndex(x => x.startsWith(ad));
+    const y = { kko:c('KKO'), rapor:c('RAPOR'), gec:c('GEÇ LOGİN'), sinav:c('SINAV'), acht:c('ACHT'), uyari:b.indexOf('YAZILI UYARI'), pf:c('PERFORMANS PUANI') }, tj = b.indexOf('TEŞEKKÜR ÇAĞRISI');
+    const gor = new Set();
+    T.slice(1).forEach(r => { const s = String(r[0] == null ? '' : r[0]).trim(); if (!s) return; const o = al(s); if (!o) return; const pf = say(r[y.pf]);
+      if (gor.has(s) && !pf) return; gor.add(s);
+      if (pf){ Object.keys(y).forEach(f => { o[f] = say(r[y[f]]); }); o.tes = buyuk(r[tj]) === 'EVET' ? 1 : 0; o.durum = ''; }
+      else { const d = pf === null ? buyuk(r[y.pf] || r[y.kko]) : 'RAPOR'; o.durum = d === 'Dİ' ? 'DOĞUM İZNİ' : d; if (pf === 0) o.rapor = say(r[y.rapor]); } });
+  }
+  return [...K.values()].filter(o => o.gun > 0 || o.cagri || o.a1 || o.pf || o.durum).map(o => { if (!o.acht) o.acht = o.cagri ? Math.round(o.w / o.cagri) : null; if (o.gorev !== 'VATANDAŞ TEMSİLCİSİ'){ o.cagri = null; o.kop = null; o.acht = null; }
+    ['a1','p1','a2','p2','cagri','kop'].forEach(f => { o[f] = o[f] || null; }); return o; });
+}
+
+// ----- Excel -----
+const LAC = 'FF002060', SIYAH = { style:'thin', color:{ argb:'FF000000' } }, KUTU = { top:SIYAH, left:SIYAH, bottom:SIYAH, right:SIYAH };
+const dolgu = argb => ({ type:'pattern', pattern:'solid', fgColor:{ argb } });
+function uret(D, sec){
+  const { yil, aylar, per, lok } = D, nA = aylar.length, tekAy = nA === 1, AD = aylar.map(a => AYLAR[a]);
+  const m = new Set(sec.metrik.length ? sec.metrik : METRIK), M = x => m.has(x), secLok = LOK.filter(l => sec.lok.includes(l)), osm = secLok.includes(OSM);
+  const tamYil = aylar[0] === 0 && (sec.tamYil || aylar[nA - 1] === 11);
+  const TOP = tamYil ? String(yil) : `${AD[0]} – ${AD[nA - 1]}`, donem = tekAy ? `${AD[0]} ${yil}` : tamYil ? String(yil) : `${TOP} ${yil}`;
+  const nT = tekAy ? 1 : nA + 1, tC = 1 + nT;   // ay sütunları B'den; tC = toplam sütunu (tek ayda o ay)
+  const wb = new ExcelJS.Workbook(); wb.creator = wb.lastModifiedBy = 'Zafer Çolak'; wb.created = wb.modified = new Date(); wb.calcProperties.fullCalcOnLoad = true;
+  const sayfa = (ad, opt) => wb.addWorksheet(ad, Object.assign({ properties:{ tabColor:{ argb: opt && opt.veri ? 'FF7F7F7F' : LAC } }, pageSetup:{ orientation: opt && opt.dik ? 'portrait' : 'landscape', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight: opt && opt.dik ? 1 : 0, printTitlesRow: (opt && opt.bas) || '1:1' },
+    views:[Object.assign({ showGridLines:false }, opt && opt.don ? { state:'frozen', xSplit:opt.don[0], ySplit:opt.don[1] } : {})] }));
+  // hücre: v değer, f formül; s: h başlık, b kalın, l sola dayalı, n sayı biçimi, z yazı boyu
+  const yaz = (ws, r, c, v, s) => { s = s || {}; const x = ws.getCell(r, c); const bos = v === null || v === undefined || v === '';
+    if (s.f) x.value = { formula: s.f, result: bos ? '' : v }; else if (!bos) x.value = v;
+    x.style = { border: KUTU, font:{ name:'Calibri', size: s.z || 11, bold: !!(s.h || s.b), color:{ argb: s.h ? 'FFFFFFFF' : 'FF000000' } }, alignment:{ horizontal: s.l ? 'left' : 'center', vertical:'middle', wrapText: !!s.h } };
+    if (s.h) x.fill = dolgu(LAC); if (s.d) x.fill = dolgu(s.d); if (s.n) x.numFmt = s.n; return x; };
+  const bant = (ws, r, c2, v, s) => { for (let c = 1; c <= c2; c++) yaz(ws, r, c, c === 1 ? v : null, Object.assign({ h:true }, c === 1 ? s : {})); if (c2 > 1) ws.mergeCells(r, 1, r, c2); };
+  const baslik = (ws, c2, v, f) => { bant(ws, 1, c2, v, { z:14, f }); ws.getRow(1).height = 26; };
+  const gen = (ws, d) => d.forEach((g, i) => { if (g) ws.getColumn(i + 1).width = g; });
+  const sari = (ws, r1, c1, r2, c2) => { if (r2 < r1 || c2 < c1) return; const h = harf(c1) + r1;
+    ws.addConditionalFormatting({ ref:`${h}:${harf(c2)}${r2}`, rules:[{ type:'expression', priority:1, formulae:[`LEN(${h})=0`], style:{ fill:{ type:'pattern', pattern:'solid', bgColor:{ argb:'FFFFFF66' } } } }] }); };
+  const alt = (ws, a) => a.forEach((v, i) => yaz(ws, 2, i + 1, v, { h:true }));
+  const oz = sayfa('ÖZET', { dik:true });
+  const gs = sayfa('GENEL', { don:[1, 2], bas:'1:2' }), lk = sayfa('LOKASYON', { don:[1, 1] });
+  const os = osm && sayfa('OSMANİYE', { don:[1, 2], bas:'1:2' }), ts = osm && sayfa('TAKIM LİDERİ', { don:[1, 1] });
+  const gosL = GOS.filter(g => M(g[2])), ks = osm && gosL.length && sayfa('KİŞİ BAZLI', { don:[1, 3], bas:'1:3' }), ka = osm && M('ANKET') && sayfa('KİŞİ BAZLI ANKET', { don:[1, 3], bas:'1:3' });
+  const aySy = sec.ayAyri ? aylar.map(a => sayfa(`${AYLAR[a][0]}${AYLAR[a].slice(1).toLocaleLowerCase('tr-TR')} ${yil}`)) : [];
+  const vg = sayfa('VERİ_GENEL', { veri:1, don:[1, 1] }), vl = sayfa('VERİ_LOKASYON', { veri:1, don:[1, 1] }), vp = sayfa('VERİ_PERSONEL', { veri:1, don:[1, 1] });
+  // --- VERİ_PERSONEL
+  const VB = ['AY','LOKASYON','SİCİL','PERSONEL','TAKIM LİDERİ','GÖREV','ÇALIŞILAN GÜN','DURUM','PERFORMANS','KKO','1. SORU ADET','1. SORU ORT.','2. SORU ADET','2. SORU ORT.','SINAV','ACHT','ÇAĞRI SAYISI','KÖPÜK','KÖPÜK ORANI %','RAPOR (GÜN)','GEÇ LOGİN (DK)','YAZILI UYARI','TEŞEKKÜR','1. SORU PUAN','2. SORU PUAN','GÖRÜŞME SÜRESİ','ACHT ÇAĞRISI'];
+  VB.forEach((b, i) => yaz(vp, 1, i + 1, b, { h:true })); vp.getRow(1).height = 32;
+  per.forEach((o, i) => { const r = i + 2; o.r = r; o.o1 = o.a1 ? yuv(o.p1 / o.a1, 3) : null; o.o2 = o.a2 ? yuv(o.p2 / o.a2, 3) : null; o.ko = o.cagri ? yuv((o.kop || 0) / o.cagri * 100, 2) : null;
+    [[AYLAR[o.ay]],[OSM],[o.sicil],[o.ad,{l:1}],[o.tl,{l:1}],[o.gorev,{l:1}],[o.gun],[o.durum],[o.pf],[o.kko],[o.a1,{n:BIN}],[o.o1,{n:ANK,f:`IF(N(K${r})=0,"",ROUND(X${r}/K${r},3))`}],[o.a2,{n:BIN}],[o.o2,{n:ANK,f:`IF(N(M${r})=0,"",ROUND(Y${r}/M${r},3))`}],[o.sinav],[o.acht],[o.cagri,{n:BIN}],[o.kop,{n:BIN}],[o.ko,{f:`IF(N(Q${r})=0,"",ROUND(R${r}/Q${r}*100,2))`}],[o.rapor],[o.gec],[o.uyari],[o.tes],[o.p1,{n:BIN}],[o.p2,{n:BIN}],[o.gor,{n:BIN,f:`IF(OR(N(P${r})=0,N(Q${r})=0),"",P${r}*Q${r})`}],[o.acg,{n:BIN,f:`IF(OR(N(P${r})=0,N(Q${r})=0),"",Q${r})`}]].forEach(([v, s], j) => yaz(vp, r, j + 1, v, s)); });
+  gen(vp, VB.map((b, i) => i === 3 ? 32 : i === 4 ? 18 : i === 5 ? 24 : Math.max(13, Math.min(24, b.length + 4)))); vp.autoFilter = `A1:AA${per.length + 1}`;
+  const N = Math.max(2000, per.length + 300), q = c => `VERİ_PERSONEL!$${c}$2:$${c}$${N}`;
+  // ölçü: formül + değer
+  const OLCF = (tur, a, b, kr) => { if (tur === 'kisi') return `IF(COUNTIFS(${kr})=0,"",COUNTIFS(${kr},${q('G')},">0"))`; if (tur === 'ort') return `IFERROR(ROUND(AVERAGEIFS(${q(a)},${kr}),2),"")`; if (tur === 'ort0') return `IFERROR(ROUND(AVERAGEIFS(${q(a)},${kr},${q(a)},">0"),2),"")`;
+    if (tur === 'top') return `IF(COUNTIFS(${kr},${q(a)},">=0")=0,"",SUMIFS(${q(a)},${kr}))`; const [k, n] = tur === 'ank' ? ['', 3] : tur === 'agr' ? ['', 2] : ['*100', 2]; return `IF(SUMIFS(${q(b)},${kr})=0,"",ROUND(SUMIFS(${q(a)},${kr})/SUMIFS(${q(b)},${kr})${k},${n}))`; };
+  const OLCV = (tur, a, b, l) => { const al = c => l.map(o => o[F[c]]); if (tur === 'kisi') return l.length ? l.filter(o => o.gun > 0).length : null;
+    if (tur === 'ort' || tur === 'ort0'){ const x = ort(al(a).filter(v => tur === 'ort' || v > 0)); return x === null ? null : yuv(x, 2); }
+    if (tur === 'top'){ const d = al(a).filter(sayiMi); return d.length ? topla(d) : null; }
+    const p = topla(al(b)); return p ? yuv(topla(al(a)) / p * (tur === 'oran' ? 100 : 1), tur === 'ank' ? 3 : 2) : null; };
+  const nb = tur => tur === 'ank' ? ANK : tur === 'top' || tur === 'kisi' ? BIN : null;
+  // --- VERİ_GENEL
+  ['TARİH','AY','GELEN','CEVAPLANAN','KAÇAN','SL','ACHT','KÖPÜK'].forEach((b, i) => yaz(vg, 1, i + 1, b, { h:true })); vg.getRow(1).height = 32;
+  D.genel.forEach((x, i) => [[new Date(x.g + 'T00:00:00Z'),{n:'dd.mm.yyyy'}],[AYLAR[x.ay]],[x.gelen,{n:BIN}],[x.cev,{n:BIN}],[x.kac,{n:BIN}],[x.sl],[x.acht],[x.kop,{n:BIN}]].forEach(([v, s], j) => yaz(vg, i + 2, j + 1, v, s)));
+  gen(vg, [14,13,14,15,13,13,13,13]); vg.autoFilter = `A1:H${D.genel.length + 1}`;
+  // --- VERİ_LOKASYON (dört lokasyon hep yazılır: GENEL bunların toplamı; boş hücreler doldurulup karttan yüklenebilir)
+  ['AY','LOKASYON','ÇALIŞAN KİŞİ','PERFORMANS','KKO','1. SORU ADET','1. SORU PUAN','2. SORU ADET','2. SORU PUAN','CEVAPLANAN','ACHT','KÖPÜK'].forEach((b, i) => yaz(vl, 1, i + 1, b, { h:true })); vl.getRow(1).height = 32;
+  const LR_ = {}; let lr = 2;
+  aylar.forEach(a => LOK.forEach(l => { const x = lok[a + '|' + l], kr = `${q('A')},$A${lr},${q('B')},$B${lr}`; if (x.cev === null) return;
+    const Y = {}; if (l === OSM){ const pl = per.filter(o => o.ay === a); [['ck','kisi'],['pf','ort','I'],['kko','ort','J'],['a1','top','K'],['p1','top','X'],['a2','top','M'],['p2','top','Y']].forEach(([f, t, c]) => { x[f] = OLCV(t, c, null, pl); Y[f] = OLCF(t, c, null, kr); }); }
+    LR_[a + '|' + l] = lr; yaz(vl, lr, 1, AYLAR[a]); yaz(vl, lr, 2, l);
+    Object.entries(LS).forEach(([f, c]) => yaz(vl, lr, c.charCodeAt(0) - 64, x[f], { f: Y[f], n: ['a1','p1','a2','p2','cev','kop'].includes(f) ? BIN : null })); lr++; }));
+  const lSon = lr - 1; gen(vl, [13,14,14,14,13,14,14,14,14,14,13,13]); vl.autoFilter = `A1:L${lSon}`; sari(vl, 2, 3, lSon, 12);
+  // --- GENEL
+  const GK = [['GELEN','gelen','C'],['CEVAPLANAN','cev','D'],['KAÇAN','kac','E'],['SL %'],['AR %'],['ACHT (SN)'],['KÖPÜK','kop','H'],['KÖPÜK ORANI %']].filter(([b]) => /^(SL|AR) /.test(b) ? M('SL / AR') : b.startsWith('ACHT') ? M('ACHT') : b.startsWith('KÖPÜK') ? M('KÖPÜK') : true);
+  baslik(gs, GK.length + 1, `${donem} GENEL ÇAĞRI VERİLERİ`); alt(gs, ['AY'].concat(GK.map(x => x[0]))); gs.getRow(2).height = 32;
+  const v = c => `VERİ_GENEL!$${c}$2:$${c}$${Math.max(400, D.genel.length + 50)}`, gK = {}, gSon = 2 + nT; GK.forEach(([b], i) => { gK[b] = harf(i + 2); });
+  const genelSatir = []; for (let k = 0; k < nT; k++){ const R = 3 + k, y = k === nA, l = D.genel.filter(x => y || x.ay === aylar[k]), T = f => topla(l.map(x => x[f])), o = {};
+    yaz(gs, R, 1, y ? TOP : AD[k], { b:1, l:1 }); const sf = y ? '' : `(${v('B')}=$A${R})*`;
+    const top = c => y ? `SUM(${v(c)})` : `SUMIFS(${v(c)},${v('B')},$A${R})`;
+    GK.forEach(([b, f, c], i) => { let val, fo, n = null; const ge = gK['GELEN'] + R, ce = gK['CEVAPLANAN'] + R;
+      if (f){ val = T(f); fo = y ? `SUM(${harf(i + 2)}3:${harf(i + 2)}${2 + nA})` : top(c); n = BIN; }
+      else if (b === 'SL %'){ val = T('gelen') ? yuv(topla(l.map(x => x.gelen * x.sl)) / T('gelen'), 2) : null; fo = `IF(${ge}=0,"",ROUND(SUMPRODUCT(${sf}${v('C')}*${v('F')})/${ge},2))`; }
+      else if (b === 'AR %'){ val = T('gelen') ? yuv(T('cev') / T('gelen') * 100, 2) : null; fo = `IF(${ge}=0,"",ROUND(${ce}/${ge}*100,2))`; }
+      else if (b === 'ACHT (SN)'){ val = T('cev') ? yuv(topla(l.map(x => x.cev * x.acht)) / T('cev'), 2) : null; fo = `IF(${ce}=0,"",ROUND(SUMPRODUCT(${sf}${v('D')}*${v('G')})/${ce},2))`; }
+      else { val = T('cev') ? yuv(T('kop') / T('cev') * 100, 2) : null; fo = `IF(${ce}=0,"",ROUND(${gK['KÖPÜK']}${R}/${ce}*100,2))`; }
+      o[b] = val; yaz(gs, R, i + 2, val, { f:fo, n, b:y }); }); genelSatir.push(o); }
+  gen(gs, [Math.max(14, TOP.length + 3)].concat(GK.map(() => 14)));
+  // --- ay sütunlu tablo başlığı
+  const tablo = (ws, R, ad, ilk) => { bant(ws, R, tC, ad); [ilk].concat(AD, tekAy ? [] : [TOP]).forEach((b, i) => yaz(ws, R + 1, i + 1, b, { h:true })); };
+  // --- LOKASYON
+  const LP = {}, LV = {}; let R = 3; baslik(lk, tC, `${donem} LOKASYON BAZLI VERİLER`);
+  const C_ = f => `VERİ_LOKASYON!$${LS[f]}$2:$${LS[f]}$${lSon}`, lB = `VERİ_LOKASYON!$B$2:$B$${lSon}`;
+  LPAR.filter(x => M(x[4])).forEach(([ad, tur, a, b]) => {
+    tablo(lk, R, ad, 'LOKASYON'); LP[ad] = R; LV[ad] = {}; const n = nb(tur), oran = tur === 'oran' ? 100 : 1, h = tur === 'ank' ? 3 : 2;
+    const hesap = (l) => { if (tur === 'top' || tur === 'kisi') return topla(l.map(x => x[a])); if (tur === 'agr') return yuv(topla(l.map(x => x.acht * x.cev)) / topla(l.map(x => x.cev)), 2); return yuv(topla(l.map(x => x[a])) / topla(l.map(x => x[b])) * oran, h); };
+    const dolu = x => sayiMi(x[a]) && (!b || (sayiMi(x[b]) && x[b] > 0));
+    const satir = (rr, l) => { const d = LV[ad][l] = []; yaz(lk, rr, 1, l, { l:1 }); let ilk = -1;
+      aylar.forEach((ay, i) => { const vr = LR_[ay + '|' + l], x = lok[ay + '|' + l]; if (!vr){ yaz(lk, rr, 2 + i, null); d.push(null); return; } if (ilk < 0) ilk = i;
+        const A = `VERİ_LOKASYON!$${LS[a]}$${vr}`, B = b && `VERİ_LOKASYON!$${LS[b]}$${vr}`, val = !dolu(x) ? null : tur === 'ank' || tur === 'oran' ? yuv(x[a] / x[b] * oran, h) : x[a];
+        yaz(lk, rr, 2 + i, val, { n, f: tur === 'ank' || tur === 'oran' ? `IF(OR(${A}="",${B}=""),"",ROUND(${A}/${B}${tur === 'oran' ? '*100' : ''},${h}))` : `IF(${A}="","",${A})` }); d.push(val); });
+      const nV = aylar.filter(ay => LR_[ay + '|' + l]).length, sat = `B${rr}:${harf(1 + nA)}${rr}`;
+      if (!tekAy){ if (tur === 'kisi') yaz(lk, rr, tC, null); else { const lx = aylar.filter(ay => LR_[ay + '|' + l]).map(ay => lok[ay + '|' + l]), tam = tur === 'ort' ? d.some(sayiMi) : nV > 0 && lx.every(dolu);
+        const val = !tam ? null : tur === 'ort' ? yuv(ort(d), 2) : hesap(lx);
+        const ic = tur === 'ort' ? `ROUND(AVERAGE(${sat}),2)` : tur === 'top' ? `SUM(${sat})` : tur === 'agr' ? `ROUND(SUMPRODUCT((${lB}="${l}")*1,${C_('acht')},${C_('cev')})/SUMIFS(${C_('cev')},${lB},"${l}"),2)` : `ROUND(SUMIFS(${C_(a)},${lB},"${l}")/SUMIFS(${C_(b)},${lB},"${l}")${tur === 'oran' ? '*100' : ''},${h})`;
+        yaz(lk, rr, tC, val, { n, b:1, f: `IF(COUNT(${sat})<${tur === 'ort' ? 1 : Math.max(1, nV)},"",${ic})` }); d.push(val); } }
+      if (ilk >= 0) sari(lk, rr, 2 + ilk, rr, tur === 'kisi' || tekAy ? 1 + nA : tC); };
+    secLok.forEach((l, j) => satir(R + 2 + j, l));
+    let nS = secLok.length;
+    if (tur !== 'ort'){   // dört lokasyon birlikte; seçilmeyen lokasyonların verisi eksikse satır hiç yazılmaz
+      const hep = aylar.map(ay => LOK.filter(l => LR_[ay + '|' + l]).map(l => lok[ay + '|' + l])), tum = hep.every(l => l.length && l.every(dolu)), dort = secLok.length === 4;
+      if (tum || dort){ const rr = R + 2 + nS, ad2 = dort && (tur === 'top' || tur === 'kisi') ? 'TOPLAM' : 'GENEL', d = LV[ad].GENEL = []; yaz(lk, rr, 1, ad2, { b:1, l:1 });
+        for (let i = 0; i < nT; i++){ const y = i === nA; if (y && tur === 'kisi'){ yaz(lk, rr, 2 + i, null); continue; }
+          const lx = y ? hep.flat() : hep[i], rs = y ? [2, lSon] : (() => { const z = LOK.map(l => LR_[aylar[i] + '|' + l]).filter(Boolean); return [z[0], z[z.length - 1]]; })(), K = f => `VERİ_LOKASYON!$${LS[f]}$${rs[0]}:$${LS[f]}$${rs[1]}`;
+          const val = lx.every(dolu) ? hesap(lx) : null, ic = tur === 'top' || tur === 'kisi' ? `SUM(${K(a)})` : tur === 'agr' ? `ROUND(SUMPRODUCT(${K('acht')},${K('cev')})/SUM(${K('cev')}),2)` : `ROUND(SUM(${K(a)})/SUM(${K(b)})${tur === 'oran' ? '*100' : ''},${h})`;
+          yaz(lk, rr, 2 + i, val, { n, b:1, f:`IF(COUNT(${K(a)})<${lx.length},"",${ic})` }); d.push(val); }
+        sari(lk, rr, 2, rr, tur === 'kisi' || tekAy ? 1 + nA : tC); nS++; } }
+    R += 3 + nS;
+  });
+  gen(lk, [18].concat(Array(nT).fill(14))); if (!tekAy) lk.getColumn(tC).width = Math.max(14, TOP.length + 3);
+  const olc = OLCU.filter(x => M(x[4])), lkE = { 'ÇAĞRI SAYISI':'CEVAPLANAN ÇAĞRI', 'ACHT (SN)':'ACHT (SN)', 'KÖPÜK':'KÖPÜK ÇAĞRI', 'KÖPÜK ORANI (%)':'KÖPÜK ORANI (%)' };
+  const OV = {}, TV = {}, TP = {}, TL = [...new Set(per.map(o => o.tl).filter(Boolean))].sort(trSira), oIdx = secLok.indexOf(OSM);
+  if (osm){
+    // --- OSMANİYE
+    baslik(os, olc.length + 1, `${donem} OSMANİYE VERİLERİ`); alt(os, ['AY'].concat(olc.map(x => x[0]))); os.getRow(2).height = 48;
+    for (let i = 0; i < nT; i++) yaz(os, 3 + i, 1, i === nA ? TOP : AD[i], { b:1, l:1 });
+    olc.forEach(([ad, tur, a, b], j) => { const L = harf(j + 2), d = OV[ad] = [];
+      for (let i = 0; i < nT; i++){ const y = i === nA, r = 3 + i; let f, val;
+        if (y && tur === 'kisi'){ yaz(os, r, j + 2, null); d.push(null); continue; }
+        if (lkE[ad]){ val = LV[lkE[ad]][OSM][i]; const h = `LOKASYON!${harf(2 + i)}${LP[lkE[ad]] + 2 + oIdx}`; f = `IF(${h}="","",${h})`; }
+        else if (!y){ val = OLCV(tur, a, b, per.filter(o => o.ay === aylar[i])); f = OLCF(tur, a, b, `${q('A')},$A${r},${q('B')},"${OSM}"`); }
+        else if (tur === 'ank'){ val = OLCV(tur, a, b, per); f = OLCF(tur, a, b, `${q('B')},"${OSM}"`); }
+        else { const z = `${L}3:${L}${2 + nA}`, g = d.filter(sayiMi); val = !g.length ? null : tur === 'top' ? topla(g) : yuv(ort(g), 2); f = `IF(COUNT(${z})=0,"",${tur === 'top' ? `SUM(${z})` : `ROUND(AVERAGE(${z}),2)`})`; }
+        d.push(val); yaz(os, r, j + 2, val, { f, n:nb(tur), b:y }); }
+      sari(os, 3, j + 2, tur === 'kisi' ? 2 + nA : gSon, j + 2); });
+    gen(os, [Math.max(14, TOP.length + 3)].concat(olc.map(() => 13.5)));
+    // --- TAKIM LİDERİ
+    baslik(ts, tC, `${donem} TAKIM LİDERİ BAZLI VERİLER`); R = 3;
+    olc.forEach(([ad, tur, a, b]) => { tablo(ts, R, tur === 'kisi' ? 'EKİP KİŞİ SAYISI' : ad, 'TAKIM LİDERİ'); TP[ad] = R; TV[ad] = {};
+      TL.concat(OSM).forEach((x, j) => { const rr = R + 2 + j, o = x === OSM, d = TV[ad][x] = []; yaz(ts, rr, 1, x, { b:o, l:1 });
+        const kr = o ? `${q('B')},"${OSM}"${tur === 'kisi' ? `,${q('F')},"VATANDAŞ TEMSİLCİSİ"` : ''}` : `${q('E')},$A${rr}`, pl = per.filter(p => o ? tur !== 'kisi' || p.gorev[0] === 'V' : p.tl === x);
+        for (let i = 0; i < nT; i++){ const y = i === nA; let f, val; const sat = `B${rr}:${harf(1 + nA)}${rr}`;
+          if (y && tur === 'kisi'){ yaz(ts, rr, 2 + i, null); d.push(null); continue; }
+          if (!y){ val = OLCV(tur, a, b, pl.filter(p => p.ay === aylar[i])); f = OLCF(tur, a, b, `${q('A')},"${AD[i]}",${kr}`); }
+          else if (tur === 'ort' || tur === 'ort0' || tur === 'top'){ const g = d.filter(sayiMi); val = !g.length ? null : tur === 'top' ? topla(g) : yuv(ort(g), 2); f = `IF(COUNT(${sat})=0,"",${tur === 'top' ? `SUM(${sat})` : `ROUND(AVERAGE(${sat}),2)`})`; }
+          else { val = OLCV(tur, a, b, pl); f = OLCF(tur, a, b, kr); }
+          d.push(val); yaz(ts, rr, 2 + i, val, { f, n:nb(tur), b: o || y }); } });
+      sari(ts, R + 2, 2, R + 2 + TL.length, tur === 'kisi' || tekAy ? 1 + nA : tC); R += TL.length + 4; });
+    gen(ts, [20].concat(Array(nT).fill(11.5))); if (!tekAy) ts.getColumn(tC).width = Math.max(11.5, TOP.length + 3);
+  }
+  // --- kişiler: vatandaş temsilcisi olup performansı ya da durumu olanlar; performansı hiç girilmemiş ayda çağrısı olanlar
+  const pfsiz = new Set(aylar.filter(a => !per.some(o => o.ay === a && sayiMi(o.pf)))), KS = new Map();
+  per.forEach(o => { if (o.gorev[0] === 'V' && (sayiMi(o.pf) || o.durum || (pfsiz.has(o.ay) && o.cagri > 100))) KS.set(o.sicil, null); });
+  const pIx = {}; per.forEach(o => { pIx[o.ay + '|' + o.sicil] = o; if (KS.has(o.sicil)){ const k = KS.get(o.sicil) || {}; KS.set(o.sicil, { ad:o.ad, tl: o.tl || k.tl || '' }); } });
+  const kisi = [...KS.entries()].map(([s, k]) => Object.assign({ s, l: per.filter(o => o.sicil === s) }, k)).sort((x, y) => trSira(x.ad, y.ad)), kSon = 3 + kisi.length;
+  const kimlik = (ws, r, k) => { yaz(ws, r, 1, k.ad, { l:1 }); yaz(ws, r, 2, k.s); yaz(ws, r, 3, k.tl, { l:1, f:`IFERROR(LOOKUP(2,1/((${q('C')}=$B${r})*(${q('E')}<>"")),${q('E')}),"")` }); };
+  if (ks){
+    const G0 = gosL[0], w = 3 + nT; baslik(ks, w, `${donem} KİŞİ BAZLI VERİLER — ${G0[0]}`, `"${donem} KİŞİ BAZLI VERİLER — "&$B$2`);
+    yaz(ks, 2, 1, 'GÖSTERGE', { h:1 }); yaz(ks, 2, 2, G0[0], { b:1, d:'FFFFF2CC' }); yaz(ks, 2, 3, null, { d:'FFFFF2CC' }); ks.mergeCells('B2:C2');
+    ks.getCell('B2').dataValidation = { type:'list', allowBlank:false, formulae:[`"${gosL.map(g => g[0]).join(',')}"`] };
+    ['PERSONEL','SİCİL','TAKIM LİDERİ'].concat(AD).forEach((b, i) => yaz(ks, 3, i + 1, b, { h:1 }));
+    const tl = gosL.map(g => g[0]).filter(x => GOS_TOP.includes(x)), TF = tl.length ? `OR(${tl.map(x => `$B$2="${x}"`).join(',')})` : 'FALSE', top0 = GOS_TOP.includes(G0[0]);
+    if (!tekAy) yaz(ks, 3, w, top0 ? 'TOPLAM' : 'ORTALAMA', { h:1, f:`IF(${TF},"TOPLAM","ORTALAMA")` });
+    const S = `INDEX(VERİ_PERSONEL!$I$2:$W$${N},0,MATCH(IF($B$2="ANKET","1. SORU ORT.",$B$2),VERİ_PERSONEL!$I$1:$W$1,0))`, al = { I:'pf', J:'kko', L:'o1', O:'sinav', P:'acht', Q:'cagri', R:'kop', S:'ko', T:'rapor', U:'gec', V:'uyari', W:'tes' }[G0[1]];
+    kisi.forEach((k, i) => { const r = 4 + i, d = []; kimlik(ks, r, k);
+      aylar.forEach((a, j) => { const o = pIx[a + '|' + k.s], kr = `${q('A')},"${AYLAR[a]}",${q('C')},$B${r}`, val = o ? (sayiMi(o[al]) ? o[al] : o.durum) : null; d.push(val);
+        yaz(ks, r, 4 + j, val, { f:`IF(COUNTIFS(${kr},${S},">=-999")>0,SUMIFS(${S},${kr}),IFERROR(INDEX(${q('H')},MATCH(1,INDEX((${q('A')}="${AYLAR[a]}")*(${q('C')}=$B${r}),0),0))&"",""))` }); });
+      if (tekAy) return; const sat = `D${r}:${harf(3 + nA)}${r}`, x = (a, b, e, n) => `ROUND(SUMIFS(${q(a)},${q('C')},$B${r})/SUMIFS(${q(b)},${q('C')},$B${r})${e},${n})`, g = d.filter(sayiMi), T = f => topla(k.l.map(o => o[f]));
+      const val = !g.length ? null : top0 ? topla(g) : G0[0] === 'ANKET' ? yuv(T('p1') / T('a1'), 3) : G0[0] === 'ACHT' ? yuv(T('gor') / T('acg'), 2) : G0[0] === 'KÖPÜK ORANI %' ? yuv(T('kop') / T('cagri') * 100, 2) : yuv(ort(g), 2);
+      yaz(ks, r, w, val, { b:1, f:`IF(COUNT(${sat})=0,"",IF(${TF},SUM(${sat}),IF($B$2="ANKET",${x('X','K','',3)},IF($B$2="ACHT",${x('Z','AA','',2)},IF($B$2="KÖPÜK ORANI %",${x('R','Q','*100',2)},ROUND(AVERAGE(${sat}),2))))))` }); });
+    const bic = (f, n) => ks.addConditionalFormatting({ ref:`D4:${harf(w)}${kSon}`, rules:[{ type:'expression', priority:2, formulae:[f], style:{ numFmt:n } }] });
+    bic('$B$2="ANKET"', ANK); bic('OR($B$2="ÇAĞRI SAYISI",$B$2="KÖPÜK")', BIN);
+    ks.addConditionalFormatting({ ref:`D4:${harf(3 + nA)}${kSon}`, rules:[{ type:'expression', priority:3, formulae:['AND(ISTEXT(D4),D4<>"")'], style:{ font:{ bold:true, color:{ argb:'FFC00000' } } } }] });
+    ks.autoFilter = `A3:${harf(w)}${kSon}`; gen(ks, [32, 11, 20].concat(Array(nT).fill(13)));
+  }
+  if (ka){
+    const w = 3 + 4 * nT, son = Math.min(w, 19); baslik(ka, son, `${donem} KİŞİ BAZLI ANKET SONUÇLARI`); for (let c = son + 1; c <= w; c++) ka.getCell(1, c).fill = dolgu(LAC);
+    ['PERSONEL','SİCİL','TAKIM LİDERİ'].forEach((b, i) => { yaz(ka, 2, i + 1, null, { h:1 }); yaz(ka, 3, i + 1, b, { h:1 }); });
+    const KAL = { style:'medium', color:{ argb:'FF000000' } }, sol = x => { x.border = Object.assign({}, KUTU, { left:KAL }); };
+    for (let i = 0; i < nT; i++){ const c0 = 4 + 4 * i; for (let j = 0; j < 4; j++){ yaz(ka, 2, c0 + j, j ? null : i === nA ? TOP : AD[i], { h:1 }); yaz(ka, 3, c0 + j, ['1. SORU ADET','1. SORU ORT.','2. SORU ADET','2. SORU ORT.'][j], { h:1 }); } sol(ka.getCell(2, c0)); sol(ka.getCell(3, c0)); ka.mergeCells(2, c0, 2, c0 + 3); }
+    ka.getRow(3).height = 32;
+    kisi.forEach((k, i) => { const r = 4 + i; kimlik(ka, r, k);
+      for (let t = 0; t < nT; t++){ const y = t === nA, l = y ? k.l : k.l.filter(o => o.ay === aylar[t]), kr = `${q('C')},$B${r}${y ? '' : `,${q('A')},"${AD[t]}"`}`;
+        [['K','X','a1','p1'],['M','Y','a2','p2']].forEach(([a, p, fa, fp], j) => { const c = 4 + 4 * t + 2 * j, h = harf(c) + r, A = topla(l.map(o => o[fa]));
+          const x = yaz(ka, r, c, A || null, { b:y, n:BIN, f:`IF(SUMIFS(${q(a)},${kr})=0,"",SUMIFS(${q(a)},${kr}))` }); if (!j) sol(x);
+          yaz(ka, r, c + 1, A ? yuv(topla(l.map(o => o[fp])) / A, 3) : null, { b:y, n:ANK, f:`IF(${h}="","",ROUND(SUMIFS(${q(p)},${kr})/${h},3))` }); }); } });
+    ka.autoFilter = `A3:${harf(w)}${kSon}`; gen(ka, [32, 11, 20].concat(Array(4 * nT).fill(11)));
+  }
+  // --- ÖZET ve ay sayfaları ortak: dönem k (0…nT-1) için değerler
+  const lkO = LPAR.filter(x => LP[x[0]] && !['ANKET 1. SORU ADET','ANKET 2. SORU ADET','ÇALIŞAN KİŞİ SAYISI','KKO ORTALAMASI'].includes(x[0]));
+  const G = [];
+  { const kS = nT - 1, tList = AD.concat(tekAy ? [] : [TOP]), sr = `MATCH($B$2,GENEL!$A$3:$A$${gSon},0)`, ix = (s, c, a, b) => { const z = `INDEX(${s}!$${c}$${a}:$${c}$${b},${sr})`; return `IF(${z}="","",${z})`; }, ixs = (s, r) => { const z = `INDEX(${s}!$B$${r}:$${harf(tC)}$${r},${sr})`; return `IF(${z}="","",${z})`; };
+    const ozO = olc.filter(x => ['ÇALIŞAN KİŞİ SAYISI','PERFORMANS','KKO','ANKET 1. SORU ORT.','ANKET 2. SORU ORT.','SINAV','ÇAĞRI SAYISI','ACHT (SN)','KÖPÜK ORANI (%)'].includes(x[0])), ozT = olc.filter(x => ['ÇALIŞAN KİŞİ SAYISI','PERFORMANS','KKO','ANKET 1. SORU ORT.','SINAV','ÇAĞRI SAYISI','ACHT (SN)','KÖPÜK ORANI (%)'].includes(x[0]));
+    const payV = M('ÇAĞRI SAYISI') && LV['CEVAPLANAN ÇAĞRI'].GENEL, lkK = []; lkO.forEach(x => { lkK.push(x); if (x[0] === 'CEVAPLANAN ÇAĞRI' && payV) lkK.push(['PAY %']); });
+    const W = 9; baslik(oz, W, tekAy || !tamYil ? `ALO 144 ${donem} ÖZETİ` : `ALO 144 ${yil} YILI ÖZETİ`, `"ALO 144 "&IF($B$2="${yil}","${yil} YILI",$B$2&" ${yil}")&" ÖZETİ"`); oz.getCell('A1').font = Object.assign({}, oz.getCell('A1').font, { size:16 }); oz.getRow(1).height = 30;
+    yaz(oz, 2, 1, 'DÖNEM', { h:1 }); yaz(oz, 2, 2, tList[kS], { b:1, d:'FFFFF2CC', n:'@' }); yaz(oz, 2, 3, null, { d:'FFFFF2CC' }); oz.mergeCells('B2:C2'); oz.getCell('B2').dataValidation = { type:'list', allowBlank:false, formulae:[`GENEL!$A$3:$A$${gSon}`] };
+    let r = 4; const kutu = (ad, l) => { if (!l.length) return; bant(oz, r, l.length, ad); l.forEach(([b, val, f, n], j) => { yaz(oz, r + 1, j + 1, b, { h:1 }); yaz(oz, r + 2, j + 1, val, { b:1, z:14, f, n }); }); oz.getRow(r + 1).height = 32; oz.getRow(r + 2).height = 26; sari(oz, r + 2, 1, r + 2, l.length); r += 4; };
+    kutu('ALO 144 GENEL', GK.map(([b, f]) => [b, genelSatir[kS][b], ix('GENEL', gK[b], 3, gSon), f ? BIN : null]));
+    if (osm) kutu('OSMANİYE', ozO.map(([ad, tur]) => { const c = harf(olc.findIndex(x => x[0] === ad) + 2), d = OV[ad]; let f = ix('OSMANİYE', c, 3, gSon), val = d[kS];
+      if (tur === 'kisi' && !tekAy){ val = Math.round(ort(d)); f = `IF($B$2="${TOP}",ROUND(AVERAGE(OSMANİYE!$${c}$3:$${c}$${2 + nA}),0),${f})`; } return [ad, val, f, nb(tur)]; }));
+    if (lkK.length){ bant(oz, r, lkK.length + 1, 'LOKASYONLAR'); ['LOKASYON'].concat(lkK.map(x => x[0])).forEach((b, j) => yaz(oz, r + 1, j + 1, b, { h:1 })); oz.getRow(r + 1).height = 48;
+      secLok.forEach((l, i) => { const rr = r + 2 + i; yaz(oz, rr, 1, l, { l:1 }); lkK.forEach(([ad, tur], j) => { if (ad === 'PAY %'){ const g = LV['CEVAPLANAN ÇAĞRI'].GENEL[kS], c = LV['CEVAPLANAN ÇAĞRI'][l][kS], gr = LP['CEVAPLANAN ÇAĞRI'] + 2 + secLok.length; yaz(oz, rr, j + 2, g && c ? yuv(c / g * 100, 2) : null, { f:`IF(AND(ISNUMBER(B${rr}),N(INDEX(LOKASYON!$B$${gr}:$${harf(tC)}$${gr},${sr}))>0),ROUND(B${rr}/INDEX(LOKASYON!$B$${gr}:$${harf(tC)}$${gr},${sr})*100,2),"")` }); return; }
+        yaz(oz, rr, j + 2, LV[ad][l][kS], { f:ixs('LOKASYON', LP[ad] + 2 + i), n:nb(tur) }); }); });
+      sari(oz, r + 2, 2, r + 1 + secLok.length, lkK.length + 1); r += 3 + secLok.length; }
+    if (osm && ozT.length && TL.length){ bant(oz, r, ozT.length + 1, 'OSMANİYE TAKIM LİDERLERİ'); ['TAKIM LİDERİ'].concat(ozT.map(x => x[1] === 'kisi' ? 'EKİP KİŞİ SAYISI' : x[0])).forEach((b, j) => yaz(oz, r + 1, j + 1, b, { h:1 })); oz.getRow(r + 1).height = 32;
+      TL.forEach((x, i) => { const rr = r + 2 + i; yaz(oz, rr, 1, x, { l:1 }); ozT.forEach(([ad, tur], j) => { const z = TP[ad] + 2 + i, d = TV[ad][x]; let f = ixs(`'TAKIM LİDERİ'`, z), val = d[kS];
+        if (tur === 'kisi' && !tekAy){ const g = d.filter(sayiMi); val = g.length ? Math.round(ort(g)) : null; f = `IF($B$2="${TOP}",IFERROR(ROUND(AVERAGE('TAKIM LİDERİ'!$B$${z}:$${harf(1 + nA)}$${z}),0),""),${f})`; } yaz(oz, rr, j + 2, val, { f, n:nb(tur) }); }); });
+      sari(oz, r + 2, 2, r + 1 + TL.length, ozT.length + 1); r += 3 + TL.length; }
+    gen(oz, [20].concat(Array(8).fill(15)));
+    if (!tekAy){ const kat = `GENEL!$A$3:$A$${2 + nA}`, RK = ['002060','2E75B6','F4B183','70AD47'], B = [];
+      B.push({ baslik:'GENEL CEVAPLANAN ÇAĞRI', min:0, fmt:BIN, s:[{ ad:'CEVAPLANAN', kat, val:`GENEL!$${gK['CEVAPLANAN']}$3:$${gK['CEVAPLANAN']}$${2 + nA}`, renk:RK[0], v:genelSatir.slice(0, nA).map(x => x.CEVAPLANAN) }] });
+      if (gK['ACHT (SN)']) B.push({ baslik:'GENEL ACHT (SN)', cizgi:1, min:60, fmt:'0', s:[{ ad:'ACHT', kat, val:`GENEL!$${gK['ACHT (SN)']}$3:$${gK['ACHT (SN)']}$${2 + nA}`, renk:RK[1], v:genelSatir.slice(0, nA).map(x => x['ACHT (SN)']) }] });
+      if (M('ÇAĞRI SAYISI')) B.push({ baslik: secLok.length > 1 ? 'LOKASYONLARA GÖRE CEVAPLANAN' : `${secLok[0]} CEVAPLANAN ÇAĞRI`, yigin: secLok.length > 1, min:0, fmt:BIN, s: secLok.map((l, i) => { const z = LP['CEVAPLANAN ÇAĞRI'] + 2 + i; return { ad:l, kat:`LOKASYON!$B$${z - 1 - i}:$${harf(1 + nA)}$${z - 1 - i}`, val:`LOKASYON!$B$${z}:$${harf(1 + nA)}$${z}`, renk:RK[LOK.indexOf(l)], v:LV['CEVAPLANAN ÇAĞRI'][l].slice(0, nA) }; }) });
+      if (osm && M('PERFORMANS')){ const c = harf(olc.findIndex(x => x[0] === 'PERFORMANS') + 2); B.push({ baslik:'OSMANİYE PERFORMANS ORTALAMASI', min:50, fmt:'0', s:[{ ad:'PERFORMANS', kat, val:`OSMANİYE!$${c}$3:$${c}$${2 + nA}`, renk:RK[3], v:OV['PERFORMANS'].slice(0, nA) }] }); }
+      B.forEach((g, i) => { g.s.forEach(s => { s.k = AD; }); const r0 = r + Math.floor(i / 2) * 16; G.push({ sayfa:'ÖZET', xml:grafik(g), yer: i % 2 ? [5, r0, 9, r0 + 15] : [0, r0, 5, r0 + 15] }); }); }
+  }
+  // --- Aylar ayrı: her ay kendi sayfasında (genel, lokasyonlar, takım liderleri, kişiler; metrikler yan yana)
+  aySy.forEach((ws, i) => { const a = aylar[i], h = harf(2 + i), kO = olc.filter(x => x[1] !== 'kisi'), W = Math.max(GK.length, lkO.length + 1, olc.length + 1, kO.length + 3); let r = 3;
+    const bg = (s, z) => `IF(${s}!${z}="","",${s}!${z})`;
+    baslik(ws, W, `${AYLAR[a]} ${yil} VERİLERİ`);
+    bant(ws, r, GK.length, 'ALO 144 GENEL'); GK.forEach(([b, f], j) => { yaz(ws, r + 1, j + 1, b, { h:1 }); yaz(ws, r + 2, j + 1, genelSatir[i][b], { b:1, f:bg('GENEL', gK[b] + (3 + i)), n: f ? BIN : null }); }); ws.getRow(r + 1).height = 32; sari(ws, r + 2, 1, r + 2, GK.length); r += 4;
+    const lkA = LPAR.filter(x => LP[x[0]]);
+    if (lkA.length){ bant(ws, r, lkA.length + 1, 'LOKASYONLAR'); ['LOKASYON'].concat(lkA.map(x => x[0])).forEach((b, j) => yaz(ws, r + 1, j + 1, b, { h:1 })); ws.getRow(r + 1).height = 48;
+      secLok.forEach((l, k) => { yaz(ws, r + 2 + k, 1, l, { l:1 }); lkA.forEach(([ad, tur], j) => yaz(ws, r + 2 + k, j + 2, LV[ad][l][i], { f:bg('LOKASYON', h + (LP[ad] + 2 + k)), n:nb(tur) })); }); sari(ws, r + 2, 2, r + 1 + secLok.length, lkA.length + 1); r += 3 + secLok.length; }
+    if (osm && olc.length){
+      const TA = TL.concat(OSM).filter(x => x === OSM || per.some(o => o.ay === a && o.tl === x)); bant(ws, r, olc.length + 1, 'OSMANİYE TAKIM LİDERLERİ'); ['TAKIM LİDERİ'].concat(olc.map(x => x[1] === 'kisi' ? 'EKİP KİŞİ SAYISI' : x[0])).forEach((b, j) => yaz(ws, r + 1, j + 1, b, { h:1 })); ws.getRow(r + 1).height = 48;
+      TA.forEach((x, k) => { const o = x === OSM; yaz(ws, r + 2 + k, 1, x, { l:1, b:o }); olc.forEach(([ad, tur], j) => yaz(ws, r + 2 + k, j + 2, TV[ad][x][i], { b:o, f:bg(`'TAKIM LİDERİ'`, h + (TP[ad] + 2 + (o ? TL.length : TL.indexOf(x)))), n:nb(tur) })); }); sari(ws, r + 2, 2, r + 1 + TA.length, olc.length + 1); r += 3 + TA.length;
+      const l = kisi.map(k => pIx[a + '|' + k.s]).filter(o => o && (sayiMi(o.pf) || o.durum || pfsiz.has(a)));
+      if (kO.length && l.length){ const al = { X:'o1', Y:'o2' }, su = { X:'L', Y:'N' }, r0 = r; bant(ws, r, kO.length + 3, 'KİŞİLER'); ['PERSONEL','SİCİL','TAKIM LİDERİ'].concat(kO.map(x => x[0])).forEach((b, j) => yaz(ws, r + 1, j + 1, b, { h:1 })); ws.getRow(r + 1).height = 48;
+        l.forEach((o, k) => { const rr = r + 2 + k, vz = c => `VERİ_PERSONEL!${c}${o.r}`; yaz(ws, rr, 1, o.ad, { l:1, f:vz('D') }); yaz(ws, rr, 2, o.sicil, { f:vz('C') }); yaz(ws, rr, 3, o.tl, { l:1, f:`IF(${vz('E')}="","",${vz('E')})` });
+          kO.forEach(([ad, tur, c], j) => { const kc = tur === 'agr' ? 'P' : tur === 'oran' ? 'S' : su[c] && tur === 'ank' ? su[c] : c, f = tur === 'agr' ? 'acht' : tur === 'oran' ? 'ko' : tur === 'ank' ? al[c] : F[c], pf = ad === 'PERFORMANS';
+            yaz(ws, rr, j + 4, sayiMi(o[f]) ? o[f] : pf ? o.durum : null, { n:nb(tur), f:`IF(${vz(kc)}="",${pf ? vz('H') + '&""' : '""'},${vz(kc)})` }); }); });
+        const pj = kO.findIndex(x => x[0] === 'PERFORMANS'); if (pj >= 0){ const c = harf(pj + 4); ws.addConditionalFormatting({ ref:`${c}${r0 + 2}:${c}${r0 + 1 + l.length}`, rules:[{ type:'expression', priority:3, formulae:[`AND(ISTEXT(${c}${r0 + 2}),${c}${r0 + 2}<>"")`], style:{ font:{ bold:true, color:{ argb:'FFC00000' } } } }] }); }
+        ws.autoFilter = `A${r + 1}:${harf(kO.length + 3)}${r + 1 + l.length}`; } }
+    gen(ws, [32, 14, 20].concat(Array(Math.max(0, W - 3)).fill(14))); ws.views = [{ showGridLines:false, state:'frozen', xSplit:1, ySplit:1 }]; });
+  return { wb, G };
+}
+function grafik(g){
+  const nk = (t, d, f) => `<c:${t}><c:f>${xmlEsc(f)}</c:f>`, pt = (d) => `<c:ptCount val="${d.length}"/>` + d.map((x, i) => x === null || x === undefined ? '' : `<c:pt idx="${i}"><c:v>${xmlEsc(x)}</c:v></c:pt>`).join('');
+  const ser = g.s.map((s, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xmlEsc(s.ad)}</c:v></c:tx>${g.cizgi ? `<c:spPr><a:ln w="28575" cap="rnd"><a:solidFill><a:srgbClr val="${s.renk}"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>` : `<c:spPr><a:solidFill><a:srgbClr val="${s.renk}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>`}<c:cat>${nk('strRef', 0, s.kat)}<c:strCache>${pt(s.k)}</c:strCache></c:strRef></c:cat><c:val>${nk('numRef', 0, s.val)}<c:numCache><c:formatCode>General</c:formatCode>${pt(s.v)}</c:numCache></c:numRef></c:val>${g.cizgi ? '<c:smooth val="0"/>' : ''}</c:ser>`).join('');
+  const govde = g.cizgi ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${ser}<c:marker val="1"/><c:axId val="5001"/><c:axId val="5002"/></c:lineChart>` : `<c:barChart><c:barDir val="col"/><c:grouping val="${g.yigin ? 'stacked' : 'clustered'}"/><c:varyColors val="0"/>${ser}<c:gapWidth val="60"/>${g.yigin ? '<c:overlap val="100"/>' : ''}<c:axId val="5001"/><c:axId val="5002"/></c:barChart>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="1"/></a:pPr><a:r><a:rPr lang="tr-TR" sz="1200" b="1"/><a:t>${xmlEsc(g.baslik)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>${govde}<c:catAx><c:axId val="5001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="5002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx><c:valAx><c:axId val="5002"/><c:scaling><c:orientation val="minMax"/><c:min val="${g.min || 0}"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="${g.fmt}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="5001"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx></c:plotArea>${g.s.length > 1 ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+}
+
+// ----- Renk şablonu: hücre kimliği = sayfa › bölüm › satır adı › sütun adı (ay ya da kişi sayısı değişse de eşleşir) -----
+const metin = v => { if (v && typeof v === 'object' && !(v instanceof Date)) v = v.richText ? v.richText.map(x => x.text).join('') : v.result !== undefined ? v.result : v.formula ? '' : ''; return v === null || v === undefined ? '' : v instanceof Date ? '#' : String(v).trim(); };
+const AYRE = new RegExp('^(' + AYLAR.map(anahtar).join('|') + ')$'), topMu = t => /^\d{4}$/.test(t) || / – /.test(t) || ['TOPLAM','ORTALAMA'].includes(t);
+const etiket = t => { const b = buyuk(t); return topMu(b) ? 'Σ' : b; };
+const sayfaAdi = ad => { const p = buyuk(ad).split(' '); return p.length === 2 && AYRE.test(anahtar(p[0])) && /^\d{4}$/.test(p[1]) ? '_AY' : ad; };
+function yapi(ws){   // → [{ r, c, b, s, k }]
+  const out = [], ad = ws.name, n = ws.columnCount, rn = ws.rowCount;
+  const T = (r, c) => { const x = ws.getCell(r, c); return x.isMerged && x.master && x.master.address !== x.address ? '' : metin(x.value); };
+  const ek = (r, b, s, kf, c2) => { for (let c = 1; c <= (c2 || n); c++) out.push({ r, c, b, s, k: kf(c) }); };
+  const bh = ad.startsWith('VERİ_') ? 1 : ad === 'GENEL' || ad === 'OSMANİYE' ? 2 : ad.startsWith('KİŞİ BAZLI') ? 3 : 0;
+  if (bh !== 1) ek(1, '', '_t', () => '*');
+  if (bh){ const K = []; let ay = ''; for (let c = 1; c <= n; c++){ if (ad === 'KİŞİ BAZLI ANKET'){ const u = T(2, c); if (u) ay = etiket(u); } K[c] = (ay ? ay + '|' : '') + etiket(T(bh, c)); }
+    if (bh === 3) ek(2, '', '_u', c => ad === 'KİŞİ BAZLI' ? String(Math.min(c, 4)) : K[c]);
+    ek(bh, '', '_h', c => K[c]); const say_ = bh === 2 ? null : 1;
+    for (let r = bh + 1, i = 0; r <= rn; r++, i++) ek(r, '', say_ ? 'p' + (i % 6) : etiket(T(r, 1)), c => K[c]); return out; }
+  let b = '', K = null, i = 0; const bos = r => { for (let c = 1; c <= n; c++){ const x = ws.getCell(r, c); if (metin(x.value) !== '' || (x.border && x.border.top)) return false; } return true; };
+  for (let r = 2; r <= rn; r++){
+    if (bos(r)){ K = null; continue; }
+    if (ad === 'ÖZET' && r === 2){ ek(2, '', 'DÖNEM', c => String(c), 3); continue; }
+    if (!K){ b = buyuk(T(r, 1)); K = []; for (let c = 1; c <= n; c++) K[c] = etiket(T(r + 1, c)); let w = n; while (w > 1 && !K[w]) w--; K.w = w; ek(r, b, '_b', () => '*', w); ek(r + 1, b, '_h', c => K[c], w); r++; i = 0; continue; }
+    const a = T(r, 1), kutu = K[1] === 'GELEN' || !['LOKASYON','TAKIM LİDERİ','PERSONEL'].includes(K[1]);
+    ek(r, b, kutu ? '#' : K[1] === 'PERSONEL' ? 'p' + (i++ % 6) : a === 'GENEL' ? 'TOPLAM' : etiket(a) === 'Σ' ? 'TOPLAM' : buyuk(a), c => K[c], K.w);
+  }
+  return out;
+}
+const stilAl = x => { const s = {}; ['font','fill','border','alignment'].forEach(k => { if (x[k] && Object.keys(x[k]).length) s[k] = x[k]; }); return JSON.stringify(s); };
+// Yüklenen dosya: grafikler okunmadan önce ayıklanır (ExcelJS grafikli dosyada takılabiliyor; veri ve renk için gerekmez)
+async function dosyaAc(buf){
+  let zip; try { zip = await JSZip.loadAsync(buf); } catch(e){ throw new Error('Dosya okunamadı (.xlsx olmalı).'); }
+  for (const ad of Object.keys(zip.files)){
+    if (/^xl\/(drawings|charts)\//.test(ad)) zip.remove(ad);
+    else if (/^xl\/worksheets\/_rels\/.*\.rels$/.test(ad)) zip.file(ad, (await zip.file(ad).async('string')).replace(/<Relationship\b[^>]*relationships\/(drawing|vmlDrawing|comments)"[^>]*\/>/g, ''));
+    else if (/^xl\/worksheets\/[^/]+\.xml$/.test(ad)) zip.file(ad, (await zip.file(ad).async('string')).replace(/<(drawing|legacyDrawing)\b[^>]*\/>/g, ''));
+    else if (ad === '[Content_Types].xml') zip.file(ad, (await zip.file(ad).async('string')).replace(/<Override\b[^>]*PartName="\/xl\/(drawings|charts)\/[^>]*\/>/g, ''));
+  }
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await zip.generateAsync({ type:'arraybuffer' })); return wb;
+}
+async function sablonOku(buf){
+  const wb = await dosyaAc(buf);
+  if (!wb.getWorksheet('VERİ_GENEL') && !wb.getWorksheet('ÖZET')) throw new Error('Bu dosya Yıl Sonu Raporu değil. Karttan "Excel Al" ile inen dosyayı renklendirip yükleyin.');
+  const st = [], ix = new Map(), S = {};
+  wb.worksheets.forEach(ws => { const ad = sayfaAdi(ws.name); if (S[ad]) return; const o = S[ad] = { c:{}, w:{}, h:{}, k:[] }, g = (ws.views && ws.views[0]) || {}, Y = yapi(ws);
+    o.iz = g.showGridLines !== false; if (g.state === 'frozen') o.d = [g.xSplit || 0, g.ySplit || 0];
+    Y.forEach(y => { const j = stilAl(ws.getCell(y.r, y.c)); let i = ix.get(j); if (i === undefined){ i = st.length; st.push(JSON.parse(j)); ix.set(j, i); }
+      const b = o.c[y.b] = o.c[y.b] || {}, s = b[y.s] = b[y.s] || {}; if (s[y.k] === undefined) s[y.k] = i;
+      if (y.s === '_h' && o.w[y.k] === undefined && ws.getColumn(y.c).width) o.w[y.k] = ws.getColumn(y.c).width; if (o.h[y.s] === undefined && ws.getRow(y.r).height) o.h[y.s] = ws.getRow(y.r).height; });
+    // Zafer'in eklediği koşullu biçimler (değer, metin içerir, renk ölçeği): kapladığı bölüm ve sütunlarla saklanır
+    const sat = new Map(); Y.forEach(y => sat.set(y.r + ',' + y.c, y));
+    (ws.conditionalFormattings || []).forEach(cf => (cf.rules || []).forEach(ru => { if (!['cellIs','containsText','colorScale'].includes(ru.type)) return; const t = JSON.parse(JSON.stringify(ru));
+      if (t.type === 'cellIs' && (t.formulae || []).some(f => /[A-Z]+\$?\d/i.test(String(f).replace(/"[^"]*"/g, '')))) return;
+      if (t.type === 'containsText'){ const m = String((t.formulae || [])[0] || '').match(/SEARCH\("((?:[^"]|"")*)"/i); t.text = m ? m[1].replace(/""/g, '"') : t.text; if (!t.text) return; t.operator = 'containsText'; delete t.formulae; }
+      const yer = {}; String(cf.ref).split(' ').forEach(ref => { const m = ref.replace(/\$/g, '').match(/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/); if (!m) return; const kn = h => [...h].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0), c1 = kn(m[1]), c2 = m[3] ? kn(m[3]) : c1, r1 = +m[2], r2 = Math.min(m[4] ? +m[4] : r1, ws.rowCount);
+        for (let r = r1; r <= r2; r++) for (let c = c1; c <= Math.min(c2, ws.columnCount); c++){ const y = sat.get(r + ',' + c); if (!y || y.s[0] === '_') continue; const l = yer[y.b] = yer[y.b] || { s:{}, k:{} }; l.s[y.s] = 1; l.k[y.k] = 1; } });
+      if (Object.keys(yer).length) o.k.push({ t, y: Object.fromEntries(Object.entries(yer).map(([b, l]) => [b, [Object.keys(l.s), Object.keys(l.k)]])) }); })); });
+  return { tur:'sayfali', surum:1, st, S, sayfaSayisi:Object.keys(S).length };
+}
+const ayKat = k => k.replace(/^[^|]+/, x => AYRE.test(anahtar(x)) ? '@' : x);
+function sablonUygula(wb, t){
+  const klon = i => JSON.parse(JSON.stringify(t.st[i]));
+  wb.worksheets.forEach(ws => { let o = t.S[sayfaAdi(ws.name)]; const kendi = !!o; if (!o && sayfaAdi(ws.name) === '_AY') o = t.S['ÖZET']; if (!o) return;
+    const bul = (s, k) => { if (!s) return; if (s[k] !== undefined) return s[k]; const a = ayKat(k); const e = Object.keys(s).find(x => ayKat(x) === a); if (e !== undefined) return s[e]; };
+    const Y = yapi(ws), ilkB = Object.keys(o.c).filter(b => b);
+    Y.forEach(y => { const bl = o.c[y.b] ? [o.c[y.b]] : []; ilkB.forEach(b => { if (b !== y.b) bl.push(o.c[b]); }); if (!y.b) bl.splice(1);
+      let i; for (const b of bl){ const veri = y.s[0] !== '_';
+        i = bul(b[y.s], y.k); if (i === undefined && veri) for (const s of Object.keys(b)){ if (s[0] === '_' || s === 'TOPLAM' || s === 'Σ' || s === OSM) continue; i = bul(b[s], y.k); if (i !== undefined) break; }
+        if (i === undefined && b[y.s]) i = Object.values(b[y.s])[y.c > 1 ? 1 : 0] ?? Object.values(b[y.s])[0];
+        if (i !== undefined) break; }
+      if (i === undefined) return; const x = ws.getCell(y.r, y.c), n = x.numFmt; x.style = klon(i); if (n) x.numFmt = n; });
+    Y.forEach(y => { if (y.s === '_h' && kendi && ws.getColumn(y.c).width && y.b === (Y.find(z => z.s === '_h') || {}).b){ const w = bul(o.w, y.k); if (w) ws.getColumn(y.c).width = w; } if (y.c === 1 && kendi && o.h[y.s]) ws.getRow(y.r).height = o.h[y.s]; });
+    const g = ws.views[0]; g.showGridLines = !!o.iz; if (kendi){ if (o.d && (o.d[0] || o.d[1])) Object.assign(g, { state:'frozen', xSplit:o.d[0], ySplit:o.d[1] }); else { delete g.state; delete g.xSplit; delete g.ySplit; } }
+    if (kendi) (o.k || []).forEach(({ t: ru, y: yer }) => Object.entries(yer).forEach(([b, [ss, kk]]) => { const sk = new Set(ss), kk2 = new Set(kk.map(ayKat)), kisi_ = ss.some(s => /^p\d$/.test(s)), h = Y.filter(y => y.b === b && y.s[0] !== '_' && (kisi_ || sk.has(y.s)) && kk2.has(ayKat(y.k)));
+      if (!h.length) return; const sut = {}; h.forEach(y => (sut[y.c] = sut[y.c] || []).push(y.r)); const refs = Object.entries(sut).map(([c, l]) => { const p = []; l.forEach(r => { const s = p[p.length - 1]; if (s && s[1] === r - 1) s[1] = r; else p.push([r, r]); }); return p.map(([a, z]) => `${harf(+c)}${a}:${harf(+c)}${z}`); }).flat();
+      ws.addConditionalFormatting({ ref: refs.join(' '), rules:[Object.assign(JSON.parse(JSON.stringify(ru)), { priority:1 })] }); })); });
+}
+
+// ----- Veri Yükle: raporun VERİ_PERSONEL ve VERİ_LOKASYON sayfaları → havuz -----
+async function veriYukleDosya(buf){
+  const wb = await dosyaAc(buf);
+  const oku = ad => { const ws = wb.getWorksheet(ad); if (!ws) return null; const b = []; for (let c = 1; c <= ws.columnCount; c++) b.push(buyuk(metin(ws.getCell(1, c).value))); const l = [];
+    for (let r = 2; r <= ws.rowCount; r++){ const o = {}; let d = false; b.forEach((x, i) => { if (!x) return; let v = ws.getCell(r, i + 1).value; if (v && typeof v === 'object' && !(v instanceof Date)) v = v.result !== undefined ? v.result : v.richText ? metin(v) : ''; if (v && v.error) v = ''; o[x] = v; if (v !== null && v !== undefined && v !== '') d = true; }); if (d) l.push(o); } return l; };
+  const P = oku('VERİ_PERSONEL'), L = oku('VERİ_LOKASYON'), GG = oku('VERİ_GENEL'); if (!P || !L || !GG || !GG.length) throw new Error('Dosyada VERİ_GENEL, VERİ_LOKASYON ve VERİ_PERSONEL sayfaları olmalı (Yıl Sonu Raporu dosyası).');
+  const t0 = GG.map(o => o['TARİH']).find(Boolean), yil = +(t0 instanceof Date ? t0.getUTCFullYear() : gunAnahtar(t0).slice(0, 4)); if (!yil) throw new Error('Dosyanın yılı bulunamadı (VERİ_GENEL › TARİH).');
+  const buAy = gunAnahtar(new Date()).slice(0, 7), bitti = a => `${yil}-${p2(a + 1)}` < buAy, V = LR.veri, canli = a => V && V.ilkGun && `${yil}-${p2(a + 1)}` >= V.ilkGun.slice(0, 7);
+  // kişi: yalnız biten ve performansı girilmiş aylar
+  const aylar = [...new Set(P.map(o => ayNo(o['AY'])))].filter(a => a >= 0 && bitti(a) && P.some(o => ayNo(o['AY']) === a && say(o['PERFORMANS']))).sort((a, b) => a - b);
+  const kis = P.filter(o => aylar.includes(ayNo(o['AY'])) && o['SİCİL']).map(o => KB.map((b, i) => i === 0 ? yil : i === 1 ? AYLAR[ayNo(o['AY'])] : METIN.has(KA[i]) ? buyuk(o[b]) : (x => x === null ? '' : x)(say(o[b]))));
+  const lk = {}; L.forEach(o => { const a = ayNo(o['AY']), l = buyuk(o['LOKASYON']); if (a < 0 || !bitti(a) || !LOK.includes(l)) return; const d = {};
+    LA.forEach((f, i) => { if (!f || (l === OSM && f !== 'acht') || (f === 'acht' && canli(a))) return; const v = say(o[LB[i]]); if (v !== null && v !== 0) d[f] = v; });
+    [['a1','p1'],['a2','p2']].forEach(([a_, p_]) => { if (d[p_] && d[p_] <= 5 && d[a_] > 5) d[p_] = d[p_] * d[a_]; });   // PUAN yerine ortalama yazıldıysa
+    if (Object.keys(d).length) lk[`${a}|${l}`] = d; });
+  if (!kis.length && !Object.keys(lk).length) throw new Error('Dosyada yüklenecek veri yok (biten ay ve girilmiş performans arandı).');
+  await kilitAl();
+  try {
+    const sek0 = await sekmeler(HAVUZ_ID, 'OPERASYON VERİ HAVUZU'), yok = [SK, SL].filter(x => !sek0.some(s => s.title === x));
+    if (yok.length) await gYaz(HAVUZ_ID, ':batchUpdate', { requests: yok.map(title => ({ addSheet:{ properties:{ title, gridProperties:{ rowCount:2000, columnCount: title === SK ? KB.length : LB.length, frozenRowCount:1, hideGridlines:true } } } })) });
+    const sek = await sekmeler(HAVUZ_ID, 'OPERASYON VERİ HAVUZU'), [eK, eL] = await topluOku(HAVUZ_ID, [`'${SK}'!A2:V`, `'${SL}'!A2:K`], 'OPERASYON VERİ HAVUZU');
+    const sirala = l => l.sort((x, y) => x[0] - y[0] || ayNo(x[1]) - ayNo(y[1]) || trSira(String(x[3 - (l.lok ? 1 : 0)]), String(y[3 - (l.lok ? 1 : 0)])));
+    const yK = eK.filter(r => r[0] && !(+r[0] === yil && aylar.includes(ayNo(r[1])))).concat(kis); sirala(yK);
+    const yL = eL.filter(r => r[0]); Object.entries(lk).forEach(([k, d]) => { const [a, l] = k.split('|'); let r = yL.find(x => +x[0] === yil && ayNo(x[1]) === +a && buyuk(x[2]) === l); if (!r) yL.push(r = [yil, AYLAR[a], l]); LA.forEach((f, i) => { if (d[f] !== undefined) r[i] = d[f]; else if (r[i] === undefined) r[i] = ''; }); }); yL.lok = 1; sirala(yL);
+    if (kis.length) await sekmeYaz(sek.find(s => s.title === SK), KB, yK, eK.length); if (Object.keys(lk).length) await sekmeYaz(sek.find(s => s.title === SL), LB, yL, eL.length);
+    const [s1, s2] = await topluOku(HAVUZ_ID, [`'${SK}'!A2:A`, `'${SL}'!A2:A`], 'OPERASYON VERİ HAVUZU'), dol = l => l.filter(r => r[0]).length;
+    if ((kis.length && dol(s1) !== yK.length) || (Object.keys(lk).length && dol(s2) !== yL.length)) throw new Error('Yazıldı ama satır sayısı tutmuyor; dosyayı yeniden yükleyin.');
+  } finally { await kilitBirak(); }
+  sendLog({ type:'kaydet', page:'Yıl Sonu Raporu', target:`${SK}, ${SL}`, fields:`${kis.length} kişi satırı, ${Object.keys(lk).length} lokasyon satırı`, action:'Güncelleme' });
+  const at = [...new Set(P.map(o => ayNo(o['AY'])))].filter(a => a >= 0 && !aylar.includes(a)).map(a => AYLAR[a]);
+  return { mesaj:`✓ ${yil}: ${aylar.length ? `kişi verisi ${aylar.length > 1 ? AYLAR[aylar[0]] + ' – ' + AYLAR[aylar[aylar.length - 1]] : AYLAR[aylar[0]]} (${kis.length} satır)` : 'kişi verisi yok'}, lokasyon verisi ${Object.keys(lk).length} satır yüklendi.${at.length ? ` ${at.join(', ')} yüklenmedi (ay bitmedi ya da performansı girilmedi), tablolardan gelir.` : ''}` };
+}
+async function sekmeYaz(s, bas, l, eski){
+  const n = bas.length, id = s.sheetId, gr = s.gridProperties || {}, iste = [], K = { style:'SOLID', color:{} };
+  if ((gr.rowCount || 0) < l.length + 1) iste.push({ appendDimension:{ sheetId:id, dimension:'ROWS', length: l.length + 1 - (gr.rowCount || 0) + 200 } });
+  const aral = (a, b) => ({ sheetId:id, startRowIndex:a, endRowIndex:b, startColumnIndex:0, endColumnIndex:n }), kenar = { top:K, bottom:K, left:K, right:K };
+  iste.push({ repeatCell:{ range:aral(0, 1), cell:{ userEnteredFormat:{ backgroundColor:{ red:0, green:32 / 255, blue:96 / 255 }, horizontalAlignment:'CENTER', verticalAlignment:'MIDDLE', wrapStrategy:'WRAP', borders:kenar, textFormat:{ fontFamily:'Calibri', fontSize:11, bold:true, foregroundColor:{ red:1, green:1, blue:1 } } } }, fields:'userEnteredFormat' } });
+  if (l.length) iste.push({ repeatCell:{ range:aral(1, l.length + 1), cell:{ userEnteredFormat:{ horizontalAlignment:'CENTER', verticalAlignment:'MIDDLE', borders:kenar, textFormat:{ fontFamily:'Calibri', fontSize:11 } } }, fields:'userEnteredFormat' } });
+  await gYaz(HAVUZ_ID, ':batchUpdate', { requests:iste });
+  await gYaz(HAVUZ_ID, `/values/${encodeURIComponent(`'${s.title}'!A1:${harf(n)}${l.length + 1}`)}?valueInputOption=RAW`, { values:[bas].concat(l.map(r => bas.map((_, i) => r[i] === undefined || r[i] === null ? '' : r[i]))) }, 'PUT');
+  if (eski > l.length) await gYaz(HAVUZ_ID, `/values/${encodeURIComponent(`'${s.title}'!A${l.length + 2}:${harf(n)}${eski + 1}`)}:clear`, {}, 'POST');
+}
+
+window.HAZIR_RAPOR_URET[KIMLIK] = async (secim) => {
+  let [b, z] = [String(secim.bas || ''), String(secim.bit || '')]; if (b > z) [b, z] = [z, b];
+  if (!/^\d{4}-\d{2}/.test(b) || !/^\d{4}-\d{2}/.test(z)) throw new Error('Başlangıç ve bitiş ayını seçin.'); if (b.slice(0, 4) !== z.slice(0, 4)) throw new Error('Aynı yılın aylarını seçin.');
+  const f = secim.filtreler || {}, d = x => Array.isArray(x) ? x : x ? [x] : [], lokS = d(f['Lokasyon']);
+  const D = await veriTopla(+b.slice(0, 4), +b.slice(5, 7) - 1, +z.slice(5, 7) - 1);
+  const { wb, G } = uret(D, { metrik:d(f['Metrik']), lok: lokS.length ? lokS : [OSM], ayAyri: !!secim.ayAyri, tamYil: b.slice(5, 7) === '01' && z >= gunAnahtar(new Date()).slice(0, 7) });
+  if (secim.sablon && secim.sablon.tur === 'sayfali') sablonUygula(wb, secim.sablon);
+  const buf = await wb.xlsx.writeBuffer(); return G.length ? await grafikEkle(buf, G, {}) : buf;
+};
+window.HAZIR_RAPOR_SECIM = window.HAZIR_RAPOR_SECIM || {};
+window.HAZIR_RAPOR_SECIM[KIMLIK] = async () => [
+  { ad:'Lokasyon', tur:'coklu', secenekler:[OSM, 'AFYON', 'AYDIN', 'GAZİANTEP'].map(x => ({ deger:x, ad:x })), varsayilan:OSM, bos:'OSMANİYE' },
+  { ad:'Metrik', tur:'coklu', secenekler:METRIK.map(x => ({ deger:x, ad:x })), varsayilan:'', bos:'Tümü' }];
+window.HAZIR_RAPOR_DOSYA = { [KIMLIK + '|rapor-sablon']: async b => ({ sablon: await sablonOku(b) }), [KIMLIK + '|rapor-veri']: veriYukleDosya };
+})();
+// ===== YIL SONU RAPORU BİTTİ =====
 (function(){
   if (window.parent === window) return;
   let sira = Promise.resolve();
   window.addEventListener('message', e => {
     if (e.source !== window.parent || e.origin !== location.origin) return;
     const m = e.data || {};
-    if (m.kaynak !== 'alo144-panel' || (m.tur !== 'rapor-uret' && m.tur !== 'rapor-secim')) return;
+    if (m.kaynak !== 'alo144-panel' || !['rapor-uret', 'rapor-secim', 'rapor-sablon', 'rapor-veri'].includes(m.tur)) return;
     const cevap = o => { try { window.parent.postMessage(Object.assign({ kaynak:'alo144-panel', tur:'rapor-sonuc', no: m.no }, o), '/', o.buf ? [o.buf] : undefined); } catch(err){} };
     sira = sira.then(async () => {
       try {
-        if (m.tur === 'rapor-secim'){ cevap({ secimler: [] }); return; }
+        if (m.tur === 'rapor-secim'){ const f = (window.HAZIR_RAPOR_SECIM || {})[m.uretici]; cevap({ secimler: f ? await f() : [] }); return; }
+        // Dosya gönderilen istekler (28.12.2026): renk şablonu okuma, Veri Yükle
+        if (m.tur === 'rapor-sablon' || m.tur === 'rapor-veri'){ const f = (window.HAZIR_RAPOR_DOSYA || {})[m.uretici + '|' + m.tur]; if (!f) throw new Error('Bu işlem programda tanımlı değil (Ctrl+F5).');
+          const bas = Date.now(); while (!LR.veri){ if (Date.now() - bas > 60000) throw new Error('Veriler okunamadı.'); await new Promise(r => setTimeout(r, 200)); }
+          cevap(await f(m.secim.dosya)); return; }
         const f = window.HAZIR_RAPOR_URET[m.uretici]; if (!f) throw new Error('Bu rapor programda tanımlı değil (Ctrl+F5).');
         const bas = Date.now(); while (!LR.token){ if (Date.now() - bas > 20000) throw new Error('Program girişi tamamlanmadı.'); await new Promise(r => setTimeout(r, 200)); }
         const buf = await f(m.secim || {});
