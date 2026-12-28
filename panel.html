@@ -1852,7 +1852,10 @@ async function hrUret(kart){
 }
 
 // "Dosya Adı" sütunu (24.12.2026): doluysa dosya bu adla iner; {YIL} = seçilen dönemin bitiş yılı. Boşsa rapor adı + dönem.
-function hrOzelAd(u){ const yil = (String(u.donem).match(/\d{4}/g) || []).pop() || ''; return String(u.r['DOSYA ADI'] || '').replace(/\{\s*YIL\s*\}/gi, yil); }
+function hrOzelAd(u){   // {AYLAR} (28.12.2026) = kapsanan aylar, yılsız: "Ocak-Aralık" ya da tek ay "Kasım"
+  const yil = (String(u.donem).match(/\d{4}/g) || []).pop() || '', aylar = String(u.donem).replace(/\s*\d{4}/g, '').replace(/\s*–\s*/g, '-').trim();
+  return String(u.r['DOSYA ADI'] || '').replace(/\{\s*YIL\s*\}/gi, yil).replace(/\{\s*AYLAR\s*\}/gi, aylar);
+}
 async function hrExcelAl(kart){
   const btn = kart.querySelector('[data-hrexcel]');
   try {
