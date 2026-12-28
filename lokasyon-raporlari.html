@@ -341,6 +341,15 @@ async function gYaz(id, yol, govde, yontem, ad){
 <script>
 // ================= VERİ OKUMA =================
 // Bütün kaynaklar bir kerede okunur, sonra hafta hesapları bellekte yapılır.
+// KUYRUK SAATLİK satırları → nesne (Yıl Sonu Raporu da kullanır)
+const kuyrukCevir = l => l.filter(r => r[0] && r[1]).map(r => ({ lok: buyuk(r[0]), gun: gunAnahtar(r[1]), saat: Math.round(sayi(r[2])), sl: sayi(r[3]), gelen: sayi(r[5]), cev: sayi(r[6]), kacan: sayi(r[7]), asa: sayi(r[10]), maxw: sayi(r[11]), acht: sayi(r[18]), a20: sayi(r[24]) })).filter(x => x.gun);
+// Tarih sıralı büyük sekmeler (günlük arşiv, personel köpük) baştan okunmaz: önce yalnız tarih sütunu okunur, `gun` ve sonrasının ilk satırından
+// itibaren istenir (28.12.2026: raporlar yavaş açılıyordu). Dönen: okunacak aralıklar ("'SEKME'!A123:M").
+async function gundenSonra(id, sekmeKol, gun, ad){
+  if (!gun || !sekmeKol.length) return sekmeKol.map(([t, k]) => `'${t}'!A2:${k}`);
+  const T = await topluOku(id, sekmeKol.map(([t]) => `'${t}'!A2:A`), ad);
+  return sekmeKol.map(([t, k], i) => { const l = T[i] || [], j = l.findIndex(r => { const g = gunAnahtar(r[0]); return g && g >= gun; }); return `'${t}'!A${2 + (j < 0 ? l.length : j)}:${k}`; });
+}
 async function veriYukle(){
   durum('Veriler okunuyor…');
   document.getElementById('excelBtn').disabled = true;
@@ -354,7 +363,7 @@ async function veriYukle(){
     const ayar = {};
     (ayarH || []).slice(1).forEach(r => { if (r[0]) ayar[buyuk(r[0])] = r[1]; });
     // Kuyruk
-    const kuyruk = kuyrukH.filter(r => r[0] && r[1]).map(r => ({ lok: buyuk(r[0]), gun: gunAnahtar(r[1]), saat: Math.round(sayi(r[2])), sl: sayi(r[3]), gelen: sayi(r[5]), cev: sayi(r[6]), kacan: sayi(r[7]), asa: sayi(r[10]), maxw: sayi(r[11]), acht: sayi(r[18]), a20: sayi(r[24]) })).filter(x => x.gun);
+    const kuyruk = kuyrukCevir(kuyrukH);
     const sonGun = kuyruk.reduce((m, x) => x.gun > m ? x.gun : m, '');
     const ilkGun = kuyruk.reduce((m, x) => !m || x.gun < m ? x.gun : m, '');
     // Okunacak arşiv yılları ve VARDİYA ayları: verinin başından sonuna
@@ -363,8 +372,8 @@ async function veriYukle(){
     const vardiyaAd = new Set(vardiyaSek.map(s => s.title));
     const vAylar = aylar.filter(a => vardiyaAd.has(a));
     const [arsivler, kopukler, vardiyalar, gorevler] = await Promise.all([
-      yillar.length ? topluOku(ARSIV_ID, yillar.map(y => `'${y}'!A2:M`), 'GÜNLÜK VERİ ARŞİVİ') : Promise.resolve([]),
-      topluOku(KOPUK_ID, KOPUK_IL.map(i => `'${i}'!A1:Z`).concat([`'PERSONEL KÖPÜK'!A2:F`, `'PERSONEL'!A2:C`]), 'KÖPÜK TALEP DAĞILIMI'),
+      yillar.length ? gundenSonra(ARSIV_ID, yillar.map(y => [y, 'M']), ilkGun, 'GÜNLÜK VERİ ARŞİVİ').then(a => topluOku(ARSIV_ID, a, 'GÜNLÜK VERİ ARŞİVİ')) : Promise.resolve([]),
+      gundenSonra(KOPUK_ID, [['PERSONEL KÖPÜK', 'F']], ilkGun ? gunEkle(ilkGun, -7) : '', 'KÖPÜK TALEP DAĞILIMI').then(([pk]) => topluOku(KOPUK_ID, KOPUK_IL.map(i => `'${i}'!A1:Z`).concat([pk, `'PERSONEL'!A2:C`]), 'KÖPÜK TALEP DAĞILIMI')),
       vAylar.length ? topluOku(VARDIYA_ID, vAylar.map(a => `'${a}'!A1:AI`), 'VARDİYA') : Promise.resolve([]),
       // Görev adları (24.12.2026): YOKLAMA › GÖREVLER (Görev | Rapor Grubu) — ekranda/Excel'de rapor grubu kodu (Asistan, SM…) yerine görev yazılır
       topluOku(YOKLAMA_ID, [`'GÖREVLER'!A2:B`], 'YOKLAMA').then(x => x[0] || []).catch(() => [])
@@ -2178,20 +2187,25 @@ const BIN = '#,##0', ANK = '0.000';
 const yuv = (x, n) => { const k = Math.pow(10, n); return Math.round((x + Number.EPSILON * Math.sign(x)) * k * (1 + 1e-15)) / k; };
 const sayiMi = v => typeof v === 'number' && isFinite(v);
 const say = v => { if (v === null || v === undefined || v === '') return null; if (sayiMi(v)) return v; const s = String(v).trim(); return /^-?[\d.,\s]+%?$/.test(s) ? sayi(s) : null; };
+const ortMi = (p, a) => sayiMi(p) && p <= 5 && (!sayiMi(a) || a > 5);   // anket: adet gelmediyse PUAN sütunundaki 5 ve altı değer hazır ortalamadır (28.12.2026)
 const topla = a => a.reduce((t, x) => t + (sayiMi(x) ? x : 0), 0), ort = a => { const l = a.filter(sayiMi); return l.length ? topla(l) / l.length : null; };
 const ayNo = v => { const b = anahtar(v); return AYLAR.findIndex(a => anahtar(a) === b); };
 const trSira = (a, b) => a.localeCompare(b, 'tr');
 const p2 = n => String(n).padStart(2, '0');
 
 // ----- Veri -----
+// Programın bütün verisi (LR.veri: günlük arşiv, personel köpük, vardiya…) büyük ve yavaş okunur; yalnız kişi verisi ya da GELEN ARAMA
+// AYLIK satırı olmayan canlı ay seçilince beklenir. Yüklenmiş aylar için küçük sekmeler yeter (28.12.2026, Zafer: "baya zaman alıyor").
+async function tamVeri(){
+  const bas = Date.now(); while (!LR.veri){ if (Date.now() - bas > 180000) throw new Error('Veriler okunamadı.'); await new Promise(r => setTimeout(r, 200)); }
+  return LR.veri;
+}
 async function veriTopla(yil, a0, a1){
-  const bas = Date.now(); while (!LR.veri){ if (Date.now() - bas > 60000) throw new Error('Veriler okunamadı.'); await new Promise(r => setTimeout(r, 300)); }
-  const V = LR.veri;
-  const [hs, ps] = await Promise.all([sekmeler(HAVUZ_ID, 'OPERASYON VERİ HAVUZU'), sekmeler(PERF_ID, 'OSMANİYE-PERFORMANS')]);
-  const var_ = new Set(hs.map(s => s.title)), perfVar = new Set(ps.map(s => s.title));
-  const aral = [`'GELEN ARAMA AYLIK'!A2:L`]; if (var_.has(SK)) aral.push(`'${SK}'!A1:V`); if (var_.has(SL)) aral.push(`'${SL}'!A1:K`);
+  const hs = await sekmeler(HAVUZ_ID, 'OPERASYON VERİ HAVUZU'), var_ = new Set(hs.map(s => s.title));
+  const hafif = !LR.veri, aral = [`'GELEN ARAMA AYLIK'!A2:L`]; if (var_.has(SK)) aral.push(`'${SK}'!A1:V`); if (var_.has(SL)) aral.push(`'${SL}'!A1:K`); if (hafif) aral.push(`'${SEKME.kuyruk}'!A2:Y`);
   const [[aylik, ...ek], [gn]] = await Promise.all([topluOku(HAVUZ_ID, aral, 'OPERASYON VERİ HAVUZU'), topluOku(GENEL_ID, [`'Sayfa1'!A2:I`], 'Alo 144 Genel Çağrı Raporu')]);
-  const kisiT = var_.has(SK) ? ek.shift() : [], lokT = var_.has(SL) ? ek.shift() : [];
+  const kisiT = var_.has(SK) ? ek.shift() : [], lokT = var_.has(SL) ? ek.shift() : [], kuyrukT = hafif ? kuyrukCevir(ek.shift()) : null;
+  let V = LR.veri || { kuyruk: kuyrukT, kopukIl: {}, ilkGun: kuyrukT.reduce((m, x) => !m || x.gun < m ? x.gun : m, ''), sonGun: kuyrukT.reduce((m, x) => x.gun > m ? x.gun : m, '') };
   // genel
   const genel = [];
   gn.forEach(r => { const g = gunAnahtar(r[0]); if (!g || +g.slice(0, 4) !== yil) return; const a = +g.slice(5, 7) - 1; if (a < a0 || a > a1) return;
@@ -2202,6 +2216,8 @@ async function veriTopla(yil, a0, a1){
   const sabit = {}; aylik.forEach(r => { const k = String(r[0] || '').trim(); if (/^\d{4}-\d{2}$/.test(k)) sabit[k] = r; });
   const yuklu = {}; satirNesne(lokT, LB, LA).forEach(o => { if (o.yil === yil) yuklu[o.ay + '|' + buyuk(o.ham[2])] = o; });
   const canliMi = a => { const k = `${yil}-${p2(a + 1)}`; return !!V.ilkGun && k >= V.ilkGun.slice(0, 7) && k <= V.sonGun.slice(0, 7); };
+  const yk = satirNesne(kisiT, KB, KA).filter(o => o.yil === yil), kisiAy = new Set(yk.map(o => o.ay));
+  for (let a = a0; a <= a1; a++) if (canliMi(a) && (!kisiAy.has(a) || !sabit[`${yil}-${p2(a + 1)}`])){ V = await tamVeri(); break; }
   const lok = {};
   for (let a = a0; a <= a1; a++) LOK.forEach(l => {
     const k = `${yil}-${p2(a + 1)}`, s = sabit[k], y = yuklu[a + '|' + l] || {}, x = {};
@@ -2216,8 +2232,9 @@ async function veriTopla(yil, a0, a1){
   const aylar = []; for (let a = a0; a <= a1; a++) if (genel.some(g => g.ay === a) || LOK.some(l => lok[a + '|' + l].cev !== null)) aylar.push(a);
   if (!aylar.length) throw new Error('Seçilen dönemde veri yok.');
   // kişi
-  const per = [], yk = satirNesne(kisiT, KB, KA).filter(o => o.yil === yil), eksik = [];
-  const canli = aylar.filter(a => !yk.some(o => o.ay === a));
+  const per = [], eksik = [];
+  const canli = aylar.filter(a => !kisiAy.has(a));
+  const perfVar = canli.some(canliMi) ? new Set((await sekmeler(PERF_ID, 'OSMANİYE-PERFORMANS')).map(s => s.title)) : new Set();
   const perfAy = canli.filter(a => canliMi(a) && perfVar.has(`${AYLAR[a]}-${yil}`));
   const perfT = perfAy.length ? await topluOku(PERF_ID, perfAy.map(a => `'${AYLAR[a]}-${yil}'!A1:P`), 'OSMANİYE-PERFORMANS') : [];
   aylar.forEach(a => {
@@ -2313,7 +2330,7 @@ function uret(D, sec){
   aylar.forEach(a => LOK.forEach(l => { const x = lok[a + '|' + l], kr = `${q('A')},$A${lr},${q('B')},$B${lr}`; if (x.cev === null) return;
     const Y = {}; if (l === OSM){ const pl = per.filter(o => o.ay === a); [['ck','kisi'],['pf','ort','I'],['kko','ort','J'],['a1','top','K'],['p1','top','X'],['a2','top','M'],['p2','top','Y']].forEach(([f, t, c]) => { x[f] = OLCV(t, c, null, pl); Y[f] = OLCF(t, c, null, kr); }); }
     LR_[a + '|' + l] = lr; yaz(vl, lr, 1, AYLAR[a]); yaz(vl, lr, 2, l);
-    Object.entries(LS).forEach(([f, c]) => yaz(vl, lr, c.charCodeAt(0) - 64, x[f], { f: Y[f], n: ['a1','p1','a2','p2','cev','kop'].includes(f) ? BIN : null })); lr++; }));
+    Object.entries(LS).forEach(([f, c]) => yaz(vl, lr, c.charCodeAt(0) - 64, x[f], { f: Y[f], n: (f === 'p1' || f === 'p2') && ortMi(x[f], x['a' + f[1]]) ? ANK : ['a1','p1','a2','p2','cev','kop'].includes(f) ? BIN : null })); lr++; }));
   const lSon = lr - 1; gen(vl, [13,14,14,14,13,14,14,14,14,14,13,13]); vl.autoFilter = `A1:L${lSon}`; sari(vl, 2, 3, lSon, 12);
   // --- GENEL
   const GK = [['GELEN','gelen','C'],['CEVAPLANAN','cev','D'],['KAÇAN','kac','E'],['SL %'],['AR %'],['ACHT (SN)'],['KÖPÜK','kop','H'],['KÖPÜK ORANI %']].filter(([b]) => /^(SL|AR) /.test(b) ? M('SL / AR') : b.startsWith('ACHT') ? M('ACHT') : b.startsWith('KÖPÜK') ? M('KÖPÜK') : true);
@@ -2338,16 +2355,16 @@ function uret(D, sec){
   LPAR.filter(x => M(x[4])).forEach(([ad, tur, a, b]) => {
     tablo(lk, R, ad, 'LOKASYON'); LP[ad] = R; LV[ad] = {}; const n = nb(tur), oran = tur === 'oran' ? 100 : 1, h = tur === 'ank' ? 3 : 2;
     const hesap = (l) => { if (tur === 'top' || tur === 'kisi') return topla(l.map(x => x[a])); if (tur === 'agr') return yuv(topla(l.map(x => x.acht * x.cev)) / topla(l.map(x => x.cev)), 2); return yuv(topla(l.map(x => x[a])) / topla(l.map(x => x[b])) * oran, h); };
-    const dolu = x => sayiMi(x[a]) && (!b || (sayiMi(x[b]) && x[b] > 0));
+    const dolu = x => sayiMi(x[a]) && !(tur === 'ank' && ortMi(x[a], x[b])) && (!b || (sayiMi(x[b]) && x[b] > 0));
     const satir = (rr, l) => { const d = LV[ad][l] = []; yaz(lk, rr, 1, l, { l:1 }); let ilk = -1;
       aylar.forEach((ay, i) => { const vr = LR_[ay + '|' + l], x = lok[ay + '|' + l]; if (!vr){ yaz(lk, rr, 2 + i, null); d.push(null); return; } if (ilk < 0) ilk = i;
-        const A = `VERİ_LOKASYON!$${LS[a]}$${vr}`, B = b && `VERİ_LOKASYON!$${LS[b]}$${vr}`, val = !dolu(x) ? null : tur === 'ank' || tur === 'oran' ? yuv(x[a] / x[b] * oran, h) : x[a];
-        yaz(lk, rr, 2 + i, val, { n, f: tur === 'ank' || tur === 'oran' ? `IF(OR(${A}="",${B}=""),"",ROUND(${A}/${B}${tur === 'oran' ? '*100' : ''},${h}))` : `IF(${A}="","",${A})` }); d.push(val); });
+        const A = `VERİ_LOKASYON!$${LS[a]}$${vr}`, B = b && `VERİ_LOKASYON!$${LS[b]}$${vr}`, val = tur === 'ank' && ortMi(x[a], x[b]) ? yuv(x[a], h) : !dolu(x) ? null : tur === 'ank' || tur === 'oran' ? yuv(x[a] / x[b] * oran, h) : x[a];
+        yaz(lk, rr, 2 + i, val, { n, f: tur === 'ank' ? `IF(${A}="","",IF(AND(${A}<=5,OR(${B}="",${B}>5)),ROUND(${A},${h}),IF(${B}="","",ROUND(${A}/${B},${h}))))` : tur === 'oran' ? `IF(OR(${A}="",${B}=""),"",ROUND(${A}/${B}*100,${h}))` : `IF(${A}="","",${A})` }); d.push(val); });
       const nV = aylar.filter(ay => LR_[ay + '|' + l]).length, sat = `B${rr}:${harf(1 + nA)}${rr}`;
       if (!tekAy){ if (tur === 'kisi') yaz(lk, rr, tC, null); else { const lx = aylar.filter(ay => LR_[ay + '|' + l]).map(ay => lok[ay + '|' + l]), tam = tur === 'ort' ? d.some(sayiMi) : nV > 0 && lx.every(dolu);
         const val = !tam ? null : tur === 'ort' ? yuv(ort(d), 2) : hesap(lx);
         const ic = tur === 'ort' ? `ROUND(AVERAGE(${sat}),2)` : tur === 'top' ? `SUM(${sat})` : tur === 'agr' ? `ROUND(SUMPRODUCT((${lB}="${l}")*1,${C_('acht')},${C_('cev')})/SUMIFS(${C_('cev')},${lB},"${l}"),2)` : `ROUND(SUMIFS(${C_(a)},${lB},"${l}")/SUMIFS(${C_(b)},${lB},"${l}")${tur === 'oran' ? '*100' : ''},${h})`;
-        yaz(lk, rr, tC, val, { n, b:1, f: `IF(COUNT(${sat})<${tur === 'ort' ? 1 : Math.max(1, nV)},"",${ic})` }); d.push(val); } }
+        yaz(lk, rr, tC, val, { n, b:1, f: `IF(${tur === 'ank' ? `COUNTIFS(${lB},"${l}",${C_(b)},">0",${C_(a)},">5")` : `COUNT(${sat})`}<${tur === 'ort' ? 1 : Math.max(1, nV)},"",${ic})` }); d.push(val); } }
       if (ilk >= 0) sari(lk, rr, 2 + ilk, rr, tur === 'kisi' || tekAy ? 1 + nA : tC); };
     secLok.forEach((l, j) => satir(R + 2 + j, l));
     let nS = secLok.length;
@@ -2360,7 +2377,7 @@ function uret(D, sec){
           if (y && tur === 'ort'){ const g = d.filter(sayiMi), z = `B${rr}:${harf(1 + nA)}${rr}`, vy = g.length ? yuv(ort(g), 2) : null; yaz(lk, rr, 2 + i, vy, { b:1, f:`IF(COUNT(${z})=0,"",ROUND(AVERAGE(${z}),2))` }); d.push(vy); continue; }
           if (tur === 'ort'){ const vy = lx.every(doluG) ? hesG(lx) : null; yaz(lk, rr, 2 + i, vy, { b:1, f:`IF(OR(COUNT(${K(a)})<${lx.length},COUNT(${K('ck')})<${lx.length}),"",ROUND(SUMPRODUCT(${K(a)},${K('ck')})/SUM(${K('ck')}),2))` }); d.push(vy); continue; }
           const val = lx.every(dolu) ? hesap(lx) : null, ic = tur === 'top' || tur === 'kisi' ? `SUM(${K(a)})` : tur === 'agr' ? `ROUND(SUMPRODUCT(${K('acht')},${K('cev')})/SUM(${K('cev')}),2)` : `ROUND(SUM(${K(a)})/SUM(${K(b)})${tur === 'oran' ? '*100' : ''},${h})`;
-          yaz(lk, rr, 2 + i, val, { n, b:1, f:`IF(COUNT(${K(a)})<${lx.length},"",${ic})` }); d.push(val); }
+          yaz(lk, rr, 2 + i, val, { n, b:1, f:`IF(${tur === 'ank' ? `COUNTIFS(${K(a)},">5",${K(b)},">0")` : `COUNT(${K(a)})`}<${lx.length},"",${ic})` }); d.push(val); }
         sari(lk, rr, 2, rr, tur === 'kisi' || tekAy ? 1 + nA : tC); nS++; } }
     R += 3 + nS;
   });
