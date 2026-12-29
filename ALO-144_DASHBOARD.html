@@ -5538,27 +5538,13 @@ function presFindKopukSayisiDef(){
   });
   return idx >= 0 ? presDefFor(idx) : null;
 }
-function presFmt(def, val){
-  if (val === null || val === undefined) return '—';
-  if (def.type === 'dur') return secToLabel(val);
-  if (def.type === 'durmin') return val.toFixed(1) + ' sn';
-  if (def.type === 'pct') return val.toFixed(1) + (def.percentSymbol ? '%' : '');
-  return Math.round(val).toLocaleString('tr-TR');
-}
 function presMonthLabel(mk){
   const [y, m] = mk.split('-');
   return `${MONTH_NAMES[parseInt(m)-1].slice(0,3)} ${y}`;
 }
-function presMonthTotal(def, selectedMonths){
-  const vals = selectedMonths.map(mk => {
-    const [y, m] = mk.split('-');
-    return aggregateForMonth(def, parseInt(y), parseInt(m) - 1);
-  }).filter(v => v !== null);
-  if (!vals.length) return null;
-  return def.agg === 'avg' ? avgForDef(vals, def) : sum(vals);
-}
 
-// Görünüm ortak altyapıdan (sunum-altyapi.js, 29.12.2026). Sayılar sayfadaki aylık değerlerle aynı (oran ve süreler günlerin ortalaması).
+// Görünüm ortak altyapıdan (sunum-altyapi.js, 29.12.2026). Toplamlar sayfadakiyle aynı. Oran ve süreler Performans Raporu'yla aynı hesap (Zafer, 29.12.2026): hizmet seviyesi gelene, süreler cevaplanana göre
+// ağırlıklı; cevaplama oranı = cevaplanan ÷ gelen, köpük oranı = köpük ÷ cevaplanan. (Sayfadaki aylık tablo günlerin düz ortalamasını gösterir.)
 // Her ay tek slayt; gün gün tablolar yalnız istenirse sunumun sonuna eklenir.
 async function presGenerate(selectedMonths, gunTablo){
   const A = AloSunum, B = A.BICIM, T = await A.ac({ baslik: 'Gelen Arama Dağılımı' });
@@ -5578,9 +5564,14 @@ async function presGenerate(selectedMonths, gunTablo){
   };
   if (!M.gelen.d) throw new Error('Tabloda "GELEN ÇAĞRI" sütunu bulunamadı.');
   if (M.kopukO.d === M.kopuk.d) M.kopukO.d = null;
-  const ayDeger = (m, mk) => { if (!m.d) return null; const [y, a] = ayNo(mk); return aggregateForMonth(m.d, y, a - 1); };
   const gunDeger = (m, r) => !m.d ? null : m.d.type === 'dur' ? parseDuration(cellRaw(r.raw, m.d.index)) : parseNum(cellRaw(r.raw, m.d.index));
-  const top = m => m.d ? presMonthTotal(m.d, selectedMonths) : null;
+  const topla = (m, R) => R.reduce((t, r) => t + (gunDeger(m, r) || 0), 0);
+  const agirlikli = (m, w, R) => { let p = 0, q = 0; R.forEach(r => { const v = gunDeger(m, r), k = gunDeger(w, r) || 0; if (A.dolu(v) && k > 0){ p += v * k; q += k; } }); return q ? p / q : null; };
+  const oran = (a, b, R) => { const y = topla(b, R); return y ? topla(a, R) / y * 100 : null; };
+  const hesap = (m, R) => !m.d || !R.length ? null : m === M.sl ? agirlikli(m, M.gelen, R) : m === M.ach || m === M.asa ? agirlikli(m, M.cevap, R) : m === M.ar ? oran(M.cevap, M.gelen, R) : m === M.kopukO ? oran(M.kopuk, M.cevap, R) : topla(m, R);
+  const aySatir = mk => { const [y, a] = ayNo(mk); return monthRows(y, a - 1); }, hepsi = selectedMonths.flatMap(aySatir);
+  const ayDeger = (m, mk) => { const v = hesap(m, aySatir(mk)); return m === M.sl && A.dolu(v) ? Math.round(v * 100) / 100 : v; },   // aylık SL, KPI dosyasındaki gibi önce 2 haneye yuvarlanır
+    top = m => hesap(m, hepsi);
   const dusuk = v => v < A.HEDEF, renk = l => l.map(v => A.dolu(v) && dusuk(v) ? B.kirmizi : B.koyu), var_ = l => l.filter(m => m.d);
   const tr = d => `${d.getDate()} ${A.AY[d.getMonth()]}`, GUNLER = ['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
 
