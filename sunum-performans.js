@@ -1,7 +1,9 @@
 /* ===== PERFORMANS RAPORU SUNUMLARI (29.12.2026) — Panel › Hazır Sunumlar =====
    Üç kart, tek üretici: ALO 144 ve 183 · ALO 144 · ALO 144 yıl karşılaştırmalı. Görünüm: sunum-altyapi.js.
    Kaynaklar (her üretimde okunur): Alo 144 Genel Çağrı Raporu (gün), TALEP DAĞILIMI (ay × il), KÖPÜK TALEP DAĞILIMI (neden),
-   OPERASYON VERİ HAVUZU › SUNUM VERİLERİ (lokasyonların gönderdikleri, 183 ve ay açıklamaları; ekranı: Lokasyon Raporları › Sunum Verileri).
+   OPERASYON VERİ HAVUZU › SUNUM VERİLERİ (Gaziantep, Aydın, Afyon ve 183'ün gönderdikleri + ay açıklamaları; ekranı: Lokasyon Raporları › Sunum Verileri).
+   OSMANİYE Drive tablolarından hesaplanır (osmOku, 29.12.2026 Zafer); SUNUM VERİLERİ'nde OSMANİYE hücresi doluysa o değer geçerlidir (elle düzeltme).
+   Hücrede YOK yazıyorsa o veri hiç gelmeyecek demektir: eksik sayılmaz, sunumda boş kalır.
    Hesaplar: SL gelene, görüşme süresi cevaplanana göre ağırlıklı; lokasyon performansı ayların ortalaması, geneli çalışan sayısına göre ağırlıklı;
    memnuniyet lokasyonda ayların ortalaması, genelde cevaplanana göre ağırlıklı, yalnız bütün lokasyonların 1. sorusu olan aylar. Başlık cümleleri veriden yazılır. */
 (function(){
@@ -38,14 +40,79 @@ async function svOku(){
   const [T] = await topluOku(HAVUZ_ID, [`'${SV}'!A1:M`], 'OPERASYON VERİ HAVUZU'), b = (T[0] || []).map(buyuk), M = new Map(), i = SVB.map(h => b.indexOf(h));
   if (i.some(x => x < 0)) throw new Error(`"${SV}" sekmesinde sütun eksik: ${SVB.filter((h, j) => i[j] < 0).join(', ')}`);
   T.slice(1).forEach((r, j) => { const k = ayAnahtar(r[i[0]], r[i[1]]); if (!k) return; const v = n => num(r[i[n]]);
-    M.set(k + '|' + buyuk(r[i[2]]), { satir: j + 2, gelen:v(3), cev:v(4), kop:v(5), sl:v(6), acht:v(7), ck:v(8), pf:v(9), s1:v(10), s2:v(11), not: String(r[i[12]] || '').trim() }); });
+    M.set(k + '|' + buyuk(r[i[2]]), { satir: j + 2, gelen:v(3), cev:v(4), kop:v(5), sl:v(6), acht:v(7), ck:v(8), pf:v(9), s1:v(10), s2:v(11), not: String(r[i[12]] || '').trim(), ham: i.map(x => r[x] === undefined || r[x] === null ? '' : r[x]) }); });
   return { M, sekme: sek.find(x => x.title === SV) };
+}
+// ---------- Osmaniye: Drive tablolarından ----------
+// Cevaplanan: GELEN ARAMA AYLIK, yoksa KUYRUK SAATLİK (ay tamamsa). Görüşme süresi: KUYRUK SAATLİK, yoksa GÜNLÜK VERİ ARŞİVİ (cevaplanana göre ağırlıklı).
+// Çalışan: ayın son günü VARDİYA'da kadroda olan herkes (rapor ve izinler dahil) + AYARLAR › Osmaniye Ek Kadro. Performans: OSMANİYE-PERFORMANS, 0'lar hariç.
+// Anket: YIL SONU KİŞİ, yoksa ANKET sekmesi (puan ÷ adet).  → Map(ay → { cev, acht, ck, pf, s1, s2, neden:{alan:'…'} })
+const OSM = 'OSMANİYE', PERF = '1X37_Dk7DAYIZCls-ZudA5U7LOznX9eMdxPEadNqzqys', KADRO_DISI = new Set(['', 'İ', 'İSTİFA', 'KAYIT YOK']);
+const yv = (x, n) => dolu(x) && isFinite(x) ? Math.round((x + Number.EPSILON) * 10 ** n) / 10 ** n : null;
+async function osmOku(K){
+  const sek = k => `${AYLAR[+k.slice(5) - 1]}-${k.slice(0, 4)}`, R = new Map(K.map(k => [k, { cev:null, acht:null, ck:null, pf:null, s1:null, s2:null, neden:{} }]));
+  if (!K.length) return R;
+  const [hs, vs, ps, as] = await Promise.all([sekmeler(HAVUZ_ID, 'OPERASYON VERİ HAVUZU'), sekmeler(VARDIYA_ID, 'VARDİYA'), sekmeler(PERF, 'OSMANİYE-PERFORMANS'), sekmeler(ARSIV_ID, 'GÜNLÜK VERİ ARŞİVİ')]);
+  const var_ = (l, ad) => l.some(x => x.title === ad), hA = [['GELEN ARAMA AYLIK','A1:L'], ['KUYRUK SAATLİK','A2:S'], ['ANKET','A2:G'], ['AYARLAR','A1:B'], ['YIL SONU KİŞİ','A1:N']].filter(x => var_(hs, x[0]));
+  const kV = K.filter(k => var_(vs, sek(k))), kP = K.filter(k => var_(ps, sek(k)));
+  const [H, vT, pT, [gn]] = await Promise.all([topluOku(HAVUZ_ID, hA.map(x => `'${x[0]}'!${x[1]}`), 'OPERASYON VERİ HAVUZU'),
+    kV.length ? topluOku(VARDIYA_ID, kV.map(k => `'${sek(k)}'!A1:AI`), 'VARDİYA') : [], kP.length ? topluOku(PERF, kP.map(k => `'${sek(k)}'!A1:P`), 'OSMANİYE-PERFORMANS') : [], topluOku(GENEL, ["'Sayfa1'!A2:B"], 'Alo 144 Genel Çağrı Raporu')]);
+  const h = ad => { const i = hA.findIndex(x => x[0] === ad); return i < 0 ? [] : H[i]; };
+  const isg = {}; gn.forEach(r => { const g = gunAnahtar(r[0]); if (g && num(r[1]) >= ISGUNU_EN_AZ) (isg[g.slice(0, 7)] = isg[g.slice(0, 7)] || new Set()).add(g); });   // 144'ün çalıştığı günler: ay tamam mı?
+  const eksikGun = (k, S0) => { const t = isg[k] ? [...isg[k]].filter(g => !S0.has(g)).length : 0; return t; };
+  // kuyruk
+  const ku = {}; h('KUYRUK SAATLİK').forEach(r => { if (buyuk(r[0]) !== OSM) return; const g = gunAnahtar(r[1]), k = g.slice(0, 7); if (!R.has(k)) return; const o = ku[k] = ku[k] || { c:0, w:0, g:new Set() }, c = num(r[6]) || 0; o.c += c; o.w += c * (num(r[18]) || 0); if (c) o.g.add(g); });
+  // cevaplanan
+  const ga = h('GELEN ARAMA AYLIK'), gj = (ga[0] || []).findIndex(x => buyuk(x) === 'CEVAPLANAN OSMANİYE'); if (gj > 0) ga.slice(1).forEach(r => { const o = R.get(String(r[0] || '').trim()); if (o) o.cev = num(r[gj]); });
+  const arsivAy = [];
+  K.forEach(k => { const o = R.get(k), q = ku[k], e = q ? eksikGun(k, q.g) : -1;
+    if (o.cev === null){ if (q && !e) o.cev = q.c; else o.neden.cev = q ? `KUYRUK SAATLİK'te ${e} gün eksik` : 'KUYRUK SAATLİK yüklenmemiş'; }
+    if (q && e) o.neden.acht = `KUYRUK SAATLİK'te ${e} gün eksik`; else if (q && q.c) o.acht = yv(q.w / q.c, 2); else arsivAy.push(k); });
+  // görüşme süresi: arşiv
+  const yil = [...new Set(arsivAy.map(k => k.slice(0, 4)))].filter(y => var_(as, y));
+  if (yil.length){ const T = await topluOku(ARSIV_ID, yil.flatMap(y => [`'${y}'!A2:A`, `'${y}'!L2:M`]), 'GÜNLÜK VERİ ARŞİVİ'), q = {};
+    yil.forEach((y, i) => { const g = T[i * 2], d = T[i * 2 + 1]; g.forEach((r, j) => { const gun = gunAnahtar(r[0]), k = gun.slice(0, 7); if (!arsivAy.includes(k) || !d[j]) return; const c = num(d[j][0]) || 0, o = q[k] = q[k] || { c:0, w:0, g:new Set() }; o.c += c; o.w += c * (num(d[j][1]) || 0); if (c) o.g.add(gun); }); });
+    arsivAy.forEach(k => { const o = q[k]; if (o && o.c) R.get(k).acht = yv(o.w / o.c, 2); }); }
+  K.forEach(k => { const o = R.get(k); if (o.acht === null && !o.neden.acht) o.neden.acht = 'GÜNLÜK VERİ ARŞİVİ\'nde yok'; });
+  // çalışan
+  const ek = h('AYARLAR').reduce((t, r) => buyuk(r[0]) === 'OSMANİYE EK KADRO' ? num(r[1]) || 0 : t, 0);
+  K.forEach(k => { const o = R.get(k), T = vT[kV.indexOf(k)]; if (!T || !T.length){ o.neden.ck = `VARDİYA'da ${sek(k)} yok`; return; }
+    const b = T[0].map(buyuk), cs = b.indexOf('SİCİL'), cg = b.findIndex(x => x === 'İŞE GİRİŞ TARİHİ'); let sj = -1, sg = ''; T[0].forEach((x, j) => { const g = gunAnahtar(x); if (g.slice(0, 7) === k && g > sg){ sg = g; sj = j; } });
+    if (cs < 0 || sj < 0){ o.neden.ck = `VARDİYA ${sek(k)} okunamadı`; return; }
+    const n = T.slice(1).filter(r => String(r[cs] == null ? '' : r[cs]).trim() && !KADRO_DISI.has(buyuk(r[sj])) && !(cg >= 0 && gunAnahtar(r[cg]) > sg)).length; o.ck = n ? n + ek : null; });
+  // performans
+  K.forEach(k => { const o = R.get(k), T = pT[kP.indexOf(k)]; if (!T || !T.length){ o.neden.pf = `OSMANİYE-PERFORMANS'ta ${sek(k)} yok`; return; }
+    const j = T[0].findIndex(x => buyuk(x).startsWith('PERFORMANS PUANI')), v = T.slice(1).map(r => num(r[j])).filter(x => dolu(x) && x !== 0); if (j < 0 || !v.length) o.neden.pf = `OSMANİYE-PERFORMANS ${sek(k)} boş`; else o.pf = yv(toplam(v) / v.length, 2); });
+  // anket
+  const an = {}, ekle = (k, a) => { if (!R.has(k)) return; const o = an[k] = an[k] || [0, 0, 0, 0]; a.forEach((x, i) => { o[i] += num(x) || 0; }); }, ys = h('YIL SONU KİŞİ'), yb = (ys[0] || []).map(buyuk), yj = ['YIL','AY','1. SORU PUAN','1. SORU ADET','2. SORU PUAN','2. SORU ADET'].map(x => yb.indexOf(x));
+  if (yj.every(x => x >= 0)) ys.slice(1).forEach(r => ekle(ayAnahtar(r[yj[0]], r[yj[1]]), yj.slice(2).map(j => r[j])));
+  const yuklu = new Set(Object.keys(an)), aG = {}; h('ANKET').forEach(r => { const g = gunAnahtar(r[0]), k = g.slice(0, 7); if (!R.has(k) || yuklu.has(k)) return; (aG[k] = aG[k] || new Set()).add(g); ekle(k, [r[3], r[4], r[5], r[6]]); });
+  K.forEach(k => { const o = R.get(k), a = an[k], sonIs = isg[k] ? [...isg[k]].sort().pop() : '';
+    if (!a || !a[1]){ o.neden.s1 = o.neden.s2 = 'ANKET yüklenmemiş'; return; }
+    if (!yuklu.has(k) && sonIs && ![...aG[k]].some(g => g >= sonIs)){ o.neden.s1 = o.neden.s2 = 'ANKET ay sonuna kadar yüklenmemiş'; return; }
+    o.s1 = yv(a[0] / a[1], 3); o.s2 = a[3] ? yv(a[2] / a[3], 3) : null; });
+  return R;
+}
+// SUNUM VERİLERİ + Osmaniye'nin tablolardan gelen değerleri (elle yazılmış hücre öncelikli)
+const ALAN = ['gelen','cev','kop','sl','acht','ck','pf','s1','s2'], ALAN_LOK = ['cev','acht','ck','pf','s1','s2'], ALAN_183 = ['gelen','cev','kop','sl','acht','ck','pf'];
+const YOK = 'YOK', yokMu = (o, a) => !!o && buyuk(o.ham[3 + ALAN.indexOf(a)]) === YOK;
+function osmKat(M, O){ O.forEach((d, k) => { const x = M.get(k + '|' + OSM), o = Object.assign({ satir:null, gelen:null, cev:null, kop:null, sl:null, acht:null, ck:null, pf:null, s1:null, s2:null, not:'', ham:Array(13).fill('') }, x); ALAN_LOK.forEach(a => { if (!dolu(o[a]) && !yokMu(o, a)) o[a] = d[a]; }); M.set(k + '|' + OSM, o); }); }
+// Eksikler: [{ k, b, a, neden }]. Hiç verisi olmayan ilk aylar (Afyon Mart'ta başladı) eksik sayılmaz.
+function eksikler(M, K, birimler, O){
+  const ilk = ilkAylar(M), e = []; K.forEach(k => birimler.forEach(b => { if (ilk[b] && k < ilk[b] && birimler.some(x => x !== OSM && ilk[x] <= k)) return; const o = M.get(k + '|' + b); (b === B183 ? ALAN_183 : ALAN_LOK).forEach(a => { if (!(o && dolu(o[a])) && !yokMu(o, a)) e.push({ k, b, a, neden: b === OSM && O && O.get(k) ? O.get(k).neden[a] || '' : '' }); }); }));
+  return e;
+}
+const KISA = { gelen:'gelen', cev:'cevaplanan', kop:'köpük', sl:'hizmet seviyesi', acht:'görüşme süresi', ck:'çalışan', pf:'performans', s1:'anket 1. soru', s2:'anket 2. soru' };
+function eksikYazi(E){   // ay ve birime göre toplanmış satırlar: "Aralık 2026, GAZİANTEP: cevaplanan, çalışan"
+  const G = new Map(); E.forEach(x => { const y = x.k + '|' + x.b; if (!G.has(y)) G.set(y, []); G.get(y).push(x); });
+  return [...G].map(([y, l]) => { const [k, b] = y.split('|'), nd = [...new Set(l.map(x => x.neden).filter(Boolean))]; return { k, b, yazi: `${ayAd(k)} ${k.slice(0, 4)}, ${b}: ${l.length === (b === B183 ? ALAN_183 : ALAN_LOK).length ? 'bütün veriler' : l.map(x => KISA[x.a]).join(', ')}${nd.length ? ` (${nd.join('; ')})` : ''}` }; });
 }
 async function oku(K, gecenYil){
   const G0 = gecenYil ? K.map(k => ayEkle(k, -12)) : [], hepsi = new Set(K.concat(G0));
-  const [[g], [t], kop, sv] = await Promise.all([topluOku(GENEL, ["'Sayfa1'!A1:K"], 'Alo 144 Genel Çağrı Raporu'), topluOku(TALEP, ["'Sayfa1'!A1:P"], 'TALEP DAĞILIMI'),
-    topluOku(KOPUK_ID, KOPUK_IL.map(l => `'${l}'!A1:K`), 'KÖPÜK TALEP DAĞILIMI'), svOku()]);
-  const D = { K, G0, sv: sv.M, gun: [], ay: {}, talep: {}, neden: {}, nedenAy: {} };
+  const [[g], [t], kop, sv, osm] = await Promise.all([topluOku(GENEL, ["'Sayfa1'!A1:K"], 'Alo 144 Genel Çağrı Raporu'), topluOku(TALEP, ["'Sayfa1'!A1:P"], 'TALEP DAĞILIMI'),
+    topluOku(KOPUK_ID, KOPUK_IL.map(l => `'${l}'!A1:K`), 'KÖPÜK TALEP DAĞILIMI'), svOku(), osmOku(K)]);
+  osmKat(sv.M, osm);
+  const D = { K, G0, osm, sv: sv.M, gun: [], ay: {}, talep: {}, neden: {}, nedenAy: {} };
   const bas = (g[0] || []).map(buyuk), s = a => { const i = bas.indexOf(a); if (i < 0) throw new Error(`Alo 144 Genel Çağrı Raporu'nda "${a}" sütunu yok.`); return i; };
   const I = { gel:s('GELEN ÇAĞRI'), cev:s('CEVAPLANAN ÇAĞRI'), kac:s('KAÇAN ÇAĞRI'), sl:s('SL'), ach:s('ACH'), kop:s('KÖPÜK') };
   hepsi.forEach(k => { D.ay[k] = { gun:0, gel:0, cev:0, kac:0, kop:0, slW:0, acW:0 }; D.talep[k] = { top:0, konu:{}, il:{} }; D.nedenAy[k] = {}; });
@@ -58,15 +125,19 @@ async function oku(K, gecenYil){
     const v = num(r[tj]) || 0; o.top += v; o.il[String(r[1]).trim()] = (o.il[String(r[1]).trim()] || 0) + v; });
   kop.forEach(T => { const b = (T[0] || []).map(x => String(x || '').trim()); T.slice(1).forEach(r => { const k = gunAnahtar(r[0]).slice(0, 7); if (!K.includes(k)) return;
     b.forEach((h, i) => { if (!i || !h || buyuk(h) === 'GENEL TOPLAM') return; const v = num(r[i]) || 0; D.neden[h] = (D.neden[h] || 0) + v; D.nedenAy[k][h] = (D.nedenAy[k][h] || 0) + v; }); }); });
-  const eksik = (ad, l) => { if (l.length) throw new Error(`${ad} şu aylarda yok: ${l.map(k => ayAd(k) + ' ' + k.slice(0, 4)).join(', ')}.`); };
-  eksik('Alo 144 Genel Çağrı Raporu verisi', [...hepsi].filter(k => !D.ay[k].gun)); eksik('TALEP DAĞILIMI verisi', [...hepsi].filter(k => !D.talep[k].top));
+  D.tabloEksik = []; const eksik = (ad, l) => { if (l.length) D.tabloEksik.push(`${ad}: ${l.map(k => ayAd(k) + ' ' + k.slice(0, 4)).join(', ')}`); };
+  eksik('Alo 144 Genel Çağrı Raporu', [...hepsi].filter(k => !D.ay[k].gun)); eksik('TALEP DAĞILIMI', [...hepsi].filter(k => !D.talep[k].top));
   return D;
 }
-// Lokasyonların / 183'ün verisi tamam mı? (bir ayda verisi başlayan birim, sonraki aylarda da dolu olmalı)
-function svKontrol(D, birimler){
-  const ilk = {}; [...D.sv.keys()].sort().forEach(x => { const [k, b] = x.split('|'); if (dolu(D.sv.get(x).cev) && !ilk[b]) ilk[b] = k; });
-  const e = []; birimler.forEach(b => D.K.forEach(k => { const o = D.sv.get(k + '|' + b); if ((!ilk[b] || k >= ilk[b] || b !== 'AFYON') && !(o && dolu(o.cev))) e.push(`${b} ${ayAd(k)} ${k.slice(0, 4)}`); }));
-  if (e.length) throw new Error(`Cevaplanan sayısı girilmemiş: ${e.slice(0, 6).join(', ')}${e.length > 6 ? ` ve ${e.length - 6} kayıt daha` : ''}. Lokasyon Raporları › Sunum Verileri sayfasından girin.`);
+// Lokasyonların / 183'ün verisi tamam mı? Cevaplanan eksikse sunum üretilmez; öbürleri eksikse panel sorar (secim.eksikSor), "yine de" denirse boş kalır.
+const LISTE = l => l.slice(0, 12).join('\n') + (l.length > 12 ? `\n… ve ${l.length - 12} satır daha` : '');
+function svKontrol(D, birimler, secim){
+  const E = eksikler(D.sv, D.K, birimler, D.osm); if (!E.length && !D.tabloEksik.length) return;
+  const yer = 'Lokasyon Raporları › Sunum Verileri';
+  if (D.tabloEksik.length) throw new Error(`Eksik veri var, sunum üretilmedi:\n${LISTE(D.tabloEksik.map(x => 'Drive tablosu ' + x).concat(eksikYazi(E).map(x => x.yazi)))}`);
+  const y = LISTE(eksikYazi(E).map(x => x.yazi));
+  if (E.some(x => x.a === 'cev')) throw new Error(`Eksik veri var, sunum üretilmedi:\n${y}\n${yer} sayfasından girin ya da Excel'den yükleyin.`);
+  if (secim.eksikSor && !secim.eksikOnay) throw new Error(`EKSİK-SOR|Eksik veri var:\n${y}\nBu haliyle üretilirse o yerler boş kalır. Girmek için: ${yer}.`);
 }
 
 // ---------- Hesap ----------
@@ -262,7 +333,7 @@ Object.entries(KART).forEach(([kimlik, t]) => {
   window.HAZIR_RAPOR_SECIM[kimlik] = async () => [{ ad:'Slaytlar', tur:'coklu', bos:'Bütün slaytlar', secenekler: t.slayt.map(x => ({ deger:x, ad:SL[x][0] })) }];
   window.HAZIR_RAPOR_URET[kimlik] = async secim => {
     const K = aylar(secim), f = (secim.filtreler || {})['Slaytlar'], sec = Array.isArray(f) && f.length ? t.slayt.filter(x => f.includes(x)) : t.slayt;
-    const D = await oku(K, !!t.gecenYil); svKontrol(D, LOK.map(l => l[0]).concat(t.h183 ? [B183] : []));
+    const D = await oku(K, !!t.gecenYil); svKontrol(D, LOK.map(l => l[0]).concat(t.h183 ? [B183] : []), secim);
     const M = model(D), T = await A.ac({ baslik:t.ad, toplam:sec.length });
     for (const x of sec) await SL[x][1](T, M, D);
     return await T.bitir();
@@ -270,40 +341,121 @@ Object.entries(KART).forEach(([kimlik, t]) => {
 });
 
 // ================= SUNUM VERİLERİ EKRANI (Lokasyon Raporları › Sunum Verileri) =================
-// Lokasyonların ve 183'ün gönderdiği aylık sayılar + ay açıklamaları; SUNUM VERİLERİ sekmesine yazar.
+// Üstte eksikler; Excel'e al / Excel'den yükle; altta seçili ayın tablosu. Yalnız değişen hücreler SUNUM VERİLERİ sekmesine yazılır.
 const KOL = [['gelen','Gelen',1], ['cev','Cevaplanan'], ['kop','Köpük',1], ['sl','Hizmet seviyesi (%)',1], ['acht','Görüşme süresi (sn)'], ['ck','Çalışan'], ['pf','Performans (VT)'], ['s1','Anket 1. soru',2], ['s2','Anket 2. soru',2]];   // 1: yalnız 183, 2: yalnız lokasyon
+const ADET = ['gelen','cev','kop','ck'], girilir = (b, a) => (b === B183 ? ALAN_183 : ALAN_LOK).includes(a), BIRIM = LOK.map(l => l[0]).concat([B183]), GIRIS = BIRIM.filter(b => b !== OSM);
+const goz = v => typeof v === 'number' ? v.toLocaleString('tr-TR', { maximumFractionDigits:6 }) : String(v == null ? '' : v), ayYazi = k => `${ayAd(k)} ${k.slice(0, 4)}`;
 let ekranAy = '';
+function sayiGir(s, a){   // adetlerde nokta binlik ayırıcı, ötekilerde ondalık sayılır (4.811 = 4,811)
+  const adet = ADET.includes(a); s = s.replace(/\s|%/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (adet && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); return /^-?\d+(\.\d+)?$/.test(s) ? +s : null; }
+// Yazılan / Excel'den okunan değer → sayı, 'YOK' ya da '' ; olamayacak değerde hata
+function deger(x, a, yer){
+  if (x === null || x === undefined || String(x).trim() === '') return '';
+  if (buyuk(x) === YOK) return YOK;
+  const v = typeof x === 'number' ? x : sayiGir(String(x).trim(), a), ad = KISA[a]; if (v === null || !isFinite(v)) throw new Error(`${yer} ${ad}: "${x}" sayı değil.`);
+  const uy = ADET.includes(a) ? v >= 0 && Number.isInteger(v) : a === 'sl' ? v >= 0 && v <= 100 : a === 's1' || a === 's2' ? v >= 1 && v <= 5 : a === 'acht' ? v > 0 && v < 3600 : v >= 0 && v <= 200;
+  if (!uy) throw new Error(`${yer} ${ad}: ${goz(v)} olamaz${a === 'sl' ? ' (0 ile 100 arası)' : a[0] === 's' ? ' (1 ile 5 arası)' : ADET.includes(a) ? ' (tam sayı olmalı)' : ''}.`);
+  return v;
+}
+// deg: [{ k, b, a, v }] → aynı satırın öbür hücrelerine dokunmadan yazar
+async function svKaydet(deg, islem){
+  await yazToken(); await kilitAl();
+  try {
+    const V = await svOku(); if (!V.sekme) throw new Error(`Havuzda "${SV}" sekmesi yok.`);
+    const S0 = new Map(); deg.forEach(x => { const y = x.k + '|' + x.b; if (!S0.has(y)){ const o = V.M.get(y); S0.set(y, { satir: o ? o.satir : null, r: o ? o.ham.slice() : [+x.k.slice(0, 4), AYLAR[+x.k.slice(5) - 1], x.b].concat(Array(10).fill('')) }); } S0.get(y).r[x.a === 'not' ? 12 : 3 + ALAN.indexOf(x.a)] = x.v; });
+    const l = [...S0.values()], gun = l.filter(x => x.satir), ek = l.filter(x => !x.satir && x.r.slice(3).some(v => v !== ''));
+    if (gun.length) await gYaz(HAVUZ_ID, '/values:batchUpdate', { valueInputOption:'RAW', data: gun.map(x => ({ range:`'${SV}'!A${x.satir}:M${x.satir}`, values:[x.r] })) });
+    if (ek.length) await gYaz(HAVUZ_ID, `/values/${encodeURIComponent(`'${SV}'!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { values: ek.map(x => x.r) });
+    sendLog({ type:'kaydet', page:'Sunum Verileri', target:SV, fields:[...new Set(deg.map(x => ayYazi(x.k)))].join(', '), action: islem || (gun.length ? 'Güncelleme' : 'Yeni Kayıt') });
+  } finally { await kilitBirak(); }
+}
+// ---------- Excel ----------
+async function svExcel(V, K){
+  const wb = new ExcelJS.Workbook(); wb.creator = wb.lastModifiedBy = 'Zafer Çolak'; wb.created = new Date();
+  const ws = wb.addWorksheet(SV, { views:[{ state:'frozen', xSplit:3, ySplit:2, showGridLines:false }] }), siyah = { style:'thin', color:{ argb:'FF000000' } }, kutu = { top:siyah, left:siyah, bottom:siyah, right:siyah }, dolgu = c => ({ type:'pattern', pattern:'solid', fgColor:{ argb:c } });
+  const orta = { horizontal:'center', vertical:'middle', wrapText:true }, son = K[K.length - 1];
+  ws.mergeCells('A1:M1'); const t = ws.getCell('A1'); t.value = `LOKASYON VE ALO 183 VERİLERİ ${buyuk(K.length === 1 ? ayYazi(K[0]) : donemYazi(K))}`; t.font = { name:'Calibri', size:14, bold:true }; t.alignment = orta; ws.getRow(1).height = 26;
+  ws.getRow(2).height = 32; SVB.forEach((x, i) => { const c = ws.getCell(2, i + 1); c.value = x; c.font = { name:'Calibri', size:11, bold:true, color:{ argb:'FFFFFFFF' } }; c.fill = dolgu('FF1E2352'); c.alignment = orta; c.border = kutu; });
+  [8, 12, 14, 12, 14, 12, 12, 12, 11, 14, 11, 11, 70].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  let n = 3; const ilk = ilkAylar(V.M);
+  K.forEach(k => GIRIS.concat([B144]).forEach(b => {
+    if (ilk[b] && k < ilk[b]) return; const o = V.M.get(k + '|' + b), r = ws.getRow(n);
+    [+k.slice(0, 4), AYLAR[+k.slice(5) - 1], b].forEach((x, i) => { r.getCell(i + 1).value = x; });
+    ALAN.forEach((a, i) => { const c = r.getCell(4 + i); if (b === B144 || !girilir(b, a)){ c.fill = dolgu('FFD9D9D9'); return; } const h = o ? o.ham[3 + i] : ''; c.value = yokMu(o, a) ? YOK : o && dolu(o[a]) ? o[a] : h === '' ? null : h; if (ADET.includes(a) && a !== 'ck') c.numFmt = '#,##0';
+      ws.addConditionalFormatting({ ref: c.address, rules:[{ type:'expression', priority:1, formulae:[`LEN(TRIM(${c.address}))=0`], style:{ fill:{ type:'pattern', pattern:'solid', bgColor:{ argb:'FFFFF2A8' }, fgColor:{ argb:'FFFFF2A8' } } } }] }); });
+    const m = r.getCell(13); if (b === B144 || b === B183) m.value = (o && o.not) || null; else m.fill = dolgu('FFD9D9D9');
+    for (let i = 1; i <= 13; i++){ const c = r.getCell(i); c.border = kutu; c.font = { name:'Calibri', size:11, bold: i <= 3 }; c.alignment = i === 13 ? { vertical:'middle', wrapText:true } : orta; }
+    n++;
+  }));
+  ws.pageSetup = { orientation:'landscape', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0 };
+  const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `Sunum Verileri ${K.length === 1 ? ayYazi(K[0]) : ayYazi(K[0]) + '-' + ayYazi(son)}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const ilkAylar = M => { const ilk = {}; [...M.keys()].sort().forEach(x => { const [k, b] = x.split('|'); if (dolu(M.get(x).cev) && !ilk[b]) ilk[b] = k; }); return ilk; };
+// Dosya → { deg:[{k,b,a,eski,v}], hata:[…], osm:bool } ; boş hücre "dokunma" demektir
+function svDosya(T, M){
+  const bi = basBul(T, r => ['YIL','AY','BİRİM'].every(x => r.includes(x))); if (bi < 0) throw new Error('Bu dosyada YIL, AY, BİRİM başlıkları yok. "Excel\'e al" ile inen dosyayı doldurup yükleyin.');
+  const b = T[bi].map(buyuk), j = SVB.map(x => b.indexOf(x)), eks = SVB.filter((x, i) => j[i] < 0); if (eks.length) throw new Error(`Dosyada sütun eksik: ${eks.join(', ')}.`);
+  const deg = [], hata = [], gor = new Set(); let osm = false;
+  T.slice(bi + 1).forEach((r, n) => {
+    if (r.every(x => String(x == null ? '' : x).trim() === '')) return;
+    const k = ayAnahtar(String(r[j[0]]).trim(), r[j[1]]), bir = buyuk(r[j[2]]), yer = `${bi + n + 2}. satır`; if (!/^20\d{2}-\d{2}$/.test(k)){ hata.push(`${yer}: yıl ya da ay okunamadı.`); return; }
+    if (bir === OSM){ osm = true; return; } if (!GIRIS.includes(bir) && bir !== B144){ hata.push(`${yer}: "${r[j[2]]}" birimi tanınmadı.`); return; }
+    if (gor.has(k + bir)){ hata.push(`${yer}: ${bir} ${ayYazi(k)} dosyada iki kez var.`); return; } gor.add(k + bir);
+    const o = M.get(k + '|' + bir), ad = `${bir} ${ayYazi(k)},`;
+    ALAN.forEach((a, i) => { let x = r[j[3 + i]]; if (bir === B144 || !girilir(bir, a)){ if (String(x == null ? '' : x).trim() !== '') hata.push(`${ad} ${KISA[a]} bu birim için girilmez.`); return; }
+      try { if (a === 'sl' && typeof x === 'number' && x > 0 && x <= 1) x = Math.round(x * 1e6) / 1e4;   // Excel'de % biçimli hücre (0,95 = %95)
+        const v = deger(x, a, ad); if (v === '') return; const eski = yokMu(o, a) ? YOK : o && dolu(o[a]) ? o[a] : ''; if (v === eski || (typeof v === 'number' && typeof eski === 'number' && Math.abs(v - eski) < 1e-9)) return; deg.push({ k, b:bir, a, eski, v }); } catch(e){ hata.push(e.message); } });
+    const m = String(r[j[12]] == null ? '' : r[j[12]]).trim(); if (m && (bir === B144 || bir === B183) && m !== ((o && o.not) || '')) deg.push({ k, b:bir, a:'not', eski:(o && o.not) || '', v:m });
+  });
+  return { deg, hata, osm };
+}
 window.sunumVeriCiz = async function(el){
-  if (!ekranAy){ const d = new Date(); d.setDate(0); ekranAy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }   // geçen ay
+  const bugun = new Date(), buAy = `${bugun.getFullYear()}-${String(bugun.getMonth() + 1).padStart(2, '0')}`, gecen = ayEkle(buAy, -1); if (!ekranAy) ekranAy = gecen;
+  let V, O = new Map(), E = [], oErr = '', mesaj = null;
+  const oOku = async K => { const y = K.filter(k => !O.has(k)); if (y.length) (await osmOku(y)).forEach((v, k) => O.set(k, v)); };
+  const yukle = async () => { V = await svOku(); const l = [...V.M.keys()].map(x => x.slice(0, 7)).sort(), K = []; for (let k = l[0] || gecen; k <= gecen; k = ayEkle(k, 1)) K.push(k); oErr = '';
+    try { await oOku(K.concat(K.includes(ekranAy) ? [] : [ekranAy])); } catch(e){ oErr = e.message; }
+    const M = new Map(V.M); osmKat(M, new Map([...O].filter(x => K.includes(x[0])))); E = oErr ? eksikler(V.M, K, GIRIS) : eksikler(M, K, BIRIM, O); };
   el.innerHTML = '<div class="bos">Sunum verileri okunuyor…</div>';
-  let V; try { V = await svOku(); } catch(e){ el.innerHTML = `<div class="durum hata">${esc(e.message)}</div>`; return; }
+  try { await yukle(); } catch(e){ el.innerHTML = `<div class="durum hata">${esc(e.message)}</div>`; return; }
+  let bas = E.length ? E[0].k : gecen, bit = E.length ? E[E.length - 1].k : gecen, dosya = null;
   const goster = () => {
-    const bir = LOK.map(l => l[0]).concat([B183]), v = (b, a) => { const o = V.M.get(ekranAy + '|' + b); return o && o[a] !== null && o[a] !== undefined ? (typeof o[a] === 'number' ? o[a].toLocaleString('tr-TR', { maximumFractionDigits:6 }) : o[a]) : ''; };
-    el.innerHTML = kartHtml('sunumveri', 'Lokasyonların ve 183’ün aylık verileri', `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><button class="btn" id="svGeri" title="Önceki ay">◀</button><input type="month" class="ara" id="svAy" style="min-width:0;width:170px" value="${ekranAy}"><button class="btn" id="svIleri" title="Sonraki ay">▶</button><span class="durum">Hazır Sunumlar › Performans Raporu bu sayıları kullanır.</span></div>
-      <div class="tablo-kaydir"><table class="sv-tablo"><thead><tr><th>Birim</th>${KOL.map(k => `<th>${k[1]}</th>`).join('')}</tr></thead><tbody>${bir.map(b => `<tr><th>${esc(b)}</th>${KOL.map(k => (k[2] === 1 && b !== B183) || (k[2] === 2 && b === B183) ? '<td class="yok"></td>' : `<td><input class="ara" data-svb="${esc(b)}" data-sva="${k[0]}" value="${esc(v(b, k[0]))}" inputmode="decimal"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <div class="sv-not"><label>ALO 144 ay açıklaması<textarea class="ara" data-svb="${B144}" data-sva="not" rows="3" placeholder="Yoğun dönemler slaytında bu ayın altında yazar">${esc(v(B144, 'not'))}</textarea></label><label>ALO 183 ay açıklaması<textarea class="ara" data-svb="${B183}" data-sva="not" rows="3" placeholder="183 slaytında bu ayın altında yazar">${esc(v(B183, 'not'))}</textarea></label></div>
+    const l = eksikYazi(E), tab = O.get(ekranAy) || { neden:{} }, ekran = new Set(E.filter(x => x.k === ekranAy).map(x => x.b + '|' + x.a));
+    const kutu = (b, a) => {
+      if (!girilir(b, a)) return '<td class="yok"></td>'; const o = V.M.get(ekranAy + '|' + b), h = o ? (yokMu(o, a) ? YOK : dolu(o[a]) ? goz(o[a]) : String(o.ham[3 + ALAN.indexOf(a)])) : '', t = b === OSM ? tab[a] : null;
+      const alt = b !== OSM ? '' : h && dolu(t) ? `<div class="sv-tab" title="Kutuyu boşaltıp kaydederseniz tablodaki değer kullanılır">tablo: ${goz(t)}</div>` : '';
+      return `<td><input class="ara${ekran.has(b + '|' + a) ? ' sv-eksik' : ''}" data-svb="${esc(b)}" data-sva="${a}" value="${esc(h)}" placeholder="${b === OSM ? esc(dolu(t) ? goz(t) : '') : ''}" title="${b === OSM ? esc(h ? 'Elle girilmiş değer' : dolu(t) ? 'Drive tablolarından' : tab.neden[a] || '') : ''}" inputmode="decimal">${alt}</td>`; };
+    const not = b => { const o = V.M.get(ekranAy + '|' + b); return esc((o && o.not) || ''); };
+    el.innerHTML = kartHtml('sveksik', E.length ? 'Eksik veriler' : 'Eksik veri yok', (oErr ? `<div class="durum hata">Osmaniye tabloları okunamadı: ${esc(oErr)}</div>` : '') + (l.length ? `<div class="sv-liste">${l.map(x => `<button class="btn" data-svgit="${x.k}">${esc(x.yazi)}</button>`).join('')}</div>` : `<div class="durum tamam">${esc(ayYazi(gecen))} dahil bütün aylar dolu.</div>`), false)
+    + kartHtml('svexcel', 'Excel ile girme', `<div class="sv-sira"><input type="month" class="ara" id="svBas" value="${bas}"><span>–</span><input type="month" class="ara" id="svBit" value="${bit}"><button class="btn" id="svXl">Excel'e al</button><button class="btn" id="svYk">Excel'den yükle</button><input type="file" id="svDosya" accept=".xlsx,.xls" style="display:none"><span class="durum" id="svXd"></span></div><div id="svOn"></div>`, false)
+    + kartHtml('sunumveri', 'Aylık veriler', `<div class="sv-sira" style="margin-bottom:10px"><button class="btn" id="svGeri" title="Önceki ay">◀</button><input type="month" class="ara" id="svAy" value="${ekranAy}"><button class="btn" id="svIleri" title="Sonraki ay">▶</button><span class="durum">Osmaniye Drive tablolarından gelir (soluk sayılar). Hiç gelmeyecek veriye YOK yazın.</span></div>
+      <div class="tablo-kaydir"><table class="sv-tablo"><thead><tr><th>Birim</th>${KOL.map(k => `<th>${k[1]}</th>`).join('')}</tr></thead><tbody>${BIRIM.map(b => `<tr><th>${esc(b)}</th>${KOL.map(k => kutu(b, k[0])).join('')}</tr>`).join('')}</tbody></table></div>
+      <div class="sv-not"><label>ALO 144 ay açıklaması<textarea class="ara" data-svb="${B144}" data-sva="not" rows="3" placeholder="Yoğun dönemler slaytında bu ayın altında yazar">${not(B144)}</textarea></label><label>ALO 183 ay açıklaması<textarea class="ara" data-svb="${B183}" data-sva="not" rows="3" placeholder="183 slaytında bu ayın altında yazar">${not(B183)}</textarea></label></div>
       <div style="margin-top:10px"><button class="btn ana" id="svKaydet">Kaydet</button> <span class="durum" id="svDurum"></span></div>`, false);
     kartlariBagla(el);
-    const degisti = () => [...el.querySelectorAll('[data-svb]')].some(i => i.value !== i.defaultValue), git = k => { if (!/^\d{4}-\d{2}$/.test(k)) return; if (degisti() && !confirm('Kaydedilmemiş değişiklik var. Yine de aya geçilsin mi?')){ document.getElementById('svAy').value = ekranAy; return; } ekranAy = k; goster(); };
-    document.getElementById('svAy').onchange = e => git(e.target.value); document.getElementById('svGeri').onclick = () => git(ayEkle(ekranAy, -1)); document.getElementById('svIleri').onclick = () => git(ayEkle(ekranAy, 1));
-    document.getElementById('svKaydet').onclick = async () => {
-      const d = document.getElementById('svDurum'), dug = document.getElementById('svKaydet'), yaz = (m, t) => { d.textContent = m; d.className = 'durum' + (t ? ' ' + t : ''); }; dug.disabled = true; let kilit = false;
-      try {
-        const Y = {}; el.querySelectorAll('[data-svb]').forEach(i => { const s = i.value.trim(), a = i.dataset.sva; let q = s; if (a !== 'not' && s){ q = sayiGir(s, a); if (q === null) throw new Error(`${i.dataset.svb}: "${s}" sayı değil.`); } (Y[i.dataset.svb] = Y[i.dataset.svb] || {})[a] = q; });
-        yaz('Kaydediliyor…'); await yazToken(); await kilitAl(); kilit = true;
-        V = await svOku(); if (!V.sekme) throw new Error(`Havuzda "${SV}" sekmesi yok.`);
-        const alan = [null, null, null, 'gelen', 'cev', 'kop', 'sl', 'acht', 'ck', 'pf', 's1', 's2', 'not'], gun = [], ek = [], [yil, ay] = ekranAy.split('-');
-        Object.entries(Y).forEach(([b, o]) => { const r = [+yil, AYLAR[+ay - 1], b].concat(alan.slice(3).map(a => o[a] === undefined ? '' : o[a])), m = V.M.get(ekranAy + '|' + b); if (m) gun.push({ range:`'${SV}'!A${m.satir}:M${m.satir}`, values:[r] }); else if (r.slice(3).some(x => x !== '')) ek.push(r); });
-        if (gun.length) await gYaz(HAVUZ_ID, '/values:batchUpdate', { valueInputOption:'RAW', data:gun });
-        if (ek.length) await gYaz(HAVUZ_ID, `/values/${encodeURIComponent(`'${SV}'!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { values:ek });
-        sendLog({ type:'kaydet', page:'Sunum Verileri', target:SV, fields:`${ayAd(ekranAy)} ${yil}`, action: gun.length ? 'Güncelleme' : 'Yeni Kayıt' });
-        V = await svOku(); goster(); const s = document.getElementById('svDurum'); s.textContent = `✓ ${ayAd(ekranAy)} ${yil} kaydedildi.`; s.className = 'durum tamam';
-      } catch(e){ yaz('✗ ' + e.message, 'hata'); dug.disabled = false; }
-      finally { if (kilit) await kilitBirak(); }
-    };
+    const $ = id => document.getElementById(id), yaz = (id, m, t) => { const d = $(id); if (d){ d.textContent = m; d.className = 'durum' + (t ? ' ' + t : ''); } };
+    if (mesaj){ yaz(mesaj[0], mesaj[1], 'tamam'); mesaj = null; }
+    const degisen = () => [...el.querySelectorAll('[data-svb]')].filter(i => i.value.trim() !== i.defaultValue.trim());
+    const git = async k => { if (!/^\d{4}-\d{2}$/.test(k)) return; if (degisen().length && !confirm('Kaydedilmemiş değişiklik var. Yine de aya geçilsin mi?')){ $('svAy').value = ekranAy; return; } ekranAy = k; if (!O.has(k) && !oErr){ yaz('svDurum', 'Osmaniye okunuyor…'); try { await oOku([k]); } catch(e){ oErr = e.message; } } goster(); };
+    $('svAy').onchange = e => git(e.target.value); $('svGeri').onclick = () => git(ayEkle(ekranAy, -1)); $('svIleri').onclick = () => git(ayEkle(ekranAy, 1));
+    el.querySelectorAll('[data-svgit]').forEach(b => { b.onclick = async () => { await git(b.dataset.svgit); const i = el.querySelector('.sv-eksik'); (i || $('svAy')).scrollIntoView({ block:'center' }); if (i) i.focus(); }; });
+    $('svKaydet').onclick = async () => { const dg = $('svKaydet'); dg.disabled = true;
+      try { const deg = degisen().map(i => ({ k:ekranAy, b:i.dataset.svb, a:i.dataset.sva, v: i.dataset.sva === 'not' ? i.value.trim() : deger(i.value, i.dataset.sva, i.dataset.svb) })); if (!deg.length){ yaz('svDurum', 'Değişiklik yok.'); return; }
+        yaz('svDurum', 'Kaydediliyor…'); await svKaydet(deg); await yukle(); mesaj = ['svDurum', `✓ ${ayYazi(ekranAy)} kaydedildi.`]; goster();
+      } catch(e){ yaz('svDurum', '✗ ' + e.message, 'hata'); } finally { dg.disabled = false; } };
+    // Excel
+    const aralik = () => { let a = $('svBas').value, b = $('svBit').value; if (!a || !b) throw new Error('Başlangıç ve bitiş ayı seçin.'); if (a > b) [a, b] = [b, a]; bas = a; bit = b; const K = []; for (let k = a; k <= b && K.length < 37; k = ayEkle(k, 1)) K.push(k); if (K.length > 36) throw new Error('En çok 36 ay seçin.'); return K; };
+    $('svXl').onclick = async () => { try { yaz('svXd', 'Hazırlanıyor…'); await svExcel(V, aralik()); yaz('svXd', '✓ İndirildi. Sarı hücreleri doldurup yükleyin.', 'tamam'); } catch(e){ yaz('svXd', '✗ ' + e.message, 'hata'); } };
+    $('svYk').onclick = () => $('svDosya').click();
+    $('svDosya').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { yaz('svXd', 'Okunuyor…'); V = await svOku(); dosya = Object.assign(svDosya(await tabloOku(f), V.M), { ad:f.name }); yaz('svXd', f.name); onizle(); } catch(err){ dosya = null; $('svOn').innerHTML = ''; yaz('svXd', '✗ ' + err.message, 'hata'); } };
+    const onizle = () => { const d = dosya, on = $('svOn'); if (!d){ on.innerHTML = ''; return; } const yeni = d.deg.filter(x => x.eski === '').length;
+      on.innerHTML = (d.hata.length ? `<div class="durum hata" style="white-space:pre-line;margin-top:10px">Bunlar düzeltilmeden kaydedilmez:\n${esc(d.hata.slice(0, 15).join('\n'))}${d.hata.length > 15 ? `\n… ve ${d.hata.length - 15} hata daha` : ''}</div>` : '') + (d.osm ? '<div class="durum" style="margin-top:10px">Osmaniye satırları atlandı; Drive tablolarından gelir.</div>' : '')
+        + (d.deg.length ? `<div class="durum" style="margin:10px 0">${yeni} yeni değer, ${d.deg.length - yeni} değişiklik</div><div class="tablo-kaydir" style="max-height:320px"><table class="sv-tablo"><thead><tr><th>Ay</th><th>Birim</th><th>Veri</th><th>Eski</th><th>Yeni</th></tr></thead><tbody>${d.deg.map(x => `<tr><th>${esc(ayYazi(x.k))}</th><td>${esc(x.b)}</td><td>${x.a === 'not' ? 'açıklama' : KISA[x.a]}</td><td>${esc(goz(x.eski))}</td><td class="sv-yaz"><b>${esc(goz(x.v))}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="durum" style="margin-top:10px">Kayıtlı verilerden farklı bir değer yok.</div>')
+        + `<div style="margin-top:10px">${d.deg.length && !d.hata.length ? '<button class="btn ana" id="svOnay">Kaydet</button> ' : ''}<button class="btn" id="svVaz">Vazgeç</button></div>`;
+      $('svVaz').onclick = () => { dosya = null; onizle(); yaz('svXd', ''); };
+      if ($('svOnay')) $('svOnay').onclick = async () => { if (degisen().length && !confirm('Alttaki tabloda kaydedilmemiş değişiklik var, kaybolur. Devam edilsin mi?')) return; $('svOnay').disabled = true; try { yaz('svXd', 'Kaydediliyor…'); await svKaydet(d.deg, 'Excel\'den yükleme'); const n = d.deg.length; dosya = null; await yukle(); mesaj = ['svXd', `✓ ${n} değer kaydedildi.`]; goster(); } catch(err){ yaz('svXd', '✗ ' + err.message, 'hata'); if ($('svOnay')) $('svOnay').disabled = false; } }; };
   };
   goster();
 };
-function sayiGir(s, a){   // adetlerde nokta binlik ayırıcı, ötekilerde ondalık sayılır (4.811 = 4,811)
-  const adet = ['gelen','cev','kop','ck'].includes(a); s = s.replace(/\s|%/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (adet && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); return /^-?\d+(\.\d+)?$/.test(s) ? +s : null; }
 })();

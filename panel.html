@@ -365,7 +365,7 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-dugmeler{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .hr-sablon{ font-size:12px; color:var(--dim); line-height:1.4; }
 .hr-sablon b{ color:var(--text); font-weight:600; }
-.hr-kart-durum{ font-size:12.5px; min-height:16px; color:var(--dim); }
+.hr-kart-durum{ white-space:pre-line; font-size:12.5px; min-height:16px; color:var(--dim); }
 .hr-kart-durum.hata{ color:#e85d5d; }
 .hr-kart-durum.tamam{ color:#2e9d5b; }
 .hr-oz-bas{ display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12px; color:var(--dim); margin-top:2px; }
@@ -2585,7 +2585,7 @@ function hsDosyaEki(r, secenekler){
   });
   return [...f, ...s].filter(Boolean).join(' ');
 }
-async function hsSunumAl(kart){
+async function hsSunumAl(kart, eksikOnay){
   const btn = kart.querySelector('[data-hssunum]');
   const r = HS.liste[+kart.dataset.hs];
   try {
@@ -2616,6 +2616,7 @@ async function hsSunumAl(kart){
       if ((v === '' || v == null) && t.secenekler.some(o => o.deger === '')){ if (!kart.classList.contains('acik')){ kart.classList.add('acik'); hsFiltreCiz(kart); } throw new Error(`${ad} seçin (kartın Filtreler kısmında).`); }
     }
     hsKartDurum(kart, 'Sunum hazırlanıyor… (büyük sunumlarda bir dakikayı bulabilir)');
+    secim.eksikSor = true; if (eksikOnay) secim.eksikOnay = true;   // veri eksikse program sorar (EKSİK-SOR|…); onaylanırsa boş yerlerle üretir
     const cevap = await hsIste(prog, kimlik, secim);
     const ek = hsDosyaEki(r, secenekler);
     const ad = hrDosyaAdi(`${r['SUNUM']}${ek ? ' ' + ek : ''}${donem ? ' ' + donem.replace(/ – /g, '-') : ''}`) + '.pptx';
@@ -2625,7 +2626,11 @@ async function hsSunumAl(kart){
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     hsKartDurum(kart, `✓ İndirildi: ${ad}`, 'tamam');
     sendLog('indir', { page: 'Hazır Sunumlar', detail: ad });
-  } catch(e){ hsKartDurum(kart, '✗ ' + e.message, 'hata'); }
+  } catch(e){
+    const sor = String(e.message).match(/^EKSİK-SOR\|([\s\S]*)$/);
+    hsKartDurum(kart, sor ? sor[1] : '✗ ' + e.message, 'hata');
+    if (sor){ const el = kart.querySelector('.hr-kart-durum'), b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = 'Yine de üret'; b.style.cssText = 'display:block;margin-top:8px'; b.onclick = ev => { ev.stopPropagation(); hsSunumAl(kart, true); }; el.appendChild(b); }
+  }
   finally { btn.disabled = false; }
 }
 document.getElementById('hsListe').addEventListener('click', e => {
