@@ -1,7 +1,7 @@
 /* ===== ORTAK SUNUM ALTYAPISI (29.12.2026) =====
    Bütün sunumların ortak görünümü: logo, başlık, renk, yazı tipi, aylık çubuk + altındaki satırlar, sade tablo, büyük sayı, Türkiye haritası.
    Bir rengi / yazı tipini değiştirmek için yalnız SUNUM_BICIM değişir; bu dosyayı kullanan bütün sunumlara yansır.
-   Gerekli: PptxGenJS (3.12). Resimler: logolar/ klasörü. Kullanım: const S = await AloSunum.ac({ baslik, toplam }); const s = S.sayfa(...); … await S.bitir() → ArrayBuffer */
+   Gerekli: PptxGenJS (4.0.1). Resimler: logolar/ klasörü. Kullanım: const S = await AloSunum.ac({ baslik, toplam }); const s = S.sayfa(...); … await S.bitir() → ArrayBuffer ya da await S.indir('ad.pptx') → tarayıcı indirir. Sayfa numarası sonda yazılır. */
 (function(){
 const SUNUM_BICIM = {
   yazi:'Calibri', yazar:'Zafer Çolak', kurum:'ALO 144 Osmaniye',
@@ -45,7 +45,7 @@ async function haritaCiz(renk, yuk){   // renk(ilAdı) → 'RRGGBB'; yuk: 791 (K
   } finally { URL.revokeObjectURL(u); }
 }
 
-async function ac({ baslik, toplam }){
+async function ac({ baslik }){
   if (typeof PptxGenJS === 'undefined') throw new Error('Sunum kütüphanesi (pptxgenjs) yüklenemedi; paneli yenileyip tekrar deneyin.');
   const p = new PptxGenJS(); p.layout = 'LAYOUT_WIDE'; p.author = C.yazar; p.company = C.kurum; p.title = baslik;
   const [bak, l144, l183] = await Promise.all([logoVeri('bakanlik.png', 1000), logoVeri('alo-144.png', 420), logoVeri('alo-183.png', 420)]);
@@ -53,19 +53,19 @@ async function ac({ baslik, toplam }){
   // Logolar slayt kalıbında durur: dosyada bir kez saklanır, her slaytta aynı yerde
   const kalip = (ad, l) => p.defineSlideMaster({ title: ad, background:{ color: C.beyaz }, objects: [{ image:{ x:X, y:0.34, w:2.91, h:0.66, data:bak } }, { line:{ x:3.8, y:0.34, w:0, h:0.66, line:{ color:C.cizgi, width:1 } } }].concat(l ? [{ image:{ x:11.95, y:0.24, w:0.78, h:0.71, data:l } }] : []) });
   kalip('GENEL'); kalip('ALO144', l144); kalip('ALO183', l183);
-  let no = 0;
+  const sayfalar = [];
   const S = { p, C, X, CW, AY };
   S.sayfa = (t, alt, hat) => {
-    const s = p.addSlide({ masterName: hat === 144 ? 'ALO144' : hat === 183 ? 'ALO183' : 'GENEL' }); no++;
+    const s = p.addSlide({ masterName: hat === 144 ? 'ALO144' : hat === 183 ? 'ALO183' : 'GENEL' }); sayfalar.push(s);
     S.yaz(s, t, 4.0, 0.26, 7.6, 0.46, { fontSize:24, bold:true, color:C.koyu, valign:'middle' });
     S.yaz(s, alt, 4.0, 0.72, 7.6, 0.3, { color:C.gri, valign:'middle' });
-    S.yaz(s, `${no} / ${toplam}`, 11.73, 7.08, 1, 0.25, { fontSize:10, color:C.gri, align:'right' });
     return s;
   };
   S.yaz = (s, t, x, y, w, h, o) => s.addText(t, Object.assign({ x, y, w, h, fontFace:C.yazi, fontSize:13, color:C.metin, margin:0, valign:'top' }, o));
   S.logo = (s, hat, x, y, w, h) => s.addImage({ data: LOGO[hat], x, y, w, h, altText:'ALO ' + hat });
   S.cizgi = (s, y, x, w, renk) => s.addShape('line', { x: x === undefined ? X : x, y, w: w === undefined ? CW : w, h:0, line:{ color: renk || C.koyu, width:1 } });
   S.sonuc = (s, t, renk) => S.yaz(s, t, X, 1.3, CW, 0.42, { fontSize:20, bold:true, color: renk || C.koyu, valign:'middle' });   // slaytın sonuç cümlesi
+  S.uzunSonuc = (s, t) => S.yaz(s, t, X, 1.14, CW, 0.62, { fontSize: t.length > 215 ? 14 : t.length > 98 ? 16 : 20, bold:true, color:C.koyu, valign:'middle' });   // iki satıra sığan sonuç cümlesi
   S.altBaslik = (s, t, x, y, w) => S.yaz(s, t, x, y, w, 0.3, { fontSize:15, bold:true, color:C.koyu, valign:'middle' });
   S.buyukSayi = (s, v, ad, x, y, w, renk) => { S.yaz(s, v, x, y, w, 0.5, { fontSize:28, bold:true, color: renk || C.koyu, valign:'middle' }); S.yaz(s, ad, x, y + 0.52, w, 0.42, { fontSize:12, color:C.gri }); };
   S.kirmiziNot = (s, hedef, o) => S.yaz(s, [{ text:'Kırmızı: ', options:{ bold:true, color:C.kirmizi } }, { text:`hizmet seviyesi %${hedef} hedefinin altında` }], 8.7, 1.38, 4.03, 0.3, Object.assign({ fontSize:12, color:C.gri, align:'right' }, o));
@@ -91,8 +91,10 @@ async function ac({ baslik, toplam }){
     S.tablo(s, T, { x:X, y: y + h + 0.02, w:CW, colW:[sol, ...etiket.map(() => cw / n)], rowH:0.31, fontSize:12, margin:0 });
   };
   S.harita = async (s, { renk, yuk, x, y, w, ad }) => { const h = await haritaCiz(renk, yuk || 791); s.addImage({ data:h.data, x, y, w, h: w * (yuk || 791) / 1512, altText: ad }); return { yer:h.yer, k: w / 1512 }; };
-  S.bitir = async () => await p.write({ outputType:'arraybuffer' });
+  const numarala = () => sayfalar.splice(0).forEach((s, i, a) => S.yaz(s, `${i + 1} / ${a.length}`, 11.73, 7.08, 1, 0.25, { fontSize:10, color:C.gri, align:'right' }));
+  S.bitir = async () => { numarala(); return await p.write({ outputType:'arraybuffer' }); };
+  S.indir = async fileName => { numarala(); await p.writeFile({ fileName }); };
   return S;
 }
-window.AloSunum = { ac, BICIM: C, AY, dolu, sayi, sabit, yuzde, iyelik, iyelikte, tamlayan, de, den, ve, kucuk, bin };
+window.AloSunum = { ac, BICIM: C, AY, HEDEF: 80, dolu, sayi, sabit, yuzde, iyelik, iyelikte, tamlayan, de, den, ve, kucuk, bin };
 })();

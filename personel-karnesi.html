@@ -14,7 +14,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"></script>
+<script src="sunum-altyapi.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
@@ -550,16 +551,6 @@ html.gorunum-beyaz .nav-bolum::before, html.gorunum-beyaz .nav-bolum::after{ con
     <div class="modal-box">
       <div class="modal-head">Sunum Oluştur</div>
       <div class="modal-body">
-        <div id="pptRenkSatiri" style="display:flex; align-items:center; gap:20px; margin-bottom:16px; flex-wrap:wrap;">
-          <div style="display:flex; align-items:center; gap:10px;">
-            <label for="pptBgColorPicker" class="hint" style="font-size:12.5px;">Arkaplan Rengi</label>
-            <input type="color" id="pptBgColorPicker" value="#141A44" style="width:40px; height:32px; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; padding:2px;">
-          </div>
-          <div style="display:flex; align-items:center; gap:10px;">
-            <label for="pptTextColorPicker" class="hint" style="font-size:12.5px;">Yazı Rengi</label>
-            <input type="color" id="pptTextColorPicker" value="#FFFFFF" style="width:40px; height:32px; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; padding:2px;">
-          </div>
-        </div>
         <div style="display:flex; gap:8px; margin-bottom:16px; border-bottom:1px solid var(--line); padding-bottom:14px;">
           <button class="refresh-btn" id="pptTabPersonelBtn" style="flex:1;">👤 Personel Sunum</button>
           <button class="refresh-btn" id="pptTabAnalizBtn" style="flex:1;">📊 Analiz Sunumu</button>
@@ -580,11 +571,6 @@ html.gorunum-beyaz .nav-bolum::before, html.gorunum-beyaz .nav-bolum::after{ con
             <b>Kişiye Gönderilecek:</b> başka personelin adı ya da sırası geçmez; kıyas yalnız lokasyon ve kendi takım ortalamasıyla.<br>
             <b>İç Kullanım:</b> lokasyon/takım içindeki sırası ve parametre bazında takım–lokasyon kıyası da eklenir.
           </p>
-          <div class="search-label" style="margin-bottom:6px;">Tema</div>
-          <div style="display:flex; gap:8px; margin-bottom:12px;">
-            <button class="refresh-btn" id="pptKTemaBeyazBtn" style="flex:1;">⬜ Sade beyaz</button>
-            <button class="refresh-btn" id="pptKTemaBantliBtn" style="flex:1;">▬ Üst bantlı</button>
-          </div>
           <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;">
             <input type="checkbox" id="pptKisiEkCb">
             <span>Ek slaytları ekle <span class="hint">(eski yıllık karne tabloları — tüm yıllar, her metrik için bir slayt)</span></span>
@@ -636,11 +622,6 @@ html.gorunum-beyaz .nav-bolum::before, html.gorunum-beyaz .nav-bolum::after{ con
               <button class="refresh-btn" id="pptParamTemizleBtn">Temizle</button>
             </div>
             <div id="pptParamChips" style="display:flex; flex-wrap:wrap; gap:8px;"><span class="hint">Yükleniyor…</span></div>
-          </div>
-          <div class="search-label" style="margin:12px 0 6px;">Tema</div>
-          <div style="display:flex; gap:8px;">
-            <button class="refresh-btn" id="pptTemaBeyazBtn" style="flex:1;">⬜ Sade beyaz</button>
-            <button class="refresh-btn" id="pptTemaBantliBtn" style="flex:1;">▬ Üst bantlı</button>
           </div>
           <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-size:12.5px; cursor:pointer;">
             <input type="checkbox" id="pptEkSlaytCb">
@@ -4023,7 +4004,6 @@ function pptSetTab(tab){
   pptActiveTab = tab;
   document.getElementById('pptPersonelPanel').style.display = tab === 'personel' ? 'block' : 'none';
   document.getElementById('pptAnalizPanel').style.display = tab === 'analiz' ? 'block' : 'none';
-  document.getElementById('pptRenkSatiri').style.display = 'none';
   const pBtn = document.getElementById('pptTabPersonelBtn'), aBtn = document.getElementById('pptTabAnalizBtn');
   pBtn.style.background = tab === 'personel' ? 'var(--accent-soft)' : '';
   pBtn.style.borderColor = tab === 'personel' ? 'var(--accent)' : '';
@@ -4067,7 +4047,6 @@ document.getElementById('pptModeKisiyeBtn').addEventListener('click', () => pptS
 document.getElementById('pptModeIcBtn').addEventListener('click', () => pptSetFindingsMode('ic'));
 // --- Analiz Sunumu seçim ekranı (Ay + Kapsam) ---
 let pptKapsamTip = 'lokasyon';
-let pptTema = 'beyaz';
 let pptSure = 'tek';
 let pptOdak = 'genel';
 let pptParamListe = null; // PUANLAMA ÖLÇEĞİ'ndeki puan ve kesinti parametreleri
@@ -4097,10 +4076,6 @@ function pptSureSet(t){
   document.getElementById('pptAyEtiket').textContent = t === 'donem' ? 'Bitiş ayı' : 'Ay';
   document.getElementById('pptAnalizInfo').textContent = t === 'donem' ? 'Dönem en fazla 12 ay olabilir. Takımlar her ay o ayın VARDİYA sekmesine göre hesaplanır; takım listesi bitiş ayına göredir.' : '';
 }
-function pptTemaSet(t){
-  pptTema = t;
-  [['pptTemaBeyazBtn', 'beyaz'], ['pptTemaBantliBtn', 'bantli'], ['pptKTemaBeyazBtn', 'beyaz'], ['pptKTemaBantliBtn', 'bantli']].forEach(([id, k]) => { const b = document.getElementById(id); const on = k === t; b.style.background = on ? 'var(--accent-soft)' : ''; b.style.borderColor = on ? 'var(--accent)' : ''; b.style.color = on ? 'var(--accent)' : ''; });
-}
 let pptAnalizAylar = null; // OSMANİYE-PERFORMANS ay sekmeleri (abs değerleri, yeniden eskiye)
 function pptKapsamSet(tip){
   pptKapsamTip = tip;
@@ -4112,7 +4087,6 @@ function pptKapsamSet(tip){
 async function pptAnalizHazirla(){
   const sel = document.getElementById('pptAnalizMonthSelect');
   pptKapsamSet(pptKapsamTip);
-  pptTemaSet(pptTema);
   pptSureSet(pptSure);
   pptOdakSet(pptOdak);
   if (pptAnalizAylar) return;
@@ -4147,9 +4121,6 @@ async function pptLiderleriDoldur(){
   } catch (e){ ls.innerHTML = '<option value="">VARDİYA okunamadı</option>'; }
 }
 document.getElementById('pptKapsamLokBtn').addEventListener('click', () => pptKapsamSet('lokasyon'));
-document.getElementById('pptTemaBeyazBtn').addEventListener('click', () => pptTemaSet('beyaz'));
-document.getElementById('pptKTemaBeyazBtn').addEventListener('click', () => pptTemaSet('beyaz'));
-document.getElementById('pptKTemaBantliBtn').addEventListener('click', () => pptTemaSet('bantli'));
 document.getElementById('pptKisiEkCb').addEventListener('change', (e) => { document.getElementById('pptKisiEkWrap').style.display = e.target.checked ? '' : 'none'; });
 document.getElementById('pptSureTekBtn').addEventListener('click', () => pptSureSet('tek'));
 document.getElementById('pptOdakGenelBtn').addEventListener('click', () => pptOdakSet('genel'));
@@ -4163,7 +4134,6 @@ document.getElementById('pptParamChips').addEventListener('click', (e) => {
   b.classList.toggle('active');
 });
 document.getElementById('pptSureDonemBtn').addEventListener('click', () => pptSureSet('donem'));
-document.getElementById('pptTemaBantliBtn').addEventListener('click', () => pptTemaSet('bantli'));
 document.getElementById('pptKapsamTakimBtn').addEventListener('click', () => pptKapsamSet('takim'));
 document.getElementById('pptAnalizMonthSelect').addEventListener('change', () => { if (pptKapsamTip === 'takim') pptLiderleriDoldur(); });
 document.getElementById('pptCancelBtn').addEventListener('click', () => { pptModalOverlay.style.display = 'none'; });
@@ -4189,8 +4159,6 @@ document.getElementById('pptConfirmBtn').addEventListener('click', async () => {
   }
   const btn = document.getElementById('openPptModalBtn');
   const originalText = btn.textContent;
-  const bgColorHex = (document.getElementById('pptBgColorPicker').value || '#141A44').replace('#', '').toUpperCase();
-  const textColorHex = (document.getElementById('pptTextColorPicker').value || '#FFFFFF').replace('#', '').toUpperCase();
 
   if (pptActiveTab === 'personel'){
     if (!selectedSicil){ alert('Önce sağ üstten bir personel seçin.'); return; }
@@ -4205,7 +4173,7 @@ document.getElementById('pptConfirmBtn').addEventListener('click', async () => {
     btn.textContent = '⏳ Oluşturuluyor…';
     btn.disabled = true;
     try {
-      await generateKisiSunum(selectedSicil, kStart, kEnd, pptFindingsMode, pptTema, ekVar, years, t => { btn.textContent = '⏳ ' + t; });
+      await generateKisiSunum(selectedSicil, kStart, kEnd, pptFindingsMode, ekVar, years, t => { btn.textContent = '⏳ ' + t; });
     } catch (e) {
       console.error(e);
       alert("Sunum oluşturulurken bir hata oluştu:\n" + e.message + "\n\nTarayıcı konsolunu (F12) kontrol edebilirsiniz.");
@@ -4237,7 +4205,7 @@ document.getElementById('pptConfirmBtn').addEventListener('click', async () => {
     btn.textContent = '⏳ Oluşturuluyor…';
     btn.disabled = true;
     try {
-      await generateAnalizPresentation(abs, kapsam, pptTema, t => { btn.textContent = '⏳ ' + t; }, startAbs, document.getElementById('pptEkSlaytCb').checked, paramCols, !paramCols && document.getElementById('pptTleCb').checked);
+      await generateAnalizPresentation(abs, kapsam, t => { btn.textContent = '⏳ ' + t; }, startAbs, document.getElementById('pptEkSlaytCb').checked, paramCols, !paramCols && document.getElementById('pptTleCb').checked);
     } catch (e) {
       console.error(e);
       alert("Analiz sunumu oluşturulurken bir hata oluştu:\n" + e.message + "\n\nTarayıcı konsolunu (F12) kontrol edebilirsiniz.");
@@ -4248,297 +4216,61 @@ document.getElementById('pptConfirmBtn').addEventListener('click', async () => {
   }
 });
 
-// Sunumdaki yarım halka için - dashboard'daki gaugeConfig ile AYNI mantık, sadece pptxgenjs
-// blockArc şekliyle çiziyor (SVG değil).
-function pptGaugeArc(s, x, y, w, h, category, value, lokVal, arcColorMap){
-  const g = gaugeConfig(category, value, lokVal);
-  s.addShape('blockArc', { x, y, w, h, angleRange: [180, 360], arcThicknessRatio: 0.22, fill: { color: 'E3E6EF' }, line: { type: 'none' } });
-  if (value !== null){
-    const hex = g.cls === 'pos' ? '3ddc97' : g.cls === 'neg' ? 'e85d5d' : g.cls === 'warn' ? 'F5C451' : '8B7FD8';
-    s.addShape('blockArc', { x, y, w, h, angleRange: [180, 180 + 180*g.pct], arcThicknessRatio: 0.22, fill: { color: hex }, line: { type: 'none' } });
-  }
-}
-
-// Personelin öne çıkan bulgularını hesaplar. Top 10 performans sıralaması (pozitif, her iki
-// modda da) - bunun dışında İç Kullanım modunda:
-//  1) TÜM diğer metrikler için kişi-vs-lokasyon karşılaştırması (yönü metric.category'den
-//     otomatik belirlenir - Rapor/Tutanak/Geç Login gibi "düşük=iyi" metriklerle
-//     Performans/KKO/Anket/Mevzuat gibi "yüksek=iyi" metrikler doğru yorumlanır)
-//  2) "Sıfır" pozitif bulgular (örn. "hiç tutanak yok")
-//  3) Çağrı yoğunluğu bağlamlı kişisel korelasyon bulguları (kişinin KENDİ çağrı sayısı hakkında
-//     YORUM YAPILMAZ - sadece lokasyon geneli çağrı yoğunluğu, kişinin rapor/tutanak/geç login
-//     eğilimini açıklamakta bağlam olarak kullanılır)
-// Çağrı, Köpük Talep Sayısı ve İş Günü metrikleri YÖNÜ BELİRSİZ (yüksek/düşük olması otomatik
-// iyi/kötü anlamına gelmiyor - yıllık izin, onaylı devamsızlık gibi meşru sebepler olabilir) -
-// bu yüzden bu üçü hakkında DOĞRUDAN bir yorum üretilmez, sadece bağlam olarak kullanılabilir.
-// 6 ay kıdem kuralı zaten topNForMetric/top10 içinde uygulanıyor, burada tekrar kontrol gerekmez.
-const ANALIZ_YORUM_HARIC_METRIKLER = ['ÇAĞRI', 'CAGRI', 'KÖPÜK', 'KOPUK', 'İŞ GÜNÜ', 'IS GUNU', 'İŞGÜNÜ', 'ISGUNU'];
-function personelFindings(sicil, years, mode){
-  const findings = [];
-  years.forEach(year => {
-    const a = computeAnaliz(year, null);
-    if (!a.aktifPersonel) return;
-
-    const top10Idx = a.top10.findIndex(x => x.sicil === sicil);
-    if (top10Idx !== -1){
-      findings.push({ positive: true, text: `${year} yılında Performans sıralamasında ${top10Idx+1}. sırada (Top 10)` });
-    }
-    if (mode !== 'ic') return;
-
-    const dusukIdx = a.dusukList.findIndex(x => x.sicil === sicil);
-    if (dusukIdx !== -1){
-      findings.push({ positive: false, text: `${year} yılında performansı 70 puanının altında (${fmtKarneVal(a.dusukList[dusukIdx].val)})` });
-    }
-
-    // 1) Kişi-vs-lokasyon karşılaştırması - TÜM metrikler (hariç tutulanlar dışında)
-    KARNE_METRICS.forEach(metric => {
-      const upper = metric.key.toLocaleUpperCase('tr');
-      if (ANALIZ_YORUM_HARIC_METRIKLER.some(x => upper.includes(x))) return;
-      if (!['scale100','kko','scale5','vsLocation','ach'].includes(metric.category)) return; // yönü belirsiz (neutral) metrikler atlanır
-      const kisiVal = personYearlyValue(sicil, year, metric);
-      const lokVal = locationYearlyValue(year, metric);
-      if (kisiVal === null || lokVal === null) return;
-      const isLowerBetter = (metric.category === 'vsLocation' || metric.category === 'ach');
-
-      // 2) "Sıfır" pozitif bulgu - düşük=iyi metriklerde kişi tam sıfırsa özellikle vurgulanır
-      if (isLowerBetter && kisiVal === 0){
-        findings.push({ positive: true, text: `${year} yılında hiç ${metric.label.toLocaleLowerCase('tr')} yok` });
-        return;
-      }
-      const cls = yearlySummaryColorClass(metric.category, kisiVal, lokVal);
-      if (!cls) return;
-      const yon = kisiVal > lokVal ? 'üzerinde' : 'altında';
-      if (cls === 'neg'){
-        findings.push({ positive: false, text: `${year} yılında ${metric.label}, lokasyon ortalamasının ${yon} (Kişi: ${fmtKarneVal(kisiVal, metric)}, Lokasyon: ${fmtKarneVal(lokVal, metric)})` });
-      } else if (cls === 'pos'){
-        findings.push({ positive: true, text: `${year} yılında ${metric.label}, lokasyon ortalamasının ${yon} (Kişi: ${fmtKarneVal(kisiVal, metric)}, Lokasyon: ${fmtKarneVal(lokVal, metric)})` });
-      }
-    });
-
-    // 3) Çağrı yoğunluğu bağlamlı kişisel korelasyon bulguları - kişinin kendi çağrı sayısı
-    // hakkında yorum yapılmaz, sadece lokasyon geneli aylık çağrı yoğunluğu bağlam olarak kullanılır.
-    if (a.found.cagriM && a.monthlyTrend.length >= 4){
-      const monthsData = a.monthlyTrend.filter(m => m.cagriToplam !== null);
-      if (monthsData.length >= 4){
-        const avgCagri = avgOf(monthsData.map(m => m.cagriToplam));
-        const yogunAylar = monthsData.filter(m => m.cagriToplam > avgCagri);
-        const sakinAylar = monthsData.filter(m => m.cagriToplam <= avgCagri);
-        const personMonthVal = (monthIdx, metric) => {
-          const r = KARNE_RECORDS.find(x => x.sicil === sicil && x.yil === year && x.ayIndex === monthIdx);
-          return (r && r[metric.key] !== undefined) ? r[metric.key] : null;
-        };
-        if (yogunAylar.length && sakinAylar.length){
-          [
-            { metric: a.found.raporM, label: 'rapor kullanımı' },
-            { metric: a.found.tutanakM, label: 'tutanak alma durumu' },
-            { metric: a.found.gecLoginM, label: 'geç login/eksik staff durumu' },
-          ].filter(x => x.metric).forEach(({ metric, label }) => {
-            const yogunOrt = avgOf(yogunAylar.map(m => personMonthVal(m.month, metric)).filter(v => v !== null));
-            const sakinOrt = avgOf(sakinAylar.map(m => personMonthVal(m.month, metric)).filter(v => v !== null));
-            if (yogunOrt !== null && yogunOrt > 0 && (sakinOrt === null || yogunOrt > sakinOrt * 1.2)){
-              findings.push({ positive: false, text: `${year} yılında çağrı yoğunluğunun yüksek olduğu aylarda ${label} daha belirgindi (yoğun aylar ort. ${fmtKarneVal(yogunOrt)}${sakinOrt !== null ? ', diğer aylar ort. ' + fmtKarneVal(sakinOrt) : ''})` });
-            }
-          });
-        }
-      }
-    }
-  });
-  return findings;
-}
-
-async function generatePresentation(selectedYears, findingsMode, bgColorHex, textColorHex, mevcutSunum, temaKey){
-  // mevcutSunum verilirse: yeni Personel Sunumu'nun EK slaytları olarak yalnız yıllık karne tabloları eklenir (kapak, bulgular ve dosya kaydı atlanır).
-  const mode = findingsMode || 'kisiye';
-  const p = PERSONNEL.find(x => x.sicil === selectedSicil);
-  if (!p) return;
-  const TM = temaKey && typeof AS_TEMALAR !== 'undefined' ? (AS_TEMALAR[temaKey] || AS_TEMALAR.beyaz) : null;
-  const NAVY = TM ? 'FFFFFF' : '1E2761', ACCENT = TM ? TM.ACCENT : 'E8A53D', DARK = TM ? TM.BG : (bgColorHex || '141A44'), WHITE = TM ? TM.TX : (textColorHex || 'FFFFFF'), DIM = TM ? TM.DIM : '5D6572', LINE = 'E3E6EF';
-  const K_KUTU = TM ? TM.CELL : '1C2944', K_KUTU2 = TM ? TM.CELL : '16213D', K_CIZGI = TM ? TM.LINE : '2A3A5C', K_BASLIK = TM ? TM.HEAD : '4FC3F7',
-    K_SOLUK = TM ? TM.DIM : '8FA3C9', K_IYI = TM ? TM.OK : '3ddc97', K_KOTU = TM ? TM.BAD : 'e85d5d', K_UYARI = TM ? 'B7791F' : 'F5C451', K_BAR = TM ? TM.ACCENT : 'E8A53D', K_CIZGI2 = TM ? '7A8699' : '5B9CF6', K_TITLE = TM ? (TM.TITLE || TM.TX) : WHITE;
-  const temaSerit = s => { if (TM && TM.BAND) s.addShape('rect', { x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: TM.BAND }, line: { type: 'none' } }); };
-  const pres = mevcutSunum || new PptxGenJS();
-  if (!mevcutSunum){
-  pres.layout = 'LAYOUT_WIDE';
-  pres.author = 'ZAFER ÇOLAK';
-  pres.company = 'ALO 144 Osmaniye';
-  pres.title = 'Personel Karnesi Sunumu';
-  }
-  const allYears = exportYearsList();
-
-  // --- Kapak ---
-  if (!mevcutSunum){
-    const s = pres.addSlide();
-    s.background = { color: DARK };
-    if (p.fotoUrl){
-      try {
-        const dataUrl = await fetchDrivePhotoAsDataUrl(p.fotoUrl);
-        if (dataUrl) s.addImage({ data: dataUrl, x: 0.6, y: 0.6, w: 1.3, h: 1.3, rounding: true });
-      } catch(e){}
-    }
-    s.addText('ALO 144 · PERSONEL KARNESİ', { x: 0.6, y: 2.7, w: 10, h: 0.4, fontFace: 'Consolas', fontSize: 13, color: ACCENT, bold: true, charSpacing: 2 });
-    s.addText(p.adSoyad, { x: 0.6, y: 3.15, w: 11.5, h: 0.9, fontFace: 'Georgia', fontSize: 32, color: WHITE, bold: true });
-    s.addText(`Sicil ${p.sicil}   ·   ${p.gorevi || '—'}`, { x: 0.6, y: 3.95, w: 10, h: 0.4, fontFace: 'Arial', fontSize: 14, color: WHITE });
-    s.addText(`Hazırlanma tarihi: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.7, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 10, color: DIM });
-  }
-
-  // --- Genel Değerlendirme (ekrandaki ile aynı mantık VE aynı koyu tema: TÜM yıllar, TÜM metrikler kart olarak) ---
+// Ek slaytlar: yıllık karne (bütün yıllar bir arada; her metrik için ay ay tablo ve seçili yılların grafiği). Görünüm: sunum-altyapi.js
+function karneYillikSlaytlar(S, sicil, seciliYillar){
+  const A = AloSunum, B = A.BICIM, orta = { align: 'center' }, P = PERSONNEL.find(x => x.sicil === sicil), ad = P ? asUp(P.adSoyad) : sicil;
+  const yaz = (v, m) => v === null || v === undefined ? '–' : A.sayi(v, anketMi(m) ? ANKET_ONDALIK : 2);
+  const yillar = exportYearsList().slice().sort((a, b) => a - b), renk = (c, v) => c === 'neg' ? B.kirmizi : B.metin;
+  if (!yillar.length) return;
   {
-    const s = pres.addSlide();
-    s.background = { color: DARK };
-    temaSerit(s);
-    s.addText('Genel Değerlendirme', { x: 0.5, y: 0.35, w: 10, h: 0.5, fontFace: 'Georgia', fontSize: 22, color: K_TITLE, bold: true });
-
-    const metrics = KARNE_METRICS;
-    const cols = metrics.length <= 6 ? 2 : 3;
-    const startX = 0.5, startY = 1.15, gap = 0.22, areaW = 12.3, areaBottom = 7.0;
-    const boxW = (areaW - gap * (cols - 1)) / cols;
-    const rowsNeeded = Math.ceil(metrics.length / cols);
-    const boxH = Math.min(1.7, (areaBottom - startY - gap * (rowsNeeded - 1)) / rowsNeeded);
-
-    metrics.forEach((m, i) => {
-      const col = i % cols, row = Math.floor(i / cols);
-      const x = startX + col * (boxW + gap);
-      const y = startY + row * (boxH + gap);
-      s.addShape('roundRect', { x, y, w: boxW, h: boxH, rectRadius: 0.06, fill: { color: K_KUTU2 }, line: { color: K_CIZGI, width: 0.75 } });
-      s.addText(m.label, { x: x + 0.16, y: y + 0.08, w: boxW - 0.32, h: 0.3, fontFace: 'Georgia', fontSize: 12.5, color: ACCENT, bold: true });
-      const yearLines = allYears.map(y2 => ({
-        text: `${y2}   ${fmtKarneVal(personYearlyValue(selectedSicil, y2, m), m)}\n`,
-        options: { fontFace: 'Consolas', fontSize: 11, color: WHITE }
-      }));
-      s.addText(yearLines, { x: x + 0.16, y: y + 0.42, w: boxW - 0.32, h: boxH - 0.5, valign: 'top', lineSpacingMultiple: 1.25 });
-    });
+    const s = S.sayfa('Yıllara göre karne', ad, 144);
+    S.sonuc(s, yillar.length > 1 ? `${yillar[0]} – ${yillar[yillar.length - 1]} yıllık değerleri` : `${yillar[0]} yılı değerleri`);
+    S.tablo(s, [[S.baslikHucre('Gösterge'), ...yillar.map(y => S.baslikHucre(y, orta))]].concat(KARNE_METRICS.map(m => [S.hucre(m.label, { bold: true, color: B.koyu })].concat(yillar.map(y => { const v = personYearlyValue(sicil, y, m), c = yearlySummaryColorClass(m.category, v, locationYearlyValue(y, m)); return S.hucre(yaz(v, m), { align: 'center', fontSize: 15, bold: c === 'neg', color: renk(c) }); })))),
+      { x: S.X, y: 1.9, w: S.CW, colW: [4.13].concat(yillar.map(() => 8 / yillar.length)), rowH: Math.min(0.42, 4.5 / (KARNE_METRICS.length + 1)), fontSize: 14 });
+    S.yaz(s, [{ text: 'Kırmızı: ', options: { bold: true, color: B.kirmizi } }, { text: 'o yılın lokasyon ortalamasından kötü' }], 8.7, 1.38, 4.03, 0.3, { fontSize: 12, color: B.gri, align: 'right' });
   }
-
-  // --- Her metrik için TEK slayt: Yıl/Ay kart tablosu (TÜM yıllar) + Yıllık Özet (TÜM
-  // yıllar) + o metriğin altında SEÇİLİ her yıl için yarım halka + sağda TEK kesintisiz
-  // grafik (sadece seçili yılların ayları, kronolojik) ---
-  KARNE_METRICS.forEach(metric => {
-    const s = pres.addSlide();
-    s.background = { color: DARK };
-    temaSerit(s);
-    s.addText(metric.label, { x: 0.4, y: 0.25, w: 8, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: K_TITLE, bold: true });
-
-    // 1) Yıl/Ay Dağılımı - kart tablosu, TÜM yıllar
-    let y = 0.78;
-    const cardW = 0.98, cardGap = 0.05, cardH = 0.62;
-    allYears.forEach(yr => {
-      s.addText(String(yr), { x: 0.4, y, w: 2, h: 0.22, fontFace: 'Consolas', fontSize: 10, color: ACCENT, bold: true });
-      y += 0.24;
-      TR_MONTHS.forEach((mLabel, mi) => {
-        const has = KARNE_MONTHS.some(m => m.year === yr && m.month === mi);
-        const r = has ? KARNE_RECORDS.find(x => x.sicil === selectedSicil && x.yil === yr && x.ayIndex === mi) : null;
-        const v = r ? r[metric.key] : null;
-        const cls = has ? monthlyCardColorClass(metric.category, v) : '';
-        const boxColor = { pos:K_KUTU, neg:K_KUTU, warn:K_KUTU, '':(TM ? 'EEF1F5' : '2A3A5C') }[cls] || K_KUTU;
-        const textColor = { pos:K_IYI, neg:K_KOTU, warn:K_UYARI, '':K_SOLUK }[cls] || WHITE;
-        const x = 0.4 + mi * (cardW + cardGap);
-        s.addShape('roundRect', { x, y, w: cardW, h: cardH, rectRadius: 0.05, fill: { color: boxColor }, line: { color: K_CIZGI, width: 0.5 } });
-        s.addText(fmtKarneVal(v, metric), { x, y: y + 0.06, w: cardW, h: 0.3, align: 'center', fontFace: 'Georgia', fontSize: 11, bold: true, color: textColor });
-        s.addText(mLabel.slice(0, 3), { x, y: y + 0.36, w: cardW, h: 0.2, align: 'center', fontFace: 'Consolas', fontSize: 6.5, color: K_SOLUK });
-      });
-      y += cardH + 0.08;
-    });
-
-    // 2) Yıllık Özet - tablo, TÜM yıllar (üst SOL blok)
-    y += 0.06;
-    const tblY = y;
-    s.addText('Yıllık Özet', { x: 0.4, y, w: 3, h: 0.24, fontFace: 'Georgia', fontSize: 11, color: WHITE, bold: true });
-    y += 0.26;
-    const kisiVals = allYears.map(yr => personYearlyValue(selectedSicil, yr, metric, metric.paramAgg));
-    const lokVals = allYears.map(yr => locationYearlyValue(yr, metric, metric.paramAgg));
-    const tblRows = [
-      [{ text:'', options:{ fill:{color:K_BASLIK} } }, ...allYears.map(yr => ({ text:String(yr), options:{ bold:true, fill:{color:K_BASLIK}, color:NAVY, align:'center', fontSize:9 } }))],
-      [{ text:'Kişi', options:{ bold:true, color:WHITE, fontSize:9 } }, ...kisiVals.map((v,i) => {
-        const cls = yearlySummaryColorClass(metric.category, v, lokVals[i]);
-        const c = { pos:K_IYI, neg:K_KOTU, '':WHITE }[cls] || WHITE;
-        return { text: fmtKarneVal(v, metric), options:{ align:'center', color:c, fontSize:9, bold: cls !== '' } };
-      })],
-      [{ text:'Lokasyon', options:{ bold:true, color:WHITE, fontSize:9 } }, ...lokVals.map(v => ({ text: fmtKarneVal(v, metric), options:{ align:'center', color:K_SOLUK, fontSize:9 } }))],
-    ];
-    s.addTable(tblRows, { x: 0.4, y, w: 5.3, border: { type:'solid', color:K_CIZGI, pt:0.5 }, fontFace:'Consolas', rowH:0.24, fill:{ color:K_KUTU } });
-    const tableBottomY = y + 0.24 * 3;
-
-    // 3) Halkalar - tablonun SAĞINDA (aynı üst satırda), SEÇİLİ her yıl için bir tane,
-    // SABİT boyutta (kaç yıl olursa olsun aynı büyüklük), sadece diziliş değişir.
-    const gaugeColX = 0.4 + 5.3 + 0.25; // tablonun sağı + boşluk
-    const gaugeAreaW = 12.5 - gaugeColX;
-    let gaugeBottomY = tblY;
-    if (selectedYears.length){
-      let gy = tblY;
-      s.addText('Yıllık Ortalama (Seçili Yıllar)', { x: gaugeColX, y: gy, w: gaugeAreaW, h: 0.22, fontFace: 'Georgia', fontSize: 10.5, color: WHITE, bold: true });
-      gy += 0.26;
-      const gaugeGap = 0.15;
-      const FIXED_GAUGE_W = 1.5; // sabit halka genişliği - yıl sayısı arttıkça küçülmez
-      const gaugeW = FIXED_GAUGE_W;
-      const gaugeH = gaugeW * 0.5;
-      const rowW = selectedYears.length * gaugeW + (selectedYears.length - 1) * gaugeGap;
-      const rowStartX = gaugeColX + Math.max(0, (gaugeAreaW - rowW) / 2); // sığdığı sürece ortalanır
-      selectedYears.forEach((yr, gi) => {
-        const idx = allYears.indexOf(yr);
-        const val = kisiVals[idx], lok = lokVals[idx];
-        const gx = rowStartX + gi * (gaugeW + gaugeGap);
-        pptGaugeArc(s, gx, gy, gaugeW, gaugeH, metric.category, val, lok);
-        s.addText(fmtKarneVal(val, metric), { x: gx, y: gy + gaugeH*0.32, w: gaugeW, h: 0.24, align:'center', fontFace:'Georgia', fontSize:11, bold:true, color:WHITE });
-        s.addText(String(yr), { x: gx, y: gy + gaugeH + 0.02, w: gaugeW, h: 0.18, align:'center', fontFace:'Consolas', fontSize:7.5, color:K_SOLUK });
-      });
-      gaugeBottomY = gy + gaugeH + 0.25;
-    }
-
-    // 4) Grafik - ALTTA, tam genişlik (tablo+halka satırının altı), tek kesintisiz,
-    // sadece SEÇİLİ yılların ayları (kronolojik)
-    const rowBottomY = Math.max(tableBottomY + 0.18, gaugeBottomY);
-    if (selectedYears.length){
-      const allLabels = [], allKisi = [], allLok = [];
-      selectedYears.forEach(yr => {
-        TR_MONTHS.forEach((mLabel, mi) => {
-          const has = KARNE_MONTHS.some(m => m.year === yr && m.month === mi);
-          if (!has) return;
-          const r = KARNE_RECORDS.find(x => x.sicil === selectedSicil && x.yil === yr && x.ayIndex === mi);
-          const recs = KARNE_RECORDS.filter(x => x.yil === yr && x.ayIndex === mi);
-          allLabels.push(`${mLabel.slice(0,1)} ${String(yr).slice(2)}`);
-          allKisi.push(r ? r[metric.key] : null);
-          allLok.push(avgOf(recs.map(x => x[metric.key])));
-        });
-      });
-      if (allLabels.length){
-        const chartX = 0.4, chartY = rowBottomY, chartW = 12.5 - chartX, chartH = 7.05 - chartY;
-        try {
-          s.addChart([
-            { type: 'bar', data: [{ name: 'Kişi', labels: allLabels, values: allKisi }], options: { chartColors: [K_BAR] } },
-            { type: 'line', data: [{ name: 'Lokasyon Ort.', labels: allLabels, values: allLok }], options: { chartColors: [K_CIZGI2] } },
-          ], {
-            x: chartX, y: chartY, w: chartW, h: chartH,
-            showLegend: true, legendPos: 'b', legendFontSize: 8, legendColor: WHITE,
-            catAxisLabelFontSize: 7, valAxisLabelFontSize: 8, catAxisLabelColor: WHITE, valAxisLabelColor: WHITE,
-          });
-        } catch(e){}
-      }
-    }
+  KARNE_METRICS.forEach(m => {
+    const s = S.sayfa(m.label, `${ad}, yıllık karne`, 144), son = yillar.filter(y => personYearlyValue(sicil, y, m, m.paramAgg) !== null).pop();
+    const kv = y => personYearlyValue(sicil, y, m, m.paramAgg), lv = y => locationYearlyValue(y, m, m.paramAgg);
+    S.sonuc(s, son === undefined ? 'Kayıt yok' : `${son} değeri ${yaz(kv(son), m)}, lokasyon ${yaz(lv(son), m)}`);
+    const rec = (y, a) => KARNE_RECORDS.find(x => x.sicil === sicil && x.yil === y && x.ayIndex === a), var_ = (y, a) => KARNE_MONTHS.some(k => k.year === y && k.month === a), rh = Math.min(0.4, 2.4 / (yillar.length + 1));
+    S.tablo(s, [[S.baslikHucre('Yıl'), ...A.AY.map(a => S.baslikHucre(a.slice(0, 3), orta)), S.baslikHucre('Kişi', orta), S.baslikHucre('Lokasyon', orta)]].concat(yillar.map(y => [S.hucre(y, { bold: true, color: B.koyu })].concat(A.AY.map((_, a) => { const r = var_(y, a) ? rec(y, a) : null, v = r ? r[m.key] : null, c = monthlyCardColorClass(m.category, v); return S.hucre(yaz(v, m), { align: 'center', bold: c === 'neg', color: renk(c) }); }))
+      .concat([S.hucre(yaz(kv(y), m), { align: 'center', bold: true, color: yearlySummaryColorClass(m.category, kv(y), lv(y)) === 'neg' ? B.kirmizi : B.koyu, fontSize: 14 }), S.hucre(yaz(lv(y), m), { align: 'center', fontSize: 14 })]))), { x: S.X, y: 1.9, w: S.CW, colW: [0.8].concat(Array(12).fill(0.77)).concat([0.95, 1.14]), rowH: rh, fontSize: 12 });
+    const et = [], k = [], l = [];
+    seciliYillar.forEach(y => A.AY.forEach((a, i) => { if (!var_(y, i)) return; const r = rec(y, i); et.push(`${a.slice(0, 3)} ${String(y).slice(2)}`); k.push(r && r[m.key] !== undefined ? r[m.key] : null); l.push(avgOf(KARNE_RECORDS.filter(x => x.yil === y && x.ayIndex === i).map(x => x[m.key]))); }));
+    const gy = 2.05 + rh * (yillar.length + 1);
+    if (et.length > 1) S.cizgiGrafik(s, et, [{ ad: 'Kişi', v: k }, { ad: 'Lokasyon ortalaması', v: l }], { x: S.X - 0.05, y: gy, w: S.CW + 0.1, h: 6.9 - gy, chartColors: [B.kirmizi, B.soluk], catAxisLabelFontSize: et.length > 14 ? 9 : 12, displayBlanksAs: 'gap' });
   });
+}
 
-  // --- Öne Çıkan Bulgular (varsa) - EN SON slayt(lar). Bulgu sayısı fazlaysa birden fazla
-  // slayta bölünür. "Kişiye Gönderilecek" modunda sadece olumlu bulgular eklenir.
-  if (!mevcutSunum){
-    const findings = personelFindings(selectedSicil, selectedYears, mode);
-    if (findings.length){
-      const PER_SLIDE = 12;
-      for (let i = 0; i < findings.length; i += PER_SLIDE){
-        const chunk = findings.slice(i, i + PER_SLIDE);
-        const s = pres.addSlide();
-        s.background = { color: DARK };
-        const pageSuffix = findings.length > PER_SLIDE ? ` (${Math.floor(i / PER_SLIDE) + 1}/${Math.ceil(findings.length / PER_SLIDE)})` : '';
-        s.addText('Öne Çıkan Bulgular' + pageSuffix, { x: 0.5, y: 0.4, w: 11, h: 0.5, fontFace: 'Georgia', fontSize: 22, color: WHITE, bold: true });
-        const bulletLines = chunk.map(f => ({
-          text: (f.positive ? '✅  ' : '⚠️  ') + f.text,
-          options: { fontFace: 'Arial', fontSize: 13, color: f.positive ? '3ddc97' : 'F5C451', breakLine: true, paraSpaceAfter: 9 },
-        }));
-        s.addText(bulletLines, { x: 0.6, y: 1.25, w: 11.8, h: 5.8, valign: 'top' });
-      }
-    }
+// ===== Personel ve Analiz sunumlarının ortak slayt araçları (29.12.2026) =====
+// Görünüm sunum-altyapi.js'ten gelir (logolar, renkler, yazı tipi). Slayt içi yerleşim eskisi gibi 13,33 × 7,5 ölçülerle yazılır;
+// asTablo / asYazi / asGrafik onu yeni sayfanın kenar boşluğuna ve başlık yüksekliğine oturtur.
+const asRenk = () => { const B = AloSunum.BICIM; return { TX: B.metin, ACCENT: B.koyu, DIM: B.gri, OK: B.koyu, BAD: B.kirmizi, LINE: B.izgara }; };
+const AS_OLC = 12.13 / 12.33, asX = x => 0.6 + (x - 0.5) * AS_OLC, asYk = y => y + 0.3;
+const th = (t, o) => ({ text: String(t), options: Object.assign({ align: 'center' }, o, { bold: true, color: AloSunum.BICIM.koyu, border: [{ type: 'none' }, { type: 'none' }, { type: 'solid', color: AloSunum.BICIM.koyu, pt: 1.25 }, { type: 'none' }] }) });
+const td = (t, o) => ({ text: t === '—' ? '–' : String(t), options: Object.assign({ align: 'center', color: AloSunum.BICIM.metin, border: [{ type: 'none' }, { type: 'none' }, { type: 'solid', color: AloSunum.BICIM.cizgi, pt: 0.75 }, { type: 'none' }] }, o) });
+function asTablo(s, satirlar, o){
+  const y = asYk(o.y), n = satirlar.length, kat = n <= 9 && o.colW.length <= 8 ? 1.3 : 1.14, buyut = p => Math.min(Math.round(p * kat * 2) / 2, Math.max(14, p)),   // az satırlı tablo daha büyük yazılır
+    q = Object.assign({ fontSize: 10.5 }, o);
+  satirlar.forEach(r => r.forEach(c => { if (c.options.fontSize) c.options.fontSize = buyut(c.options.fontSize); }));
+  s.addTable(satirlar, Object.assign(q, { x: asX(o.x), y, w: o.w * AS_OLC, colW: o.colW.map(w => w * AS_OLC), rowH: Math.min((o.rowH || 0.36) * (kat > 1.2 ? 1.25 : 1.12), (6.85 - y) / n), fontSize: buyut(q.fontSize), fontFace: AloSunum.BICIM.yazi, color: AloSunum.BICIM.metin, valign: 'middle', margin: [0, 0.05, 0, 0.05] }));
+}
+function asYazi(s, t, o){ s.addText(t, Object.assign({}, o, { x: asX(o.x), y: asYk(o.y), w: o.w * AS_OLC, fontFace: AloSunum.BICIM.yazi, fontSize: o.fontSize * 1.15, margin: 0, italic: false })); }
+function asGrafik(s, tur, veri, o){ s.addChart(tur, veri, Object.assign({}, o, { x: asX(o.x), y: asYk(o.y), w: o.w * AS_OLC, catAxisLabelFontFace: AloSunum.BICIM.yazi, valAxisLabelFontFace: AloSunum.BICIM.yazi, dataLabelFontFace: AloSunum.BICIM.yazi, legendFontFace: AloSunum.BICIM.yazi, valAxisLineShow: false, catGridLine: { style: 'none' } })); }
+// Açılış slaytı: sonuç cümlesi, büyük sayılar, solda ay ay puan, sağda kısa bulgular
+function asAcilis(S, { baslik, alt, sonuc, buyuk, etiket, puan, kirmizi, kirmiziNot, bulgu, not }){
+  const B = S.C, s = S.sayfa(baslik, alt, 144); S.uzunSonuc(s, sonuc);
+  (buyuk || []).slice(0, 5).forEach((q, i) => S.buyukSayi(s, q[0], q[1], S.X + i * 2.45, 1.95, 2.3, q[2]));
+  S.cizgi(s, 3.0); const grafikVar = etiket && etiket.length > 1, x = grafikVar ? 7.65 : S.X;
+  if (grafikVar){
+    S.altBaslik(s, 'Aylara göre performans puanı', S.X, 3.15, 4);
+    S.cubuk(s, etiket, puan.map(v => v === null ? null : Math.round(v * 10 + 1e-6) / 10), { ad: 'Performans puanı', x: S.X - 0.05, y: 3.45, w: 6.75, h: 3.3, chartColors: puan.map((_, i) => kirmizi && kirmizi[i] ? B.kirmizi : B.koyu), dataLabelFormatCode: 'General', catAxisLabelFontSize: etiket.length > 8 ? 10 : 12, dataLabelFontSize: etiket.length > 8 ? 11 : 13 });
+    if (kirmiziNot && kirmizi && kirmizi.some(Boolean)) S.yaz(s, [{ text: 'Kırmızı: ', options: { bold: true, color: B.kirmizi } }, { text: kirmiziNot }], S.X, 6.75, 6.6, 0.25, { fontSize: 11, color: B.gri });
   }
-
-  const safeName = p.adSoyad.trim().replace(/\s+/g, '_');
-  if (!mevcutSunum) await pres.writeFile({ fileName: `${safeName}_Personel_Karnesi.pptx` });
+  if (bulgu && bulgu.length){ S.altBaslik(s, 'Öne çıkanlar', x, 3.15, 4); S.yaz(s, bulgu.map(t => ({ text: t, options: { bullet: { indent: 12 }, paraSpaceAfter: 8 } })), x, 3.55, S.X + S.CW - x, 2.9, { fontSize: 15, fit: 'shrink' }); }
+  if (not) S.yaz(s, not, x, 6.55, S.X + S.CW - x, 0.45, { fontSize: 11, color: B.gri, valign: 'bottom' });
+  return s;
 }
 
 // ===== Personel Sunum (yeniden kuruldu 19.11.2026) =====
@@ -4571,26 +4303,24 @@ function asGelisimAdimlari(D, rec){
   return out.sort((a, b) => b.tamKazanc - a.tamKazanc || b.birKazanc - a.birKazanc);
 }
 
-async function generateKisiSunum(sicil, startAbs, endAbs, mod, temaKey, ekSlayt, eskiYillar, onProgress){
+async function generateKisiSunum(sicil, startAbs, endAbs, mod, ekSlayt, eskiYillar, onProgress){
   const D = await asLoadAll(endAbs, onProgress, startAbs < endAbs ? startAbs : null);
-  const pres = asKisiSunumOlustur(D, sicil, startAbs, endAbs, mod, temaKey);
-  const p = (typeof PERSONNEL !== 'undefined' ? PERSONNEL : []).find(x => x.sicil === sicil);
-  if (p && p.fotoUrl && typeof fetchDrivePhotoAsDataUrl === 'function'){
-    try { const url = await fetchDrivePhotoAsDataUrl(p.fotoUrl); if (url && pres._kapak) pres._kapak.addImage({ data: url, x: 0.6, y: 0.55, w: 1.25, h: 1.25, rounding: true }); } catch(e){}
-  }
-  if (ekSlayt && typeof generatePresentation === 'function') await generatePresentation(eskiYillar || [], mod, null, null, pres, temaKey);
+  const p = (typeof PERSONNEL !== 'undefined' ? PERSONNEL : []).find(x => x.sicil === sicil), S = await AloSunum.ac({ baslik: 'Personel Sunumu' });
+  let foto = null;
+  if (p && p.fotoUrl){ try { foto = await fetchDrivePhotoAsDataUrl(p.fotoUrl); } catch(e){} }
+  asKisiSunumOlustur(S, D, sicil, startAbs, endAbs, mod, foto);
+  if (ekSlayt) karneYillikSlaytlar(S, sicil, eskiYillar || []);
   const ad = p ? p.adSoyad : (asPersonName(D, endAbs, sicil, sicil));
-  await pres.writeFile({ fileName: `Personel Sunumu - ${ad} - ${startAbs < endAbs ? asLabelOf(startAbs) + ' - ' : ''}${asLabelOf(endAbs)}${mod === 'ic' ? ' (iç kullanım)' : ''}.pptx` });
+  await S.indir(`Personel Sunumu - ${ad} - ${startAbs < endAbs ? asLabelOf(startAbs) + ' - ' : ''}${asLabelOf(endAbs)}${mod === 'ic' ? ' (iç kullanım)' : ''}.pptx`);
 }
 
-function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
-  const T = AS_TEMALAR[temaKey] || AS_TEMALAR.beyaz;
-  const BG = T.BG, TX = T.TX, ACCENT = T.ACCENT, DIM = T.DIM, OK = T.OK, BAD = T.BAD, LINE = T.LINE, CELL = T.CELL, HEAD = T.HEAD;
+function asKisiSunumOlustur(S, D, sicil, A, M, mod, foto){
+  const { TX, ACCENT, DIM, OK, BAD, LINE } = asRenk(), tblBase = {};
   const W = 13.33;
   const ic = mod === 'ic';
   const aylar = []; for (let a = Math.min(A, M); a <= M; a++) aylar.push(a);
   const P = (typeof PERSONNEL !== 'undefined' ? PERSONNEL : []).find(x => x.sicil === sicil);
-  const ad = P ? P.adSoyad : asPersonName(D, M, sicil, sicil);
+  const ad = asUp(P ? P.adSoyad : asPersonName(D, M, sicil, sicil));
   const R = {}, LOK = {}, TAK = {}, TK = {}, KR = {};
   aylar.forEach(a => {
     R[a] = asKisiKayit(D, a, sicil);
@@ -4605,37 +4335,21 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
   const puanP = D.olcek.params.filter(p => p.tur === 'PUAN'), kesP = D.olcek.params.filter(p => p.tur === 'KESİNTİ');
   const donemAd = aylar.length > 1 ? `${asLabelOf(aylar[0])} – ${asLabelOf(M)}` : asLabelOf(M);
 
-  const pres = new PptxGenJS();
-  pres.layout = 'LAYOUT_WIDE'; pres.author = 'ZAFER ÇOLAK'; pres.company = 'ALO 144 Osmaniye'; pres.title = 'Personel Sunumu';
-  const th = (t, o) => ({ text: t, options: Object.assign({ bold: true, color: 'FFFFFF', fill: { color: HEAD }, align: 'center', valign: 'middle' }, o || {}) });
-  const td = (t, o) => ({ text: String(t), options: Object.assign({ color: TX, align: 'center', valign: 'middle' }, o || {}) });
-  const tblBase = { border: { type: 'solid', color: LINE, pt: 0.5 }, fill: { color: CELL }, fontFace: 'Arial', fontSize: 10.5, color: TX };
-  let no = 0;
-  function slide(baslik, sonuc, kaynak, hesap){
-    const s = pres.addSlide(); s.background = { color: BG }; no++;
-    if (T.BAND) s.addShape('rect', { x: 0, y: 0, w: W, h: 0.55, fill: { color: T.BAND }, line: { type: 'none' } });
-    if (T.FOOTLINE) s.addShape('rect', { x: 0.5, y: 6.55, w: W - 1, h: 0.012, fill: { color: T.FOOTLINE }, line: { type: 'none' } });
-    s.addText(baslik.toLocaleUpperCase('tr-TR'), { x: 0.5, y: 0.13, w: 8.5, h: 0.3, fontFace: 'Arial', fontSize: 11, bold: true, color: T.BAND ? 'FFFFFF' : ACCENT, charSpacing: 1 });
-    s.addText(`${ad} · ${donemAd}`, { x: 8.3, y: 0.13, w: 4.55, h: 0.3, fontFace: 'Arial', fontSize: 10, color: T.BAND ? 'D6DEEA' : DIM, align: 'right' });
-    s.addText(sonuc, { x: 0.5, y: 0.68, w: W - 1, h: 0.95, fontFace: 'Georgia', fontSize: 19, bold: true, color: T.TITLE || TX, valign: 'top', fit: 'shrink' });
-    // 20.11.2026: slaytlarda kaynak/hesap altbilgisi yok (Zafer'in isteği; yönetici sunumu sade olsun). kaynak/hesap parametreleri kullanılmıyor.
-    s.addText(String(no), { x: W - 0.8, y: 7.0, w: 0.4, h: 0.3, fontFace: 'Arial', fontSize: 9, color: DIM, align: 'right' });
-    return s;
-  }
+  const slide = (baslik, sonuc) => { const s = S.sayfa(baslik, `${ad}, ${donemAd}`, 144); S.uzunSonuc(s, sonuc); return s; };
   const durumAd = a => R[a] ? (R[a].durum || (!R[a].tutarli ? 'tutmuyor' : null)) : 'kayıt yok';
 
-  // ---- 1. Kapak ----
+  // ---- 1. Açılış ----
   {
-    const s = pres.addSlide(); s.background = { color: BG }; no++; pres._kapak = s;
-    if (T.BAND) s.addShape('rect', { x: 0, y: 0, w: W, h: 0.3, fill: { color: T.BAND }, line: { type: 'none' } });
-    s.addText(`ALO 144 OSMANİYE · PERSONEL SUNUMU${ic ? ' · İÇ KULLANIM' : ''}`, { x: 2.1, y: 0.75, w: 10, h: 0.35, fontFace: 'Arial', fontSize: 12, bold: true, color: ACCENT, charSpacing: 2 });
-    s.addText(ad, { x: 2.1, y: 1.1, w: 10.6, h: 0.7, fontFace: 'Georgia', fontSize: 30, bold: true, color: T.TITLE || TX, fit: 'shrink' });
     const kidem = P && typeof kidemHesapla === 'function' && P.iseGirisDate ? kidemHesapla(P.iseGirisDate).text : null;
-    s.addText(`Sicil ${sicil}${P && P.gorevi ? '   ·   ' + P.gorevi : ''}${kidem ? '   ·   Kıdem ' + kidem : ''}   ·   ${donemAd}`, { x: 2.1, y: 1.8, w: 10.6, h: 0.35, fontFace: 'Arial', fontSize: 13, color: DIM });
-    if (T.FOOTLINE) s.addShape('rect', { x: 0.6, y: 2.35, w: 1.2, h: 0.06, fill: { color: T.FOOTLINE }, line: { type: 'none' } });
-    const b = [];
+    const b = [], buyuk = []; let sonuc = 'Seçilen dönemde değerlendirilmiş performans kaydı yok.';
     if (son !== undefined){
-      b.push(`${asLabelOf(son)} performans puanı ${asFmt(R[son].puan, 0)}` + (onc !== undefined ? ` (${asLabelOf(onc)}: ${asFmt(R[onc].puan, 0)}).` : '.'));
+      sonuc = `${asLabelOf(son)} performans puanı ${asFmt(R[son].puan, 0)}` + (onc !== undefined ? `; ${asLabelOf(onc)} ${asFmt(R[onc].puan, 0)}` : '');
+      const lok = LOK[son] && LOK[son].n ? LOK[son].ortPuan : null, tak = TAK[son] && TAK[son].n ? TAK[son].ortPuan : null;
+      buyuk.push([asFmt(R[son].puan, 0), `${asLabelOf(son)} puanı`, lok !== null && R[son].puan < lok ? BAD : undefined]);
+      if (gAy.length > 1) buyuk.push([asFmt(asAvg(gAy.map(a => R[a].puan))), `Dönem ortalaması (${gAy.length} ay)`]);
+      if (tak !== null) buyuk.push([asFmt(tak), 'Takım ortalaması, ' + asLabelOf(son)]);
+      if (lok !== null) buyuk.push([asFmt(lok), 'Lokasyon ortalaması, ' + asLabelOf(son)]);
+      if (KR[son] && KR[son].cagri !== null) buyuk.push([asFmt(KR[son].cagri, 0), 'Çağrı sayısı, ' + asLabelOf(son)]);
       if (gAy.length > 1){
         const ko = asAvg(gAy.map(a => R[a].puan)), lo = asAvg(gAy.map(a => LOK[a] && LOK[a].n ? LOK[a].ortPuan : null));
         b.push(`Dönem ortalaması ${asFmt(ko)}; aynı ayların lokasyon ortalaması ${asFmt(lo)} (${asSigned(ko - lo)} puan).`);
@@ -4643,25 +4357,26 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
       const kayipTop = puanP.concat(kesP).map(p => ({ p, v: asSum(gAy.map(a => R[a].params[p.col] ? R[a].params[p.col].kayip : 0)), n: gAy.filter(a => R[a].params[p.col] && R[a].params[p.col].kayip > 0).length })).filter(x => x.v > 0).sort((x, y) => y.v - x.v);
       const tamlar = puanP.filter(p => gAy.every(a => R[a].params[p.col] && !R[a].params[p.col].olculmedi && R[a].params[p.col].kayip === 0)).filter(p => !gAy.every(a => LOK[a] && LOK[a].params[p.col] && LOK[a].params[p.col].hepsiSifir));
       if (tamlar.length) b.push(`Dönem boyunca her ay tam puan: ${tamlar.map(p => p.param).join(', ')}.`);
-      if (kayipTop.length) b.push(ic ? `En çok puan kaybı ${kayipTop[0].p.param}: ${gAy.length} ayın ${kayipTop[0].n}'inde, toplam ${asFmt(kayipTop[0].v, 0)} puan.` : `En çok gelişim alanı: ${kayipTop[0].p.param} (${gAy.length} ayın ${kayipTop[0].n}'inde tam puanın altında).`);
-    } else b.push('Seçilen dönemde değerlendirilmiş performans kaydı yok.');
-    s.addText(b.map(t => ({ text: t, options: { bullet: { code: '25A0' }, paraSpaceAfter: 10 } })), { x: 0.6, y: 2.7, w: 12.1, h: 3.0, fontFace: 'Arial', fontSize: 16, color: TX, valign: 'top' });
+      const kacinda = n => `${gAy.length} ayın ${n}’${AloSunum.iyelikte(n)}`;
+      if (kayipTop.length) b.push(ic ? `En çok puan kaybı ${kayipTop[0].p.param}: ${kacinda(kayipTop[0].n)}, toplam ${asFmt(kayipTop[0].v, 0)} puan.` : `En çok gelişim alanı: ${kayipTop[0].p.param} (${kacinda(kayipTop[0].n)} tam puanın altında).`);
+    }
     const dis = aylar.filter(a => durumAd(a)).map(a => `${asShort(a)}: ${durumAd(a)}`);
-    if (dis.length) s.addText(`Değerlendirilmeyen aylar: ${dis.join(', ')}.`, { x: 0.6, y: 6.2, w: 12.1, h: 0.6, fontFace: 'Arial', fontSize: 9.5, color: DIM, valign: 'top' });
-    s.addText(`Hazırlanma: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.95, w: 4, h: 0.3, fontFace: 'Arial', fontSize: 9, color: DIM });
+    const s = asAcilis(S, { baslik: ad, alt: `Sicil ${sicil}${P && P.gorevi ? ', ' + P.gorevi : ''}${kidem ? ', kıdem ' + kidem : ''}, ${donemAd}${ic ? ', iç kullanım' : ''}`, sonuc, buyuk, etiket: gAy.map(asShort), puan: gAy.map(a => R[a].puan),
+      kirmizi: gAy.map(a => LOK[a] && LOK[a].n && R[a].puan < LOK[a].ortPuan), kirmiziNot: 'o ayın lokasyon ortalamasının altında', bulgu: b, not: dis.length ? `Değerlendirilmeyen aylar: ${dis.join(', ')}.` : '' });
+    if (foto) s.addImage({ data: foto, x: 11.55, y: 1.08, w: 1.15, h: 1.15, rounding: true, altText: ad });
   }
 
   // ---- 2. Puan gelişimi ----
   {
     const ust = gAy.filter(a => LOK[a] && LOK[a].n && R[a].puan >= LOK[a].ortPuan).length;
-    const sonuc = gAy.length >= 2 ? `Puan ${asLabelOf(ilk)} ${asFmt(R[ilk].puan, 0)} → ${asLabelOf(son)} ${asFmt(R[son].puan, 0)}; değerlendirilen ${gAy.length} ayın ${ust} tanesinde lokasyon ortalamasının üstünde.`
+    const sonuc = gAy.length >= 2 ? `Puan ${asLabelOf(ilk)} ${asFmt(R[ilk].puan, 0)} → ${asLabelOf(son)} ${asFmt(R[son].puan, 0)}; ${gAy.length} ayın ${ust}’${AloSunum.iyelikte(ust)} lokasyon ortalamasının üstünde`
       : son !== undefined ? `${asLabelOf(son)} puanı ${asFmt(R[son].puan, 0)}; lokasyon ortalaması ${asFmt(LOK[son].ortPuan)}.` : 'Veri yok.';
     const s = slide('Puan gelişimi', sonuc, 'OSMANİYE-PERFORMANS; VARDİYA (takım); PERSONEL KARNESİ (çağrı, iş günü).',
       `Takım ortalaması = kişinin o ay VARDİYA'da bağlı olduğu takımın ortalaması (takım ay ay değişebilir).${ic ? ' Sıra = o ayın değerlendirilen personeli içinde.' : ''}`);
     const ser = [{ name: 'Puan', labels: aylar.map(asShort), values: aylar.map(a => gecerli(a) ? R[a].puan : null) },
       { name: 'Takım ort.', labels: aylar.map(asShort), values: aylar.map(a => TAK[a] && TAK[a].n ? Number(TAK[a].ortPuan.toFixed(1)) : null) },
       { name: 'Lokasyon ort.', labels: aylar.map(asShort), values: aylar.map(a => LOK[a] && LOK[a].n ? Number(LOK[a].ortPuan.toFixed(1)) : null) }];
-    if (aylar.length >= 2) s.addChart('line', ser, { x: 0.5, y: 1.6, w: W - 1, h: 2.2, chartColors: [ACCENT, '9AA3B5', BAD === 'C0392B' ? '44546A' : '5B9CF6'], lineSize: 2, lineDataSymbolSize: 6, showLegend: true, legendPos: 'r', legendColor: TX, legendFontSize: 9,
+    if (aylar.length >= 2) asGrafik(s, 'line', ser, { x: 0.5, y: 1.6, w: W - 1, h: 2.2, chartColors: [BAD, AloSunum.BICIM.seri[2], AloSunum.BICIM.soluk], lineSize: 2, lineDataSymbolSize: 6, showLegend: true, legendPos: 'r', legendColor: TX, legendFontSize: 9,
       showValue: false, catAxisLabelColor: TX, valAxisLabelColor: DIM, valAxisLabelFontSize: 8, catAxisLabelFontSize: 9, valGridLine: { color: LINE, size: 0.5 }, displayBlanksAs: 'gap' });
     const ay = aylar.map(a => th(asShort(a)));
     const rows = [[th('Gösterge', { align: 'left' })].concat(ay)];
@@ -4678,7 +4393,7 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
     const vg = (a, k) => { const v = D.vardiya.get(a); const x = v && v.get(sicil); return v && v.size ? (x ? (x.sayac[k] || 0) : 0) : null; };
     rows.push([td('Rapor (gün)', { align: 'left', bold: true })].concat(aylar.map(a => td(vg(a, 'Rapor') === null ? '—' : vg(a, 'Rapor'), { color: vg(a, 'Rapor') > 0 ? BAD : TX }))));
     rows.push([td('Yıllık izin (gün)', { align: 'left', bold: true })].concat(aylar.map(a => td(vg(a, 'Yıllık İzin') === null ? '—' : vg(a, 'Yıllık İzin')))));
-    s.addTable(rows, Object.assign({ x: 0.5, y: aylar.length >= 2 ? 3.85 : 1.7, w: W - 1, colW: [2.4].concat(Array(aylar.length).fill((W - 3.4) / aylar.length)), rowH: 0.245, fontSize: aylar.length > 8 ? 7.5 : 8.5 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: aylar.length >= 2 ? 3.85 : 1.7, w: W - 1, colW: [2.4].concat(Array(aylar.length).fill((W - 3.4) / aylar.length)), rowH: 0.245, fontSize: aylar.length > 8 ? 7.5 : 8.5 }, tblBase));
   }
 
   // ---- 3. Son ayın puan dökümü ----
@@ -4702,7 +4417,7 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
         td(oi ? asDeger(D, p.col, oi, onc) : '—', { color: DIM }), td(fark === null || fark === 0 ? '—' : asSigned(fark, 0), { bold: true, color: fark > 0 ? OK : fark < 0 ? BAD : DIM })]);
     });
     rows.push([td('Performans puanı', { align: 'left', bold: true, color: ACCENT }), td(''), td(''), td(asFmt(r.puan, 0), { bold: true, color: ACCENT }), td(asFmt(max, 0)), td(''), td(o ? asFmt(o.puan, 0) : '—', { color: DIM }), td(o ? asSigned(r.puan - o.puan, 0) : '—', { bold: true, color: o && r.puan >= o.puan ? OK : BAD })]);
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.4, 1.5, 2.9, 0.9, 1.0, 0.9, 1.5, 1.23], rowH: 0.37, fontSize: 10 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.4, 1.5, 2.9, 0.9, 1.0, 0.9, 1.5, 1.23], rowH: 0.37, fontSize: 10 }, tblBase));
   }
 
   // ---- 4. Parametre gelişimi ----
@@ -4716,7 +4431,7 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
         .concat([td(asFmt(asSum(gAy.map(a => R[a].params[p.col] ? R[a].params[p.col].kayip : 0)), 0), { bold: true, color: ACCENT })]));
     });
     rows.push([td('Performans puanı', { align: 'left', bold: true, color: ACCENT })].concat(aylar.map(a => td(gecerli(a) ? asFmt(R[a].puan, 0) : '—', { bold: true, color: ACCENT }))).concat([td('')]));
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.6].concat(Array(aylar.length).fill((W - 1 - 2.6 - 0.9) / aylar.length)).concat([0.9]), rowH: 0.38, fontSize: aylar.length > 8 ? 8.5 : 10 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.6].concat(Array(aylar.length).fill((W - 1 - 2.6 - 0.9) / aylar.length)).concat([0.9]), rowH: 0.38, fontSize: aylar.length > 8 ? 8.5 : 10 }, tblBase));
   }
 
   // ---- 5. Güçlü yönler ve tekrarlayan sorunlar ----
@@ -4728,16 +4443,16 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
     const sonuc = (guclu.length ? `${gAy.length} ayın hepsinde tam puan: ${guclu.map(p => p.param).join(', ')}.` : 'Her ay tam puan alınan parametre yok.') + ' ' +
       (tekrar.length ? `${ic ? 'Tekrarlayan kayıp' : 'Tekrarlayan gelişim alanı'}: ${tekrar.map(x => `${x.p.param} (${x.n}/${gAy.length} ay)`).join(', ')}.` : 'Tekrarlayan kayıp yok.');
     const s = slide('Güçlü yönler ve tekrarlayan konular', sonuc, 'OSMANİYE-PERFORMANS; PUANLAMA ÖLÇEĞİ.', '"Tekrarlayan" = değerlendirilen ayların yarısından fazlasında (en az 2 ay) puan kaybı. Herkese 0 girilen parametreler güçlü yön sayılmaz.');
-    s.addText('Güçlü yönler (her ay tam puan)', { x: 0.5, y: 1.6, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 11, bold: true, color: OK });
+    asYazi(s, 'Güçlü yönler (her ay tam puan)', { x: 0.5, y: 1.6, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 11, bold: true, color: OK });
     const g = [[th('Parametre', { align: 'left' }), th('Son değer'), th('Tam puan ay')]];
     guclu.forEach(p => g.push([td(p.param, { align: 'left', bold: true }), td(asDeger(D, p.col, R[son].params[p.col], son)), td(`${gAy.length}/${gAy.length}`, { color: OK, bold: true })]));
-    if (guclu.length) s.addTable(g, Object.assign({ x: 0.5, y: 1.95, w: 5.9, colW: [2.6, 1.8, 1.5], rowH: 0.38 }, tblBase));
-    else s.addText('—', { x: 0.5, y: 2.0, w: 5, h: 0.3, fontFace: 'Arial', fontSize: 11, color: DIM });
-    s.addText(ic ? 'Tekrarlayan kayıplar' : 'Tekrarlayan gelişim alanları', { x: 6.9, y: 1.6, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 11, bold: true, color: BAD });
+    if (guclu.length) asTablo(s, g, Object.assign({ x: 0.5, y: 1.95, w: 5.9, colW: [2.6, 1.8, 1.5], rowH: 0.38 }, tblBase));
+    else asYazi(s, '—', { x: 0.5, y: 2.0, w: 5, h: 0.3, fontFace: 'Arial', fontSize: 11, color: DIM });
+    asYazi(s, ic ? 'Tekrarlayan kayıplar' : 'Tekrarlayan gelişim alanları', { x: 6.9, y: 1.6, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 11, bold: true, color: BAD });
     const k = [[th('Parametre', { align: 'left' }), th('Kayıp ay'), th('Son değer'), th('Kaybedilen puan')]];
     tekrar.forEach(x => k.push([td(x.p.param, { align: 'left', bold: true }), td(`${x.n}/${gAy.length}`, { color: BAD, bold: true }), td(asDeger(D, x.p.col, R[son].params[x.p.col], son)), td(asFmt(x.v, 0))]));
-    if (tekrar.length) s.addTable(k, Object.assign({ x: 6.9, y: 1.95, w: 5.93, colW: [2.2, 1.1, 1.4, 1.23], rowH: 0.38 }, tblBase));
-    else s.addText('—', { x: 6.9, y: 2.0, w: 5, h: 0.3, fontFace: 'Arial', fontSize: 11, color: DIM });
+    if (tekrar.length) asTablo(s, k, Object.assign({ x: 6.9, y: 1.95, w: 5.93, colW: [2.2, 1.1, 1.4, 1.23], rowH: 0.38 }, tblBase));
+    else asYazi(s, '—', { x: 6.9, y: 2.0, w: 5, h: 0.3, fontFace: 'Arial', fontSize: 11, color: DIM });
   }
 
   // ---- (İç kullanım) Rapor ve izin deseni ----
@@ -4753,17 +4468,17 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
       const s = slide('Rapor ve izin deseni', sonuc, 'VARDİYA ay sekmeleri (gün hücreleri); Alo 144 Genel Çağrı Raporu; İZİN HARİTASI AYARLARI.',
         `${asRaporTanim(D)} Yoğun gün = gelen çağrı o ayın günlük ortalamasının %${asFmt(D.izinAyar.esik, 0)} üstünde${D.izinAyar.offDahil ? ' (OFF günler ortalamaya 0 olarak dahil)' : ' (yalnız çağrı alınan günler)'}. Dashboard İzin Haritası ile aynı tanımlar. Desen bir eğilimdir, tek başına kanıt değildir.`);
       const gunRow = (t) => [td(t.ad, { align: 'left', bold: true })].concat(AS_GUN_SIRA.map(i => td(t.byDow[i] || '—', { color: TX }))).concat([td(t.gunler.length, { bold: true })]);
-      s.addText('Haftanın günlerine göre', { x: 0.5, y: 1.6, w: 6, h: 0.28, fontFace: 'Arial', fontSize: 10.5, bold: true, color: DIM });
-      s.addTable([[th('Tür', { align: 'left' })].concat(AS_GUN_SIRA.map(i => th(AS_GUN_KISA[i]))).concat([th('Toplam')]), gunRow(r), gunRow(y)], Object.assign({ x: 0.5, y: 1.9, w: 7.2, colW: [1.6].concat(Array(7).fill(0.68)).concat([0.84]), rowH: 0.36 }, tblBase));
+      asYazi(s, 'Haftanın günlerine göre', { x: 0.5, y: 1.6, w: 6, h: 0.28, fontFace: 'Arial', fontSize: 10.5, bold: true, color: DIM });
+      asTablo(s, [[th('Tür', { align: 'left' })].concat(AS_GUN_SIRA.map(i => th(AS_GUN_KISA[i]))).concat([th('Toplam')]), gunRow(r), gunRow(y)], Object.assign({ x: 0.5, y: 1.9, w: 7.2, colW: [1.6].concat(Array(7).fill(0.68)).concat([0.84]), rowH: 0.36 }, tblBase));
       const hRow = (t) => [td(t.ad, { align: 'left', bold: true })].concat(t.byWeek.map(c => td(c || '—', { color: TX })));
-      s.addText('Ayın haftalarına göre (1. hafta = 1–7. günler)', { x: 8.0, y: 1.6, w: 4.8, h: 0.28, fontFace: 'Arial', fontSize: 10.5, bold: true, color: DIM });
-      s.addTable([[th('Tür', { align: 'left' })].concat([1, 2, 3, 4, 5].map(i => th(`${i}.`))), hRow(r), hRow(y)], Object.assign({ x: 8.0, y: 1.9, w: 4.83, colW: [1.6].concat(Array(5).fill(0.646)), rowH: 0.36 }, tblBase));
-      s.addText('Yoğun çağrı günlerine denk gelenler', { x: 0.5, y: 3.2, w: 12, h: 0.28, fontFace: 'Arial', fontSize: 10.5, bold: true, color: DIM });
+      asYazi(s, 'Ayın haftalarına göre (1. hafta = 1–7. günler)', { x: 8.0, y: 1.6, w: 4.8, h: 0.28, fontFace: 'Arial', fontSize: 10.5, bold: true, color: DIM });
+      asTablo(s, [[th('Tür', { align: 'left' })].concat([1, 2, 3, 4, 5].map(i => th(`${i}.`))), hRow(r), hRow(y)], Object.assign({ x: 8.0, y: 1.9, w: 4.83, colW: [1.6].concat(Array(5).fill(0.646)), rowH: 0.36 }, tblBase));
+      asYazi(s, 'Yoğun çağrı günlerine denk gelenler', { x: 0.5, y: 3.2, w: 12, h: 0.28, fontFace: 'Arial', fontSize: 10.5, bold: true, color: DIM });
       const yg = [[th('Tür', { align: 'left' }), th('Denk gelen / toplam'), th('Tarihler', { align: 'left' })]];
       [r, y].forEach(t => yg.push([td(t.ad, { align: 'left', bold: true }), td(`${t.yogun.length} / ${t.gunler.length}`, { bold: true }), td(t.yogun.length ? t.yogun.slice(0, 24).map(asTarihKisa).join(', ') + (t.yogun.length > 24 ? ` … (+${t.yogun.length - 24})` : '') : '—', { align: 'left', fontSize: 8.5 })]));
-      s.addTable(yg, Object.assign({ x: 0.5, y: 3.5, w: W - 1, colW: [1.8, 1.8, 8.73], rowH: 0.5 }, tblBase));
+      asTablo(s, yg, Object.assign({ x: 0.5, y: 3.5, w: W - 1, colW: [1.8, 1.8, 8.73], rowH: 0.5 }, tblBase));
       const raB = r.analiz;
-      s.addText(`${raB ? `Rapor: ${raB.kisaN} kısa rapor (${raB.kisaGun} gün), ${raB.uzunN} uzun rapor (${raB.uzunGun} gün).` : ''}${raB && raB.bitisikOlaylar.length ? ` Tatile bitişik kısa raporlar: ${raB.bitisikOlaylar.slice(0, 14).map(asOlayMetin).join(', ')}${raB.bitisikOlaylar.length > 14 ? ' …' : ''}.` : ''}`, { x: 0.5, y: 5.2, w: W - 1, h: 0.5, fontFace: 'Arial', fontSize: 9, italic: true, color: raB && raB.kopru ? BAD : DIM, valign: 'top' });
+      asYazi(s, `${raB ? `Rapor: ${raB.kisaN} kısa rapor (${raB.kisaGun} gün), ${raB.uzunN} uzun rapor (${raB.uzunGun} gün).` : ''}${raB && raB.bitisikOlaylar.length ? ` Tatile bitişik kısa raporlar: ${raB.bitisikOlaylar.slice(0, 14).map(asOlayMetin).join(', ')}${raB.bitisikOlaylar.length > 14 ? ' …' : ''}.` : ''}`, { x: 0.5, y: 5.2, w: W - 1, h: 0.5, fontFace: 'Arial', fontSize: 9, italic: true, color: raB && raB.kopru ? BAD : DIM, valign: 'top' });
     }
   }
 
@@ -4777,7 +4492,7 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
       adim.forEach(x => rows.push([td(x.p.param, { align: 'left', bold: true }), td(x.deger, { bold: true }), td(x.birHedef, { align: 'left' }), td(`+${asFmt(x.birKazanc, 0)}`, { color: OK, bold: true }), td(x.tamHedef, { align: 'left' }), td(`+${asFmt(x.tamKazanc, 0)}`, { color: OK, bold: true })]));
       const toplam = asSum(adim.map(x => x.tamKazanc));
       rows.push([td('Hepsi tam puana çıkarsa', { align: 'left', bold: true, color: ACCENT }), td(''), td(''), td(''), td(`${asFmt(R[son].puan, 0)} → ${asFmt(R[son].puan + toplam, 0)}`, { align: 'left', bold: true, color: ACCENT }), td(`+${asFmt(toplam, 0)}`, { bold: true, color: ACCENT })]);
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.5, 1.6, 2.9, 1.0, 3.33, 1.0], rowH: 0.42, fontSize: 11 }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.5, 1.6, 2.9, 1.0, 3.33, 1.0], rowH: 0.42, fontSize: 11 }, tblBase));
     }
   }
 
@@ -4791,9 +4506,8 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
     const rows = [[th('Parametre', { align: 'left' }), th('Kişi değeri'), th('Kişi kaybı'), th('Takım ort. kayıp'), th('Lokasyon ort. kayıp'), th('Lokasyona fark')]];
     puanP.concat(kesP).forEach(p => { const i = r.params[p.col]; if (!i) return; const f = fark(p);
       rows.push([td(p.param, { align: 'left', bold: true }), td(asDeger(D, p.col, i, son)), td(asFmt(i.kayip, 0), { bold: i.kayip > 0, color: i.kayip > 0 ? BAD : TX }), td(tak && tak.n ? asFmt(tak.params[p.col].ortKayip, 2) : '—'), td(asFmt(lok.params[p.col].ortKayip, 2)), td(asSigned(f, 2), { bold: true, color: f > 0.005 ? BAD : f < -0.005 ? OK : TX })]); });
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.8, 1.9, 1.6, 2.0, 2.0, 2.03], rowH: 0.38, fontSize: 10.5 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.8, 1.9, 1.6, 2.0, 2.0, 2.03], rowH: 0.38, fontSize: 10.5 }, tblBase));
   }
-  return pres;
 }
 
 // ===== Analiz Sunumu (yeniden kuruldu 19.11.2026) =====
@@ -4805,12 +4519,6 @@ function asKisiSunumOlustur(D, sicil, A, M, mod, temaKey){
 const AS_CAGRI_SHEET_ID = "1O9g3ik4k_vAeYL34DbovvrZB5KME3unQCgHqTLn0AHY"; // Alo 144 Genel Çağrı Raporu
 const AS_OLCEK_TAB = "PUANLAMA ÖLÇEĞİ";
 const AS_IZIN_AYAR_TAB = "İZİN HARİTASI AYARLARI"; // ALO-144 Dashboard İzin Haritası ile ortak eşikler
-// Sunum temaları (yalnız görünüm; seçim ekranında seçilir).
-const AS_TEMALAR = {
-  beyaz: { ad: 'Sade beyaz', BG: 'FFFFFF', TX: '1F2937', TITLE: '1F3864', ACCENT: '1F5FAD', DIM: '6B7280', OK: '1E8E5A', BAD: 'C0392B', LINE: 'D5DBE5', CELL: 'FFFFFF', HEAD: '1F3864', FOOTLINE: '1F3864' },
-  bantli: { ad: 'Üst bantlı', BG: 'F4F6F9', TX: '1F2937', TITLE: '1F2937', ACCENT: 'B5651D', DIM: '6B7280', OK: '1E8E5A', BAD: 'C0392B', LINE: 'CBD2DC', CELL: 'FFFFFF', HEAD: '44546A', BAND: '1F3864' },
-};
-
 function asUp(s){ return String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toLocaleUpperCase('tr-TR'); }
 function asNum(v){
   if (v === null || v === undefined || v === '') return null;
@@ -4852,6 +4560,7 @@ function asOnd(col, d){ return anketMi(col) ? ANKET_ONDALIK : (d === undefined ?
 function asFmt(v, d){
   if (v === null || v === undefined || isNaN(v)) return '—';
   const dd = d === undefined ? 1 : d;
+  if (v == 0) v = 0;   // "-0" yazılmasın
   return Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: dd });
 }
 function asSigned(v, d){ if (v === null || v === undefined || isNaN(v)) return '—'; const r = Number(v.toFixed(d === undefined ? 1 : d)); return (r > 0 ? '+' : r < 0 ? '−' : '±') + asFmt(Math.abs(r), d); }
@@ -5362,22 +5071,22 @@ function asExplainChange(D, prev, cur){
 }
 
 // ---------- Sunum ----------
-async function generateAnalizPresentation(targetAbs, kapsam, temaKey, onProgress, startAbs, ekSlayt, paramCols, tleSlayt){
+async function generateAnalizPresentation(targetAbs, kapsam, onProgress, startAbs, ekSlayt, paramCols, tleSlayt){
   const donem = startAbs !== undefined && startAbs !== null && startAbs < targetAbs;
   if (donem && targetAbs - startAbs > 11) throw new Error('Dönem en fazla 12 ay olabilir.');
   const D = await asLoadAll(targetAbs, onProgress, donem ? startAbs : null);
   if (!D.perf.get(targetAbs)) throw new Error(`OSMANİYE-PERFORMANS tablosunda ${asKeyOf(targetAbs)} sekmesi yok.`);
   const v = D.vardiya.get(targetAbs);
   if (kapsam.tip === 'takim' && (!v || !v.size)) throw new Error(`VARDİYA tablosunda ${asKeyOf(targetAbs)} sekmesi yok ya da boş; takım bazlı sunum bu ay için hazırlanamaz.`);
-  const pres = asBuildPresentation(D, targetAbs, kapsam, temaKey, donem ? startAbs : null, !!ekSlayt, paramCols, !!tleSlayt);
+  const S = await AloSunum.ac({ baslik: 'Analiz Sunumu' });
+  asBuildPresentation(S, D, targetAbs, kapsam, donem ? startAbs : null, !!ekSlayt, paramCols, !!tleSlayt);
   const kapsamAd = kapsam.tip === 'lokasyon' ? 'Lokasyon' : kapsam.lider;
   const donemAd = donem ? `${asLabelOf(startAbs)} - ${asLabelOf(targetAbs)}` : asLabelOf(targetAbs);
-  await pres.writeFile({ fileName: `${paramCols && paramCols.length ? 'Parametre Analizi' : 'Analiz Sunumu'} - ${donemAd} - ${kapsamAd}.pptx` });
+  await S.indir(`${paramCols && paramCols.length ? 'Parametre Analizi' : 'Analiz Sunumu'} - ${donemAd} - ${kapsamAd}.pptx`);
 }
 
-function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSlayt){
-  const T = AS_TEMALAR[temaKey] || AS_TEMALAR.beyaz;
-  const BG = T.BG, TX = T.TX, ACCENT = T.ACCENT, DIM = T.DIM, OK = T.OK, BAD = T.BAD, LINE = T.LINE, CELL = T.CELL, HEAD = T.HEAD;
+function asBuildPresentation(SN, D, M, kapsam, A, ekSlayt, paramCols, tleSlayt){   // SN: AloSunum nesnesi
+  const { TX, ACCENT, DIM, OK, BAD, LINE } = asRenk(), tblBase = {};
   const P1 = M - 1, P2 = M - 2, Y1 = M - 12;
   const S = {};
   [M, P1, P2, Y1].concat([M - 3, M - 4, M - 5]).forEach(a => { S[a] = asMonthStats(D, a, kapsam); });
@@ -5389,28 +5098,8 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
   const kesintiParams = D.olcek.params.filter(p => p.tur === 'KESİNTİ');
   const ekParams = D.olcek.params.filter(p => p.tur === 'EK PUAN');
 
-  const pres = new PptxGenJS();
-  pres.layout = 'LAYOUT_WIDE';
-  pres.author = 'ZAFER ÇOLAK'; pres.company = 'ALO 144 Osmaniye'; pres.title = 'Analiz Sunumu';
-  const W = 13.33;
-  const th = (t, o) => ({ text: t, options: Object.assign({ bold: true, color: 'FFFFFF', fill: { color: HEAD }, align: 'center', valign: 'middle' }, o || {}) });
-  const td = (t, o) => ({ text: String(t), options: Object.assign({ color: TX, align: 'center', valign: 'middle' }, o || {}) });
-  const tblBase = { border: { type: 'solid', color: LINE, pt: 0.5 }, fill: { color: CELL }, fontFace: 'Arial', fontSize: 10.5, color: TX };
-
-  let sayfaNo = 0;
-  function slide(baslik, sonuc, kaynak, hesap){
-    const s = pres.addSlide();
-    s.background = { color: BG };
-    sayfaNo++;
-    if (T.BAND) s.addShape('rect', { x: 0, y: 0, w: W, h: 0.55, fill: { color: T.BAND }, line: { type: 'none' } });
-    if (T.FOOTLINE) s.addShape('rect', { x: 0.5, y: 6.55, w: W - 1, h: 0.012, fill: { color: T.FOOTLINE }, line: { type: 'none' } });
-    s.addText(baslik.toLocaleUpperCase('tr-TR'), { x: 0.5, y: 0.13, w: 9.5, h: 0.3, fontFace: 'Arial', fontSize: 11, bold: true, color: T.BAND ? 'FFFFFF' : ACCENT, charSpacing: 1 });
-    s.addText(`${kapsamAd} · ${A !== undefined && A !== null && A < M ? asShort(A) + ' – ' + asShort(M) : asLabelOf(M)}`, { x: 9.3, y: 0.13, w: 3.55, h: 0.3, fontFace: 'Arial', fontSize: 10, color: T.BAND ? 'D6DEEA' : DIM, align: 'right' });
-    s.addText(sonuc, { x: 0.5, y: 0.68, w: W - 1, h: 0.95, fontFace: 'Georgia', fontSize: 19, bold: true, color: T.TITLE || TX, valign: 'top', fit: 'shrink' });
-    // 20.11.2026: slaytlarda kaynak/hesap altbilgisi yok (Zafer'in isteği; yönetici sunumu sade olsun). kaynak/hesap parametreleri kullanılmıyor.
-    s.addText(String(sayfaNo), { x: W - 0.8, y: 7.0, w: 0.4, h: 0.3, fontFace: 'Arial', fontSize: 9, color: DIM, align: 'right' });
-    return s;
-  }
+  const W = 13.33, donemYazi = A !== undefined && A !== null && A < M ? `${asLabelOf(A)} – ${asLabelOf(M)}` : asLabelOf(M);
+  const slide = (baslik, sonuc) => { const s = SN.sayfa(baslik, `ALO 144 Osmaniye, ${kapsamAd}, ${donemYazi}`, 144); SN.uzunSonuc(s, sonuc); return s; };
   const kapsamTanim = kapsam.tip === 'lokasyon'
     ? 'Her ayın personeli, o ayın VARDİYA sekmesinde Sicil\'i olanlardır.'
     : `Her ayın personeli, o ayın VARDİYA sekmesinde "Takım" sütunu ${kapsam.lider} olanlardır (kişinin bugünkü lideri değil).`;
@@ -5436,7 +5125,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       const rows = [[th('Takım lideri', { align: 'left' }), th('Gelen'), th('Gelen ort.\npuan farkı'), th('Giden'), th('Giden ort.\npuan farkı'), th('Kalan'), th('Kalan ort.\npuan farkı'), th('Gelenler −\ndeğişmeyenler')]];
       satir.forEach(x => rows.push([td(x.t.L, { align: 'left', bold: true }), nTd(x.ge), fTd(x.ge, gP), nTd(x.gi), fTd(x.gi, gP), nTd(x.ka), fTd(x.ka, gP), td(x.net === null ? '—' : asSigned(x.net, 2), { bold: true, color: fRenk(x.net, gP) })]));
       rows.push([td('Lideri değişmeyenler (lokasyon)', { align: 'left', bold: true, color: ACCENT }), td(''), td(''), td(''), td(''), td(String(sab.n)), fTd(sab, gP, { color: ACCENT }), td('')]);
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.78, 0.9, 1.45, 0.9, 1.45, 0.9, 1.45, 1.5], rowH: Math.min(0.4, 4.7 / rows.length), fontSize: 10 }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.78, 0.9, 1.45, 0.9, 1.45, 0.9, 1.45, 1.5], rowH: Math.min(0.4, 4.7 / rows.length), fontSize: 10 }, tblBase));
     } else {
       const L = kapsam.lider;
       const t = T.takimlar.find(x => x.L === L) || { gelen: [], giden: [], kalan: [], gelenTum: 0, gidenTum: 0 };
@@ -5451,7 +5140,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       const sonuc = `${asLabelOf(A0)} → ${asLabelOf(B0)}: ${L} takımına ${t.gelenTum} kişi geldi, ${t.gidenTum} kişi ayrıldı.` +
         (t.gelen.length ? ` Gelenler, lideri değişmeyenlere göre ${iyi.length ? iyi.join(', ') + ' göstergelerinde daha iyi' : 'hiçbir parametrede daha iyi değil'}${kotu.length ? '; ' + kotu.join(', ') + ' göstergelerinde daha kötü.' : '.'}` : '');
       const s = slide('Takım lideri etkisi', sonuc, kaynak, hesap + ' Hücre = kişi başı ortalama fark.');
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.33, 1.8, 1.8, 1.8, 1.8, 1.8], rowH: Math.min(0.38, 4.7 / rows.length), fontSize: 10 }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.33, 1.8, 1.8, 1.8, 1.8, 1.8], rowH: Math.min(0.38, 4.7 / rows.length), fontSize: 10 }, tblBase));
     }
     if (!ilgili.length) return;
     const liste = ilgili.slice().sort((a, b) => (b.gecerli - a.gecerli) || ((a.gecerli ? a.d.__PUAN.fark : 0) - (b.gecerli ? b.d.__PUAN.fark : 0)) || a.ad.localeCompare(b.ad, 'tr'));
@@ -5464,10 +5153,10 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         if (!k.gecerli){ rows.push([td(k.sicil), td(k.ad, { align: 'left' }), td(`${k.tA} → ${k.tB}`, { align: 'left', fontSize: 8.5 }), td('—'), td('—'), td('Karşılaştırılamadı: ' + k.neden, { align: 'left', fontSize: 8.5, color: DIM })]); return; }
         const p = k.d.__PUAN;
         const neden = T.G.filter(g => g.key !== '__PUAN' && k.d[g.key] && k.d[g.key].pFark).sort((a, b) => Math.abs(k.d[b.key].pFark) - Math.abs(k.d[a.key].pFark)).slice(0, 3)
-          .map(g => `${g.label} ${tleDegerMetni(D, g, k.d[g.key].a, A0)} → ${tleDegerMetni(D, g, k.d[g.key].b, B0)} (${asSigned(k.d[g.key].pFark, 0)})`).join('\n');
+          .map(g => `${g.label} ${tleDegerMetni(D, g, k.d[g.key].a, A0)} → ${tleDegerMetni(D, g, k.d[g.key].b, B0)} (${asSigned(k.d[g.key].pFark, 0)})`).join(' · ');
         rows.push([td(k.sicil), td(k.ad, { align: 'left' }), td(`${k.tA} → ${k.tB}`, { align: 'left', fontSize: 8.5 }), td(`${asFmt(p.a, 0)} → ${asFmt(p.b, 0)}`), td(asSigned(p.fark, 0), { bold: true, color: p.fark > 0 ? OK : p.fark < 0 ? BAD : TX }), td(neden || 'Puanı değiştiren gösterge yok', { align: 'left', fontSize: 8.5 })]);
       });
-      s2.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.75, 2.0, 2.9, 1.05, 0.65, 4.98], rowH: 0.44, fontSize: 9 }, tblBase));
+      asTablo(s2, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.75, 2.0, 2.9, 1.05, 0.65, 4.98], rowH: 0.44, fontSize: 9 }, tblBase));
     }
   }
   const gecerliTanim = 'Ortalamalara yalnız puanı ölçekle birebir doğrulanan personel girer; değerlendirme dışı (doğum izni, eğitim vb.) ve tutmayan kayıtlar ayrıca sayılır.';
@@ -5491,11 +5180,6 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
 
     // ---- Kapak ----
     {
-      const s = pres.addSlide(); s.background = { color: BG }; sayfaNo++;
-      if (T.BAND) s.addShape('rect', { x: 0, y: 0, w: W, h: 0.3, fill: { color: T.BAND }, line: { type: 'none' } });
-      if (T.FOOTLINE) s.addShape('rect', { x: 0.6, y: 1.65, w: 1.2, h: 0.06, fill: { color: T.FOOTLINE }, line: { type: 'none' } });
-      s.addText('ALO 144 OSMANİYE · PARAMETRE ANALİZİ', { x: 0.6, y: 0.5, w: 11, h: 0.35, fontFace: 'Arial', fontSize: 12, bold: true, color: ACCENT, charSpacing: 2 });
-      s.addText(`${donem ? `${asLabelOf(A)} – ${asLabelOf(M)}` : asLabelOf(M)} — ${kapsamAd}`, { x: 0.6, y: 0.9, w: 12.2, h: 0.7, fontFace: 'Georgia', fontSize: 28, bold: true, color: T.TITLE || TX, fit: 'shrink' });
       const enCok = cur && cur.n ? secili.map(p => ({ p, v: cur.params[p.col].ortKayip })).sort((a, b) => b.v - a.v)[0] : null;
       const artan = cur && kiy && kiy.n ? secili.map(p => ({ p, d: cur.params[p.col].ortKayip - kiy.params[p.col].ortKayip })).sort((a, b) => b.d - a.d)[0] : null;
       let sonuc = 'Seçilen kapsam ve ay için değerlendirilebilir personel yok.';
@@ -5503,7 +5187,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         sonuc = `Seçilen parametreler içinde kişi başı en çok puan ${enCok.p.param} parametresinden gidiyor (${asFmt(enCok.v, 2)}).`;
         if (artan && artan.d > 0.05) sonuc += ` ${kiyAd === 'önceki ay' ? 'Önceki aya' : 'Dönem başına'} göre en çok artan: ${artan.p.param} (${asSigned(artan.d, 2)}).`;
       }
-      s.addText(sonuc, { x: 0.6, y: 1.9, w: 12.1, h: 0.7, fontFace: 'Arial', fontSize: 15, color: TX, valign: 'top' });
+      const s = slide('Parametre analizi', sonuc);
       const rows = [[th('Parametre', { align: 'left' }), th(`Ort. değer\n${K !== undefined ? asShort(K) : '—'}`), th(`Ort. değer\n${asShort(M)}`), th(`Kişi başı ${'kayıp'}\n${K !== undefined ? asShort(K) : '—'}`), th(`Kişi başı kayıp\n${asShort(M)}`), th(`Kaybı olan kişi\n${asShort(M)}`), th('Değişim (kayıp)')]];
       secili.forEach(p => {
         const u = asUnit(D, p.col, M);
@@ -5511,9 +5195,8 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         const d = a && b ? b.ortKayip - a.ortKayip : null;
         rows.push([td(p.param, { align: 'left', bold: true }), td(a ? asFmt(a.ortDeger, asOnd(p.col)) + u : '—'), td(b ? asFmt(b.ortDeger, asOnd(p.col)) + u : '—', { bold: true }), td(a ? asFmt(a.ortKayip, 2) : '—'), td(b ? asFmt(b.ortKayip, 2) : '—', { bold: true, color: ACCENT }), td(b ? `${b.kayipKisi} / ${cur.n}` : '—'), td(asSigned(d, 2), { bold: true, color: d === null ? TX : d > 0.005 ? BAD : d < -0.005 ? OK : TX })]);
       });
-      s.addTable(rows, Object.assign({ x: 0.6, y: 2.7, w: 12.1, colW: [2.9, 1.5, 1.5, 1.55, 1.55, 1.6, 1.5], rowH: Math.min(0.42, 3.85 / rows.length), fontSize: rows.length > 10 ? 10 : 11 }, tblBase));
-      if (cur && cur.n) s.addText(`${cur.n} personel değerlendirildi (${asLabelOf(M)}).`, { x: 0.6, y: 6.62, w: 8, h: 0.3, fontFace: 'Arial', fontSize: 9.5, color: DIM });
-      s.addText(`Hazırlanma: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.95, w: 4, h: 0.3, fontFace: 'Arial', fontSize: 9, color: DIM });
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.03, 1.5, 1.5, 1.55, 1.55, 1.65, 1.55], rowH: 0.42, fontSize: 11 }, tblBase));
+      if (cur && cur.n) SN.yaz(s, `${asLabelOf(M)} ayında ${cur.n} personel değerlendirildi.`, SN.X, 6.95, 8, 0.25, { fontSize: 11, color: DIM });
     }
 
     secili.forEach(p => {
@@ -5544,7 +5227,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         rows.push([td(`Kişi başı ${etiket(p)}`, { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? asFmt(PS[a].params[p.col].ortKayip, 2) : '—', { bold: true, color: ACCENT }))));
         rows.push([td(`${etiket(p) === 'kesinti' ? 'Kesinti alan' : 'Kaybı olan'} kişi`, { align: 'left', bold: true })].concat(aylar.map(a => td(PS[a] && PS[a].n ? `${PS[a].params[p.col].kayipKisi} / ${PS[a].n}` : '—'))));
         puanlar.forEach(pu => rows.push([td(basamakAd(pu), { align: 'left', fontSize: 9 })].concat(aylar.map(a => td(PS[a] && PS[a].n ? say(a, pu) : '—')))));
-        s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.2].concat(ayKol(3.2)), rowH: Math.min(0.4, 4.75 / rows.length), fontSize: nAy > 9 ? 9 : 10.5 }, tblBase));
+        asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.2].concat(ayKol(3.2)), rowH: Math.min(0.4, 4.75 / rows.length), fontSize: nAy > 9 ? 9 : 10.5 }, tblBase));
       }
 
       // ---- Dağılım ----
@@ -5560,8 +5243,8 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         const labels = puanlar.map(basamakAd);
         const ser = [{ name: asLabelOf(M), labels, values: puanlar.map(pu => say(M, pu)) }];
         if (kiy && kiy.n) ser.unshift({ name: asLabelOf(K), labels, values: puanlar.map(pu => say(K, pu)) });
-        s.addChart('bar', ser, {
-          x: 0.5, y: 1.65, w: 7.6, h: 4.7, barDir: 'col', barGrouping: 'clustered', chartColors: ser.length > 1 ? ['A0AEC0', ACCENT] : [ACCENT],
+        asGrafik(s, 'bar', ser, {
+          x: 0.5, y: 1.65, w: 7.6, h: 4.7, barDir: 'col', barGrouping: 'clustered', chartColors: ser.length > 1 ? [AloSunum.BICIM.gecen, ACCENT] : [ACCENT],
           showValue: true, dataLabelColor: TX, dataLabelFontSize: 9, catAxisLabelColor: TX, catAxisLabelFontSize: 8.5, valAxisLabelColor: DIM, valAxisLabelFontSize: 8,
           valGridLine: { color: LINE, size: 0.5 }, showLegend: true, legendPos: 'b', legendColor: TX, legendFontSize: 9,
         });
@@ -5569,7 +5252,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         puanlar.forEach(pu => rows.push([td(basamakAd(pu), { align: 'left', fontSize: 9 })].concat(kiy && kiy.n ? [td(say(K, pu))] : []).concat([td(say(M, pu), { bold: true })])));
         const olc = infos(M).filter(x => x.i.olculmedi).length;
         if (olc) rows.push([td('Ölçülmedi (metin)', { align: 'left', fontSize: 9, color: DIM })].concat(kiy && kiy.n ? [td(infos(K).filter(x => x.i.olculmedi).length, { color: DIM })] : []).concat([td(olc, { color: DIM })]));
-        s.addTable(rows, Object.assign({ x: 8.35, y: 1.65, w: 4.48, colW: kiy && kiy.n ? [2.68, 0.9, 0.9] : [3.58, 0.9], rowH: Math.min(0.38, 4.6 / rows.length), fontSize: 10 }, tblBase));
+        asTablo(s, rows, Object.assign({ x: 8.35, y: 1.65, w: 4.48, colW: kiy && kiy.n ? [2.68, 0.9, 0.9] : [3.58, 0.9], rowH: Math.min(0.38, 4.6 / rows.length), fontSize: 10 }, tblBase));
       }
 
       // ---- Takım ----
@@ -5586,7 +5269,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
           const rows = [[th('Takım lideri', { align: 'left' })].concat(aylar.map(a => th(asShort(a))))];
           ll.forEach(l => rows.push([td(l, { align: 'left', bold: true })].concat(aylar.map(a => { const x = val(l, a); return td(x === null ? '—' : asFmt(x, 2)); }))));
           rows.push([td('Lokasyon', { align: 'left', bold: true, color: ACCENT })].concat(aylar.map(a => td(PS[a] && PS[a].n ? asFmt(PS[a].params[p.col].ortKayip, 2) : '—', { bold: true, color: ACCENT }))));
-          s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.0].concat(ayKol(3.0)), rowH: Math.min(0.42, 4.7 / rows.length), fontSize: nAy > 9 ? 9 : 10.5 }, tblBase));
+          asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.0].concat(ayKol(3.0)), rowH: Math.min(0.42, 4.7 / rows.length), fontSize: nAy > 9 ? 9 : 10.5 }, tblBase));
         } else {
           const teams = liderler.map(l => ({ l, st: asMonthStats(D, M, { tip: 'takim', lider: l }) })).filter(t => t.st && t.st.n).sort((a, b) => b.st.params[p.col].ortKayip - a.st.params[p.col].ortKayip);
           const sonuc = teams.length ? `Kişi başı ${p.param} ${etiket(p) === 'kesinti' ? 'kesintisi' : 'kaybı'} en yüksek ${teams[0].l} takımında (${asFmt(teams[0].st.params[p.col].ortKayip, 2)}), en düşük ${teams[teams.length - 1].l} takımında (${asFmt(teams[teams.length - 1].st.params[p.col].ortKayip, 2)}).` : 'Takım verisi yok.';
@@ -5595,7 +5278,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
           teams.forEach(t => { const x = t.st.params[p.col]; rows.push([td(t.l, { align: 'left', bold: true }), td(t.st.n), td(asFmt(x.ortDeger, asOnd(p.col)) + u), td(asFmt(x.ortKayip, 2), { bold: true, color: x.ortKayip > cur.params[p.col].ortKayip + 0.005 ? BAD : TX }), td(x.kayipKisi), td(`%${asFmt(x.kayipKisi / t.st.n * 100, 0)}`)]); });
           const x = cur.params[p.col];
           rows.push([td('Lokasyon', { align: 'left', bold: true, color: ACCENT }), td(cur.n), td(asFmt(x.ortDeger, asOnd(p.col)) + u, { color: ACCENT }), td(asFmt(x.ortKayip, 2), { bold: true, color: ACCENT }), td(x.kayipKisi, { color: ACCENT }), td(`%${asFmt(x.kayipKisi / cur.n * 100, 0)}`, { color: ACCENT })]);
-          s.addTable(rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [3.6, 1.2, 2.0, 2.0, 1.9, 1.63], rowH: 0.45, fontSize: 11 }, tblBase));
+          asTablo(s, rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [3.6, 1.2, 2.0, 2.0, 1.9, 1.63], rowH: 0.45, fontSize: 11 }, tblBase));
         }
       } else {
         const fark = a => PS[a] && PS[a].n && PL[a] && PL[a].n ? PS[a].params[p.col].ortKayip - PL[a].params[p.col].ortKayip : null;
@@ -5609,7 +5292,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         rows.push([td(`Lokasyon kişi başı ${etiket(p)}`, { align: 'left', bold: true })].concat(aylar.map(a => td(PL[a] && PL[a].n ? asFmt(PL[a].params[p.col].ortKayip, 2) : '—'))));
         rows.push([td('Fark', { align: 'left', bold: true })].concat(aylar.map(a => { const f = fark(a); return td(asSigned(f, 2), { bold: true, color: f === null ? TX : f > 0.005 ? BAD : f < -0.005 ? OK : TX }); })));
         rows.push([td('Takımda değerlendirilen kişi', { align: 'left' })].concat(aylar.map(a => td(PS[a] ? PS[a].n : '—'))));
-        s.addTable(rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [3.2].concat(ayKol(3.2)), rowH: 0.45, fontSize: nAy > 9 ? 9 : 11 }, tblBase));
+        asTablo(s, rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [3.2].concat(ayKol(3.2)), rowH: 0.45, fontSize: nAy > 9 ? 9 : 11 }, tblBase));
       }
 
       // ---- Kişiler ----
@@ -5630,13 +5313,13 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
           `Sıra: bu ayki ${etiket(p)}, sonra kötüleşme. Değişim = puan farkı (kıyas: ${kiyAd}). "yeni" = kıyas ayında değerlendirilmedi.` + (liste.length > PER ? (ekSlayt ? ` Tam liste (${liste.length} kişi) ek slaytlarda.` : ` İlk ${PER} kişi gösteriliyor; tam liste için "Ek slaytları ekle".`) : ''));
         if (liste.length){
           const rows = [hdr].concat(liste.slice(0, PER).map(satir));
-          s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [1.0, 3.3, 1.7, 1.5, 1.7, 1.5, 1.63], rowH: 0.34, fontSize: 10 }, tblBase));
+          asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [1.0, 3.3, 1.7, 1.5, 1.7, 1.5, 1.63], rowH: 0.34, fontSize: 10 }, tblBase));
         }
         if (liste.length > PER) ekP.push(() => {
           const rest = liste.slice(PER), PG = 14, pages = Math.ceil(rest.length / PG);
           for (let pg = 0; pg < pages; pg++){
             const s2 = slide(`Ek — ${p.param} kişiler (${pg + 2}/${pages + 1})`, `${p.param} parametresinden ${asEk(M, 'bulunma')} puan kaybeden ${liste.length} kişinin devamı.`, kaynak, '');
-            s2.addTable([hdr].concat(rest.slice(pg * PG, (pg + 1) * PG).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [1.0, 3.3, 1.7, 1.5, 1.7, 1.5, 1.63], rowH: 0.32, fontSize: 10 }, tblBase));
+            asTablo(s2, [hdr].concat(rest.slice(pg * PG, (pg + 1) * PG).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [1.0, 3.3, 1.7, 1.5, 1.7, 1.5, 1.63], rowH: 0.32, fontSize: 10 }, tblBase));
           }
         });
       }
@@ -5666,12 +5349,12 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         const hdr = [th('Sicil'), th('Ad Soyad', { align: 'left' }), th('Kayıp ay')].concat(gos.map(a => th(asShort(a)))).concat([th('Toplam')]);
         const kolW = [0.9, 2.8, 1.0].concat(Array(gos.length).fill((W - 1 - 0.9 - 2.8 - 1.0 - 1.0) / gos.length)).concat([1.0]);
         const satir = k => [td(k.sicil), td(k.ad, { align: 'left' }), td(`${k.n}/${k.deg}`, { bold: true, color: BAD })].concat(gos.map(a => { const i = aylar.indexOf(a); const r = k.recs[i]; return r ? td(asDeger(D, p.col, r.params[p.col], a), { color: k.kay[i] > 0 ? BAD : TX }) : td('—', { color: DIM }); })).concat([td(asFmt(k.top, 0), { bold: true, color: ACCENT })]);
-        if (kayit.length) s.addTable([hdr].concat(kayit.slice(0, PER).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: kolW, rowH: 0.34, fontSize: 9.5 }, tblBase));
+        if (kayit.length) asTablo(s, [hdr].concat(kayit.slice(0, PER).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: kolW, rowH: 0.34, fontSize: 9.5 }, tblBase));
         if (kayit.length > PER) ekP.push(() => {
           const rest = kayit.slice(PER), PG = 14, pages = Math.ceil(rest.length / PG);
           for (let pg = 0; pg < pages; pg++){
             const s2 = slide(`Ek — ${p.param} süreklilik (${pg + 2}/${pages + 1})`, `${p.param} parametresinden sürekli kaybeden ${kayit.length} kişinin devamı.`, kaynak, '');
-            s2.addTable([hdr].concat(rest.slice(pg * PG, (pg + 1) * PG).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: kolW, rowH: 0.32, fontSize: 9.5 }, tblBase));
+            asTablo(s2, [hdr].concat(rest.slice(pg * PG, (pg + 1) * PG).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: kolW, rowH: 0.32, fontSize: 9.5 }, tblBase));
           }
         });
       }
@@ -5685,12 +5368,12 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         const satir = x => [td(x.sicil), td(x.ad, { align: 'left' }), td(x.rapor, { bold: true }), td(x.kisa), td(x.bitisik), td(x.oneGun || '—', { align: 'left' }), td(x.uzun, { color: DIM }), td(x.yogun)];
         const s = slide(`${p.param} — kısa rapor deseni`, sonuc, 'VARDİYA ay sekmeleri; Alo 144 Genel Çağrı Raporu; İZİN HARİTASI AYARLARI.',
           `${asRaporTanim(D)} Yoğun gün = gelen çağrı, o ayın çağrı alınan günlerinin ortalamasının %${asFmt(D.izinAyar.esik, 0)} üstünde. Dashboard İzin Haritası ile aynı tanımlar. Desen bir eğilimdir, tek başına kanıt değildir.` + (liste.length > PER ? (ekSlayt ? ' Tam liste ek slaytlarda.' : ` İlk ${PER} kişi.`) : ''));
-        if (liste.length) s.addTable([hdr].concat(liste.slice(0, PER).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: kolW, rowH: 0.34, fontSize: 9.5 }, tblBase));
+        if (liste.length) asTablo(s, [hdr].concat(liste.slice(0, PER).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: kolW, rowH: 0.34, fontSize: 9.5 }, tblBase));
         if (liste.length > PER) ekP.push(() => {
           const rest = liste.slice(PER), PG = 14, pages = Math.ceil(rest.length / PG);
           for (let pg = 0; pg < pages; pg++){
             const s2 = slide(`Ek — ${p.param} kısa rapor deseni (${pg + 2}/${pages + 1})`, `Raporu olan ${liste.length} kişinin devamı.`, 'VARDİYA; İZİN HARİTASI AYARLARI.', '');
-            s2.addTable([hdr].concat(rest.slice(pg * PG, (pg + 1) * PG).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: kolW, rowH: 0.32, fontSize: 9.5 }, tblBase));
+            asTablo(s2, [hdr].concat(rest.slice(pg * PG, (pg + 1) * PG).map(satir)), Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: kolW, rowH: 0.32, fontSize: 9.5 }, tblBase));
           }
         });
       }
@@ -5705,10 +5388,10 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         const dg = aylar.filter((a, i) => i > 0 && asBandText(D.olcek, p.col, a) !== asBandText(D.olcek, p.col, aylar[i - 1]));
         rows.push([td(p.param, { align: 'left', bold: true }), td((b[0] && b[0].aciklama) || '', { align: 'left', fontSize: 9 }), td(asBandText(D.olcek, p.col, M), { align: 'left', fontSize: 9 }), td(dg.length ? dg.map(a => `${asLabelOf(a)}: önceki ${asBandText(D.olcek, p.col, a - 1)}`).join('\n') : '—', { align: 'left', fontSize: 8.5, color: dg.length ? BAD : DIM })]);
       });
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.2, 3.2, 4.3, 2.63], rowH: 0.45, fontSize: 9.5 }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.2, 3.2, 4.3, 2.63], rowH: 0.45, fontSize: 9.5 }, tblBase));
     });
     if (ekSlayt) ekP.forEach(f => f());
-    return pres;
+    return;
   }
 
   // ================= DÖNEM MODU (başlangıç–bitiş ayı) =================
@@ -5726,38 +5409,23 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
     const ayBaslik = aylar.map(a => th(asShort(a)));
     const ekD = [];
 
-    // ---- 1. Kapak ----
+    // ---- 1. Açılış ----
     {
-      const s = pres.addSlide(); s.background = { color: BG }; sayfaNo++;
-      if (T.BAND) s.addShape('rect', { x: 0, y: 0, w: W, h: 0.3, fill: { color: T.BAND }, line: { type: 'none' } });
-      if (T.FOOTLINE) s.addShape('rect', { x: 0.6, y: 1.65, w: 1.2, h: 0.06, fill: { color: T.FOOTLINE }, line: { type: 'none' } });
-      s.addText('ALO 144 OSMANİYE · PERSONEL PERFORMANS ANALİZİ · DÖNEM', { x: 0.6, y: 0.5, w: 11, h: 0.35, fontFace: 'Arial', fontSize: 12, bold: true, color: ACCENT, charSpacing: 2 });
-      s.addText(`${donemAd} — ${kapsamAd}`, { x: 0.6, y: 0.9, w: 12.2, h: 0.7, fontFace: 'Georgia', fontSize: 28, bold: true, color: T.TITLE || TX, fit: 'shrink' });
-      const b = [];
+      const b = [], buyuk = []; let sonuc = 'Dönemde kıyaslama için en az iki ay veri gerekiyor.';
       if (var_.length >= 2){
         const d = DS[son].ortPuan - DS[ilk].ortPuan;
-        b.push(`Ortalama puan ${asLabelOf(ilk)}: ${asFmt(DS[ilk].ortPuan)} → ${asLabelOf(son)}: ${asFmt(DS[son].ortPuan)} (${asSigned(d)} puan). Dönem ortalaması ${asFmt(dOrt)}.`);
         const enY = var_.reduce((x, a) => DS[a].ortPuan > DS[x].ortPuan ? a : x, var_[0]);
         const enD = var_.reduce((x, a) => DS[a].ortPuan < DS[x].ortPuan ? a : x, var_[0]);
-        b.push(`En yüksek ay ${asLabelOf(enY)} (${asFmt(DS[enY].ortPuan)}), en düşük ay ${asLabelOf(enD)} (${asFmt(DS[enD].ortPuan)}).`);
-        const art = puanParams.concat(kesintiParams).map(p => ({ p, d: DS[son].params[p.col].ortKayip - DS[ilk].params[p.col].ortKayip })).sort((x, y) => y.d - x.d)[0];
-        if (art && art.d > 0.05) b.push(`Dönem başına göre kişi başı kaybı en çok artan parametre ${art.p.param} (${asSigned(art.d, 2)} puan).`);
-      } else b.push('Dönemde kıyaslama için en az iki ay veri gerekiyor.');
-      s.addText(b.map(t => ({ text: t, options: { bullet: { code: '25A0' }, paraSpaceAfter: 10 } })), { x: 0.6, y: 1.9, w: 6.6, h: 3.6, fontFace: 'Arial', fontSize: 15, color: TX, valign: 'top' });
-      if (var_.length >= 2){
-        s.addChart('line', [{ name: 'Ortalama performans puanı', labels: var_.map(asShort), values: var_.map(a => Number(DS[a].ortPuan.toFixed(1))) }], {
-          x: 7.5, y: 1.8, w: 5.3, h: 3.7, chartColors: [ACCENT], lineSize: 2.5, lineDataSymbolSize: 7,
-          showValue: true, dataLabelColor: TX, dataLabelFontSize: 9, dataLabelPosition: 't', dataLabelFormatCode: '0.0',
-          catAxisLabelColor: TX, valAxisLabelColor: DIM, valAxisLabelFontSize: 9, catAxisLabelFontSize: 9,
-          valGridLine: { color: LINE, size: 0.5 }, catGridLine: { style: 'none' }, showLegend: false,
-          valAxisMinVal: Math.max(0, Math.floor((Math.min(...var_.map(a => DS[a].ortPuan)) - 5) / 10) * 10),
-          showTitle: true, title: 'Ortalama performans puanı (ay ay)', titleColor: TX, titleFontSize: 11,
-        });
+        sonuc = `Ortalama puan ${asLabelOf(ilk)} ${asFmt(DS[ilk].ortPuan)}, ${asLabelOf(son)} ${asFmt(DS[son].ortPuan)} (${asSigned(d)} puan)`;
+        buyuk.push([asFmt(dOrt), 'Dönem ortalaması'], [asFmt(DS[son].ortPuan), asLabelOf(son)], [asFmt(DS[enY].ortPuan), `En yüksek: ${asLabelOf(enY)}`], [asFmt(DS[enD].ortPuan), `En düşük: ${asLabelOf(enD)}`, BAD], [asFmt(DS[son].n, 0), `Değerlendirilen personel, ${asLabelOf(son)}`]);
+        const kp = puanParams.concat(kesintiParams).map(p => ({ p, v: asAvg(var_.map(a => DS[a].params[p.col].ortKayip)), d: DS[son].params[p.col].ortKayip - DS[ilk].params[p.col].ortKayip }));
+        const enCok = kp.slice().sort((x, y) => y.v - x.v)[0], art = kp.slice().sort((x, y) => y.d - x.d)[0], az = kp.slice().sort((x, y) => x.d - y.d)[0];
+        if (enCok && enCok.v > 0) b.push(`Kişi başı en çok puan ${enCok.p.param} parametresinden gitti (ay ortalaması ${asFmt(enCok.v, 2)}).`);
+        if (art && art.d > 0.05) b.push(`Dönem başına göre kaybı en çok artan parametre ${art.p.param} (${asSigned(art.d, 2)} puan).`);
+        if (az && az.d < -0.05) b.push(`Kaybı en çok azalan parametre ${az.p.param} (${asSigned(az.d, 2)} puan).`);
       }
-      const yedek = aylar.filter(a => DS[a] && DS[a].kapsamKaynak === 'performans').map(asLabelOf);
       const eksik = aylar.filter(a => !DS[a] || !DS[a].n).map(asLabelOf);
-      if (eksik.length) s.addText(`Verisi olmayan ay: ${eksik.join(', ')}.`, { x: 0.6, y: 6.62, w: 8, h: 0.3, fontFace: 'Arial', fontSize: 9.5, color: DIM });
-      s.addText(`Hazırlanma: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.95, w: 4, h: 0.3, fontFace: 'Arial', fontSize: 9, color: DIM });
+      asAcilis(SN, { baslik: 'Personel performans analizi', alt: `ALO 144 Osmaniye, ${kapsamAd}, ${donemAd}`, sonuc, buyuk, etiket: var_.map(asShort), puan: var_.map(a => DS[a].ortPuan), kirmizi: var_.map(a => DS[a].ortPuan < dOrt), kirmiziNot: 'dönem ortalamasının altında', bulgu: b, not: eksik.length ? `Verisi olmayan ay: ${eksik.join(', ')}.` : '' });
     }
 
     // ---- 2. Parametre gelişimi (kişi başı puan kaybı, ay ay) ----
@@ -5779,7 +5447,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       });
       rows.push([td('Ortalama puan', { align: 'left', bold: true, color: ACCENT })].concat(aylar.map(a => td(DS[a] && DS[a].n ? asFmt(DS[a].ortPuan) : '—', { bold: true, color: ACCENT }))).concat([td(asFmt(dOrt), { bold: true, color: ACCENT })]));
       rows.push([td('Değerlendirilen kişi', { align: 'left' })].concat(aylar.map(a => td(DS[a] ? DS[a].n : '—'))).concat([td('')]));
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.5].concat(ayKol(2.5 + 0.95)).concat([0.95]), rowH: Math.min(0.36, 4.75 / rows.length), fontSize: fs }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.5].concat(ayKol(2.5 + 0.95)).concat([0.95]), rowH: Math.min(0.36, 4.75 / rows.length), fontSize: fs }, tblBase));
     }
 
     // ---- 3. İş yükü ve devam gelişimi (özet) ----
@@ -5804,7 +5472,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         'Çağrı lokasyon geneli, çağrı alınan günler. Kişi sayıları değerlendirilen personelden. Ayrıntılı tablolar ek slaytlarda.');
       const rows = [[th('Gösterge', { align: 'left' })].concat(ayBaslik)];
       satir.forEach(x => { const mx = enYuksek(x); rows.push([td(x.ad, { align: 'left', bold: true })].concat(aylar.map(a => td(asFmt(x.f(a), x.d), { bold: a === mx, color: a === mx && x.ad !== 'SL (günlük ort., %)' ? ACCENT : TX })))); });
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [3.0].concat(ayKol(3.0)), rowH: 0.5, fontSize: nAy > 9 ? 9.5 : 11 }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [3.0].concat(ayKol(3.0)), rowH: 0.5, fontSize: nAy > 9 ? 9.5 : 11 }, tblBase));
     }
 
     // ---- EK: İş yükü gelişimi ayrıntısı ----
@@ -5828,7 +5496,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         satir('SL (günlük ort., %)', a => c(a) ? asAvg(c(a).sl) : null, 2),
         satir('Kişi başı aylık çağrı', a => DS[a] ? DS[a].karneCagri : null, 0),
         satir('Kişi başı iş günü', a => DS[a] ? DS[a].karneIsGunu : null, 1)];
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.9].concat(ayKol(2.9)), rowH: 0.42, fontSize: fs }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.9].concat(ayKol(2.9)), rowH: 0.42, fontSize: fs }, tblBase));
     });
 
     // ---- EK: Kapasite gelişimi ayrıntısı ----
@@ -5851,7 +5519,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         rows.push([td(`${p.param} — ${/RAPOR/.test(p.col) ? 'puana giren' : 'toplam'}${u ? ' (' + u + ')' : ''}`, { align: 'left', bold: true })].concat(aylar.map(a => td(asFmt(top(a, p.col), 0)))));
         rows.push([td(`${p.param} — kişi`, { align: 'left', bold: true })].concat(aylar.map(a => td(asFmt(kisi(a, p.col), 0)))));
       });
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [4.1].concat(ayKol(4.1)), rowH: Math.min(0.34, 4.75 / rows.length), fontSize: rows.length > 13 ? fs - 0.5 : fs }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [4.1].concat(ayKol(4.1)), rowH: Math.min(0.34, 4.75 / rows.length), fontSize: rows.length > 13 ? fs - 0.5 : fs }, tblBase));
     });
 
     // ---- 5. Takım gelişimi ----
@@ -5875,14 +5543,14 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         rows.push([td(l, { align: 'left', bold: true })].concat(aylar.map(a => td(val(l, a) === null ? '—' : `${asFmt(val(l, a))} (${TS[l][a].n})`))).concat([td(dg ? asSigned(dg.d) : '—', { bold: true, color: dg ? (dg.d >= 0 ? OK : BAD) : TX })]));
       });
       rows.push([td('Lokasyon', { align: 'left', bold: true, color: ACCENT })].concat(aylar.map(a => td(DS[a] && DS[a].n ? asFmt(DS[a].ortPuan) : '—', { bold: true, color: ACCENT }))).concat([td(var_.length >= 2 ? asSigned(DS[son].ortPuan - DS[ilk].ortPuan) : '—', { bold: true, color: ACCENT })]));
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.6].concat(ayKol(2.6 + 0.9)).concat([0.9]), rowH: Math.min(0.4, 4.75 / rows.length), fontSize: nAy > 8 ? 8 : fs }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.6].concat(ayKol(2.6 + 0.9)).concat([0.9]), rowH: Math.min(0.4, 4.75 / rows.length), fontSize: nAy > 8 ? 8 : fs }, tblBase));
     } else {
       const fark = a => DS[a] && DS[a].n && DL[a] && DL[a].n ? DS[a].ortPuan - DL[a].ortPuan : null;
       const vf = aylar.filter(a => fark(a) !== null);
       let sonuc = 'Veri yok.';
       if (vf.length){
         const ust = vf.filter(a => fark(a) >= 0).length;
-        sonuc = `${kapsam.lider} takımı ${vf.length} ayın ${ust} tanesinde lokasyon ortalamasının üstünde; aylık farkların ortalaması ${asSigned(asAvg(vf.map(fark)))} puan.`;
+        sonuc = `${kapsam.lider} takımı ${vf.length} ayın ${ust}’${AloSunum.iyelikte(ust)} lokasyon ortalamasının üstünde; aylık farkların ortalaması ${asSigned(asAvg(vf.map(fark)))} puan.`;
       }
       const s = slide('Takım ve lokasyon gelişimi', sonuc, 'VARDİYA ay sekmeleri ("Takım" sütunu); OSMANİYE-PERFORMANS ay sekmeleri.',
         `Her ay, o ayın VARDİYA sekmesinde ${kapsam.lider} altında yazanlar alınır; takımın kişileri aydan aya değişebilir. Fark = takım ortalaması − lokasyon ortalaması.`);
@@ -5892,7 +5560,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         [td('Fark', { align: 'left', bold: true })].concat(aylar.map(a => td(asSigned(fark(a)), { bold: true, color: fark(a) === null ? TX : fark(a) >= 0 ? OK : BAD }))),
         [td('Takımda değerlendirilen kişi', { align: 'left' })].concat(aylar.map(a => td(DS[a] ? DS[a].n : '—')))];
       puanParams.concat(kesintiParams).forEach(p => rows.push([td(`${p.param} kaybı (takım / lok.)`, { align: 'left', fontSize: 8.5 })].concat(aylar.map(a => td(DS[a] && DS[a].n && DL[a] && DL[a].n ? `${asFmt(DS[a].params[p.col].ortKayip, 1)} / ${asFmt(DL[a].params[p.col].ortKayip, 1)}` : '—', { fontSize: 8.5, color: DS[a] && DL[a] && DS[a].n && DS[a].params[p.col].ortKayip > DL[a].params[p.col].ortKayip + 0.05 ? BAD : TX })))));
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.9].concat(ayKol(2.9)), rowH: Math.min(0.34, 4.75 / rows.length), fontSize: fs }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.9].concat(ayKol(2.9)), rowH: Math.min(0.34, 4.75 / rows.length), fontSize: fs }, tblBase));
     }
 
     // ---- 6. Kişi gelişimi (ilk ay → son ay) ----
@@ -5912,14 +5580,14 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       const s = slide('Kişi gelişimi', sonuc, `OSMANİYE-PERFORMANS ${asKeyOf(ilk)} ve ${asKeyOf(son)}; PUANLAMA ÖLÇEĞİ.`,
         `Dönemin ilk ve son ayında değerlendirilen kişiler (${asLabelOf(M)} kapsamı). Neden = puanı en çok değiştiren iki parametre.` + (ekSlayt ? ' Tam liste Ek A\'da.' : ''));
       const tablo = (x, baslik, dizi, renk) => {
-        s.addText(baslik, { x, y: 1.6, w: 6.1, h: 0.28, fontFace: 'Arial', fontSize: 10, bold: true, color: renk });
-        if (!dizi.length){ s.addText('Yok.', { x, y: 1.95, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 10, color: DIM }); return; }
+        asYazi(s, baslik, { x, y: 1.6, w: 6.1, h: 0.28, fontFace: 'Arial', fontSize: 10, bold: true, color: renk });
+        if (!dizi.length){ asYazi(s, 'Yok.', { x, y: 1.95, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 10, color: DIM }); return; }
         const r = [[th('Sicil'), th('Ad Soyad', { align: 'left' }), th(`${asShort(ilk)} → ${asShort(son)}`), th('Neden', { align: 'left' })]];
         dizi.slice(0, 5).forEach(k => {
           const nd = k.parcalar.filter(p => renk === BAD ? p.fark < 0 : p.fark > 0).sort((a, b) => Math.abs(b.fark) - Math.abs(a.fark)).slice(0, 2).map(p => `${p.label} ${p.eski} → ${p.yeni} (${asSigned(p.fark, 0)})`).join('\n');
           r.push([td(k.sicil), td(k.ad, { align: 'left' }), td(`${asFmt(k.eski, 0)} → ${asFmt(k.yeni, 0)}`, { bold: true, color: renk }), td(nd, { align: 'left', fontSize: 8 })]);
         });
-        s.addTable(r, Object.assign({ x, y: 1.9, w: 6.05, colW: [0.65, 1.7, 0.95, 2.75], rowH: 0.62, fontSize: 9 }, tblBase));
+        asTablo(s, r, Object.assign({ x, y: 1.9, w: 6.05, colW: [0.65, 1.7, 0.95, 2.75], rowH: 0.62, fontSize: 9 }, tblBase));
       };
       tablo(0.5, `En çok düşen ${Math.min(5, dusen.length)} kişi`, dusen, BAD);
       tablo(6.78, `En çok yükselen ${Math.min(5, yuk.length)} kişi`, yuk, OK);
@@ -5934,7 +5602,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
             const pos = x.parcalar.filter(p => p.fark > 0).map(p => `${p.label} ${asSigned(p.fark, 0)}`).join(' · ');
             rows.push([td(x.sicil), td(x.ad, { align: 'left' }), td(`${asFmt(x.eski, 0)} → ${asFmt(x.yeni, 0)}`), td(asSigned(x.fark, 0), { color: BAD, bold: true }), td(neg, { align: 'left', fontSize: 8.5 }), td(pos || '—', { align: 'left', fontSize: 8.5, color: DIM })]);
           });
-          s2.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.75, 2.1, 1.05, 0.6, 5.6, 2.23], rowH: 0.44, fontSize: 9 }, tblBase));
+          asTablo(s2, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.75, 2.1, 1.05, 0.6, 5.6, 2.23], rowH: 0.44, fontSize: 9 }, tblBase));
         }
       });
     }
@@ -5962,7 +5630,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       if (ozet.length){
         const rows = [[th('Parametre', { align: 'left' }), th('Kişi'), th('Her ay kaybeden'), th('Dönemde kaybedilen puan')]];
         ozet.forEach(x => rows.push([td(x.p.param, { align: 'left', bold: true }), td(x.n, { bold: true, color: ACCENT }), td(x.hepsi, { color: x.hepsi ? BAD : TX }), td(asFmt(x.puan, 0))]));
-        s.addTable(rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [4.33, 2.4, 2.8, 2.8], rowH: Math.min(0.45, 4.5 / rows.length), fontSize: 12 }, tblBase));
+        asTablo(s, rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [4.33, 2.4, 2.8, 2.8], rowH: Math.min(0.45, 4.5 / rows.length), fontSize: 12 }, tblBase));
         ekD.push(() => {
           const kisiler = [];
           kayit.forEach(k => { let o = kisiler.find(x => x.sicil === k.sicil); if (!o){ o = { sicil: k.sicil, ad: k.ad, satir: [], top: 0 }; kisiler.push(o); } o.satir.push(k); o.top += k.top; });
@@ -5973,7 +5641,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
               `OSMANİYE-PERFORMANS ${asKeyOf(A)} – ${asKeyOf(M)}; PUANLAMA ÖLÇEĞİ.`, 'Her parametre: kayıp ay / değerlendirildiği ay, dönemde kaybedilen puan. Sıra: toplam kayıp.');
             const rows = [[th('Sicil'), th('Ad Soyad', { align: 'left' }), th('Sürekli kayıp olan parametreler', { align: 'left' }), th('Toplam kayıp')]];
             kisiler.slice(pg * PER, (pg + 1) * PER).forEach(o => rows.push([td(o.sicil), td(o.ad, { align: 'left' }), td(o.satir.map(k => `${k.p.param} ${k.say}/${k.deg} ay (−${asFmt(k.top, 0)})`).join(' · '), { align: 'left', fontSize: 8.5 }), td(asFmt(o.top, 0), { bold: true, color: ACCENT })]));
-            s2.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.8, 2.4, 7.63, 1.5], rowH: 0.44, fontSize: 9 }, tblBase));
+            asTablo(s2, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.8, 2.4, 7.63, 1.5], rowH: 0.44, fontSize: 9 }, tblBase));
           }
         });
       }
@@ -6000,51 +5668,34 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
         rows.push([td(p.param, { align: 'left', bold: true }), td((b[0] && b[0].aciklama) || '', { align: 'left', fontSize: 8.5 }), td(asBandText(D.olcek, p.col, M), { align: 'left', fontSize: 8.5 }),
           td(dg ? dg.deg.map(a => `${asLabelOf(a)}: önceki ölçek ${asBandText(D.olcek, p.col, a - 1)}`).join('\n') : '—', { align: 'left', fontSize: 8, color: dg ? BAD : DIM })]);
       });
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.2, 3.2, 4.3, 2.63], rowH: 0.38, fontSize: 9 }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.2, 3.2, 4.3, 2.63], rowH: 0.38, fontSize: 9 }, tblBase));
     });
     if (ekSlayt) ekD.forEach(f => f());
-    return pres;
+    return;
   }
 
   const ekler = []; // "Ek slaytları ekle" işaretliyse sunum sonuna eklenir
-  // ---- 1. KAPAK + ANA SONUÇLAR ----
+  // ---- 1. AÇILIŞ ----
   {
-    const s = pres.addSlide(); s.background = { color: BG }; sayfaNo++;
-    if (T.BAND) s.addShape('rect', { x: 0, y: 0, w: W, h: 0.3, fill: { color: T.BAND }, line: { type: 'none' } });
-    if (T.FOOTLINE) s.addShape('rect', { x: 0.6, y: 1.65, w: 1.2, h: 0.06, fill: { color: T.FOOTLINE }, line: { type: 'none' } });
-    s.addText('ALO 144 OSMANİYE · PERSONEL PERFORMANS ANALİZİ', { x: 0.6, y: 0.5, w: 11, h: 0.35, fontFace: 'Arial', fontSize: 12, bold: true, color: ACCENT, charSpacing: 2 });
-    s.addText(`${asLabelOf(M)} — ${kapsamAd}`, { x: 0.6, y: 0.9, w: 12, h: 0.7, fontFace: 'Georgia', fontSize: 30, bold: true, color: T.TITLE || TX });
-    const bullets = [];
+    const b = [], buyuk = []; let sonuc = 'Bu kapsam ve ay için değerlendirilebilir personel bulunamadı.';
+    const months = [M - 5, M - 4, M - 3, M - 2, M - 1, M].filter(a => S[a] && S[a].n);
     if (cur && cur.n){
       const d = prev && prev.ortPuan !== null ? cur.ortPuan - prev.ortPuan : null;
-      bullets.push(`Ortalama performans puanı ${asFmt(cur.ortPuan)}` + (d !== null ? ` — ${asEk(P1, 'yonelme')} göre ${asSigned(d)} puan (${asFmt(prev.ortPuan)}).` : '.'));
+      sonuc = `Ortalama performans puanı ${asFmt(cur.ortPuan)}` + (d !== null ? `; ${asEk(P1, 'yonelme')} göre ${asSigned(d)} puan` : '');
+      buyuk.push([asFmt(cur.ortPuan), 'Ortalama puan']); if (d !== null) buyuk.push([asFmt(prev.ortPuan), asLabelOf(P1)]);
+      if (S[Y1] && S[Y1].n) buyuk.push([asFmt(S[Y1].ortPuan), asLabelOf(Y1)]);
+      buyuk.push([asFmt(cur.n, 0), 'Değerlendirilen personel']);
       const enCok = puanParams.map(p => ({ p, v: cur.params[p.col].ortKayip })).filter(x => x.v > 0).sort((a, b) => b.v - a.v)[0];
-      if (enCok) bullets.push(`Kişi başı en çok puan ${enCok.p.param} parametresinden gidiyor: ortalama ${asFmt(enCok.v)} puan (${cur.params[enCok.p.col].kayipKisi} kişide kayıp var).`);
+      if (enCok) b.push(`Kişi başı en çok puan ${enCok.p.param} parametresinden gidiyor: ortalama ${asFmt(enCok.v)} puan, ${cur.params[enCok.p.col].kayipKisi} kişide kayıp var.`);
       const dus = asDroppers(D, S, M, P1, kapsam);
       if (dus.liste.length){
-        const top = dus.paramToplam[0];
-        bullets.push(`${dus.liste.length} kişinin puanı ${asEk(P1, 'yonelme')} göre düştü` + (top ? `; düşüşlerdeki kayıpların en büyük kalemi ${top.label} (${asFmt(top.v, 0)} puan).` : '.'));
+        buyuk.push([String(dus.liste.length), 'Puanı düşen personel', BAD]); const top = dus.paramToplam[0];
+        b.push(`${dus.liste.length} kişinin puanı ${asEk(P1, 'yonelme')} göre düştü` + (top ? `; en büyük kalem ${top.label} (${asFmt(top.v, 0)} puan).` : '.'));
       }
-    } else bullets.push('Bu kapsam ve ay için değerlendirilebilir personel bulunamadı.');
-    s.addText(bullets.map(b => ({ text: b, options: { bullet: { code: '25A0' }, paraSpaceAfter: 10 } })), { x: 0.6, y: 1.9, w: 6.6, h: 3.6, fontFace: 'Arial', fontSize: 15, color: TX, valign: 'top' });
-    // Son 6 ay ortalama puan
-    const months = [M - 5, M - 4, M - 3, M - 2, M - 1, M].filter(a => S[a] && S[a].n);
-    if (months.length >= 2){
-      s.addChart('line', [{ name: 'Ortalama performans puanı', labels: months.map(asShort), values: months.map(a => Number(S[a].ortPuan.toFixed(1))) }], {
-        x: 7.5, y: 1.8, w: 5.3, h: 3.7, chartColors: [ACCENT], lineSize: 2.5, lineDataSymbolSize: 7,
-        showValue: true, dataLabelColor: TX, dataLabelFontSize: 10, dataLabelPosition: 't', dataLabelFormatCode: '0.0',
-        catAxisLabelColor: TX, valAxisLabelColor: DIM, valAxisLabelFontSize: 9, catAxisLabelFontSize: 10,
-        valGridLine: { color: LINE, size: 0.5 }, catGridLine: { style: 'none' }, showLegend: false,
-        valAxisMinVal: Math.max(0, Math.floor((Math.min(...months.map(a => S[a].ortPuan)) - 5) / 10) * 10),
-        showTitle: true, title: 'Ortalama performans puanı (son 6 ay)', titleColor: TX, titleFontSize: 11,
-      });
     }
     const dis = cur ? Object.entries(cur.disarida).map(([k, n]) => `${k} ${n}`).join(', ') : '';
-    const kapsamMetin = cur ? `${cur.n} personel değerlendirildi.` + (dis ? ` Değerlendirme dışı: ${dis}.` : '') + (cur.tutmayan.length ? ` Puanı ölçekle tutmayan ${cur.tutmayan.length} kayıt hesaba katılmadı.` : '') + (cur.perfYok ? ` VARDİYA'da olup performans tablosunda olmayan: ${cur.perfYok}.` : '') : '';
-    const yedekAylar = [M, P1, Y1].filter(a => S[a] && S[a].kapsamKaynak === 'performans').map(asLabelOf);
-    const yedekNot = yedekAylar.length ? ` VARDİYA sekmesi boş olan ${yedekAylar.join(', ')} için kapsam, o ayın performans tablosundaki herkestir.` : '';
-    s.addText(kapsamMetin, { x: 0.6, y: 6.4, w: 12.1, h: 0.5, fontFace: 'Arial', fontSize: 9.5, color: DIM, valign: 'top' });
-    s.addText(`Hazırlanma: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.95, w: 4, h: 0.3, fontFace: 'Arial', fontSize: 9, color: DIM });
+    const kapsamMetin = cur ? (dis ? `Değerlendirme dışı: ${dis}.` : '') + (cur.tutmayan.length ? ` Puanı ölçekle tutmayan ${cur.tutmayan.length} kayıt hesaba katılmadı.` : '') + (cur.perfYok ? ` VARDİYA'da olup performans tablosunda olmayan: ${cur.perfYok}.` : '') : '';
+    asAcilis(SN, { baslik: 'Personel performans analizi', alt: `ALO 144 Osmaniye, ${kapsamAd}, ${asLabelOf(M)}`, sonuc, buyuk, etiket: months.map(asShort), puan: months.map(a => S[a].ortPuan), bulgu: b, not: kapsamMetin.trim() });
   }
 
   // ---- 2. PARAMETRE TABLOSU ----
@@ -6075,9 +5726,9 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       ]);
     });
     rows.push([td('Performans puanı', { align: 'left', bold: true, color: ACCENT }), td(''), td(cur && cur.n ? asFmt(cur.ortPuan) : '—', { bold: true, color: ACCENT }), td(prev && prev.n ? asFmt(prev.ortPuan) : '—'), td(''), td(''), td(cur ? `${cur.n} kişi` : '—')]);
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.0, 1.2, 1.7, 1.7, 1.6, 1.6, 1.53], rowH: 0.36 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.0, 1.2, 1.7, 1.7, 1.6, 1.6, 1.53], rowH: 0.36 }, tblBase));
     const sifirlar = cur ? puanParams.filter(p => cur.params[p.col].hepsiSifir).map(p => p.param) : [];
-    if (sifirlar.length) s.addText(`* ${asEk(M, 'bulunma')} ${sifirlar.join(', ')} değeri değerlendirilen herkes için 0 girilmiş; bu parametre bu ay puan farkı yaratmıyor.`, { x: 0.5, y: 6.25, w: W - 1, h: 0.3, fontFace: 'Arial', fontSize: 9.5, italic: true, color: ACCENT });
+    if (sifirlar.length) asYazi(s, `* ${asEk(M, 'bulunma')} ${sifirlar.join(', ')} değeri değerlendirilen herkes için 0 girilmiş; bu parametre bu ay puan farkı yaratmıyor.`, { x: 0.5, y: 6.66, w: W - 1, h: 0.3, fontFace: 'Arial', fontSize: 9.5, italic: true, color: ACCENT });
   }
 
   // ---- 3. İŞ YÜKÜ VE DEVAM (özet) ----
@@ -6105,7 +5756,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       'Çağrı lokasyon geneli, çağrı alınan günler. Kişi sayıları değerlendirilen personelden. Ayrıntılı tablolar ek slaytlarda.');
     const rows = [[th('Gösterge', { align: 'left' }), th(asShort(M)), th(asShort(P1)), th('Değişim')]];
     satir.forEach(x => rows.push([td(x.ad, { align: 'left', bold: true }), td(asFmt(x.f(M), x.d), { bold: true }), td(asFmt(x.f(P1), x.d)), td(deg(x), { bold: true, color: ACCENT })]));
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [6.4, 1.9, 1.9, 2.13], rowH: 0.5, fontSize: 12 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [6.4, 1.9, 1.9, 2.13], rowH: 0.5, fontSize: 12 }, tblBase));
   }
 
   // ---- EK: İş yükü ayrıntısı ----
@@ -6143,7 +5794,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
     };
     rows.push(kRow('Kişi başı aylık çağrı', 'karneCagri', 0));
     rows.push(kRow('Kişi başı iş günü', 'karneIsGunu', 1));
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.8, 2.0, 2.0, 2.0, 2.53], rowH: 0.42 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.8, 2.0, 2.0, 2.0, 2.53], rowH: 0.42 }, tblBase));
   });
 
   // ---- EK: Kapasite ayrıntısı ----
@@ -6173,7 +5824,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       add(`${p.param} — kişi sayısı`, 'Performans', pp(cur, p.col, kisiSayi), pp(prev, p.col, kisiSayi), pp(S[Y1], p.col, kisiSayi), 0);
     });
     const rh = Math.min(0.36, 4.7 / rows.length);
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [5.6, 1.6, 1.6, 1.6, 1.93], rowH: rh, fontSize: rows.length > 14 ? 9.5 : 10.5 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [5.6, 1.6, 1.6, 1.6, 1.93], rowH: rh, fontSize: rows.length > 14 ? 9.5 : 10.5 }, tblBase));
   });
 
   // ---- 5. TAKIM KIYASLAMASI / TAKIM vs LOKASYON ----
@@ -6201,7 +5852,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
     });
     rows.push([td('Lokasyon', { align: 'left', bold: true, color: ACCENT }), td(cur.n), td(asFmt(cur.ortPuan), { bold: true, color: ACCENT }), td('')].concat(topParams.map(p => td(asFmt(cur.params[p.col].ortKayip, 2), { color: ACCENT }))));
     const rest = W - 1 - 3.0 - 0.8 - 1.2 - 1.4;
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.0, 0.8, 1.2, 1.4].concat(topParams.map(() => rest / topParams.length)), rowH: Math.min(0.38, 4.7 / rows.length) }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.0, 0.8, 1.2, 1.4].concat(topParams.map(() => rest / topParams.length)), rowH: Math.min(0.38, 4.7 / rows.length) }, tblBase));
   } else {
     const lok = L[M];
     const fark = cur && lok && cur.n ? cur.ortPuan - lok.ortPuan : null;
@@ -6218,7 +5869,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
     });
     rows.push([td('Performans puanı', { align: 'left', bold: true, color: ACCENT }), td(asFmt(cur.ortPuan), { bold: true }), td(asFmt(lok.ortPuan)), td(''), td(''), td(asSigned(fark), { bold: true, color: fark >= 0 ? OK : BAD })]);
     rows.push([td('Kişi', { align: 'left', bold: true }), td(cur.n), td(lok.n), td(''), td(''), td('')]);
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.3, 1.85, 1.85, 1.85, 1.85, 1.63], rowH: 0.38 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [3.3, 1.85, 1.85, 1.85, 1.85, 1.63], rowH: 0.38 }, tblBase));
   }
 
   // ---- 6. DÜŞÜŞLERİN AÇIKLAMASI ----
@@ -6238,15 +5889,15 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       const kayipToplam = asSum(dus.paramToplam.map(x => x.v));
       const rows = [[th('Parametre', { align: 'left' }), th('Kişi'), th('Kaybedilen puan'), th('Pay')]];
       dus.paramToplam.forEach(x => rows.push([td(x.label, { align: 'left', bold: true }), td(x.kisi), td(asFmt(x.v, 0), { bold: true, color: BAD }), td(`%${asFmt(x.v / kayipToplam * 100, 0)}`)]));
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: 5.2, colW: [2.4, 0.8, 1.2, 0.8], rowH: Math.min(0.36, 4.6 / rows.length) }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: 5.2, colW: [2.4, 0.8, 1.2, 0.8], rowH: Math.min(0.36, 4.6 / rows.length) }, tblBase));
       const top = dus.liste.slice(0, 5);
       const r2 = [[th('Sicil'), th('Ad Soyad', { align: 'left' }), th(`${asShort(P1)} → ${asShort(M)}`), th('En büyük neden', { align: 'left' })]];
       top.forEach(x => {
         const n = x.parcalar.filter(p => p.fark < 0).slice(0, 2).map(p => `${p.label} ${p.eski} → ${p.yeni} (${asSigned(p.fark, 0)})`).join('\n');
         r2.push([td(x.sicil), td(x.ad, { align: 'left' }), td(`${asFmt(x.eski, 0)} → ${asFmt(x.yeni, 0)}`, { bold: true, color: BAD }), td(n, { align: 'left', fontSize: 8.5 })]);
       });
-      s.addText(`En büyük ${top.length} düşüş`, { x: 6.0, y: 1.6, w: 6.8, h: 0.28, fontFace: 'Arial', fontSize: 10, bold: true, color: DIM });
-      s.addTable(r2, Object.assign({ x: 6.0, y: 1.9, w: 6.83, colW: [0.7, 1.9, 1.05, 3.18], rowH: 0.62, fontSize: 9.5 }, tblBase));
+      asYazi(s, `En büyük ${top.length} düşüş`, { x: 6.0, y: 1.6, w: 6.8, h: 0.28, fontFace: 'Arial', fontSize: 10, bold: true, color: DIM });
+      asTablo(s, r2, Object.assign({ x: 6.0, y: 1.9, w: 6.83, colW: [0.7, 1.9, 1.05, 3.18], rowH: 0.62, fontSize: 9.5 }, tblBase));
       ekler.push(() => {
         const PER = 10, pages = Math.ceil(dus.liste.length / PER);
         for (let pg = 0; pg < pages; pg++){
@@ -6258,7 +5909,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
             const pos = x.parcalar.filter(p => p.fark > 0).map(p => `${p.label} ${asSigned(p.fark, 0)}`).join(' · ');
             rows.push([td(x.sicil), td(x.ad, { align: 'left' }), td(`${asFmt(x.eski, 0)} → ${asFmt(x.yeni, 0)}`), td(asSigned(x.fark, 0), { color: BAD, bold: true }), td(neg, { align: 'left', fontSize: 8.5 }), td(pos || '—', { align: 'left', fontSize: 8.5, color: DIM })]);
           });
-          s2.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.75, 2.1, 1.05, 0.6, 5.6, 2.23], rowH: 0.44, fontSize: 9 }, tblBase));
+          asTablo(s2, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.75, 2.1, 1.05, 0.6, 5.6, 2.23], rowH: 0.44, fontSize: 9 }, tblBase));
         }
       });
     }
@@ -6292,7 +5943,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
     if (ozet.length){
       const rows = [[th('Parametre', { align: 'left' }), th('3 ayın 3\'ünde'), th('3 ayın 2\'sinde'), th('Toplam kişi')]];
       ozet.forEach(x => rows.push([td(x.p.param, { align: 'left', bold: true }), td(x.uc, { bold: true, color: x.uc ? BAD : TX }), td(x.iki), td(x.toplam, { bold: true, color: ACCENT })]));
-      s.addTable(rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [4.33, 2.7, 2.7, 2.6], rowH: Math.min(0.45, 4.5 / rows.length), fontSize: 12 }, tblBase));
+      asTablo(s, rows, Object.assign({ x: 0.5, y: 1.75, w: W - 1, colW: [4.33, 2.7, 2.7, 2.6], rowH: Math.min(0.45, 4.5 / rows.length), fontSize: 12 }, tblBase));
       ekler.push(() => {
         const kisiler = [];
         kayitlar.forEach(k => { let o = kisiler.find(x => x.sicil === k.sicil); if (!o){ o = { sicil: k.sicil, ad: k.ad, satir: [], top: 0 }; kisiler.push(o); } o.satir.push(k); o.top += k.top; });
@@ -6306,7 +5957,7 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
             const t = o.satir.map(k => `${k.p.param} ${k.say}/3 (son: ${asDeger(D, k.p.col, k.recs[2].params[k.p.col], M)}, −${asFmt(k.top, 0)})`).join(' · ');
             rows.push([td(o.sicil), td(o.ad, { align: 'left' }), td(t, { align: 'left', fontSize: 8.5 }), td(asFmt(o.top, 0), { bold: true, color: ACCENT })]);
           });
-          s2.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.8, 2.4, 7.63, 1.5], rowH: 0.44, fontSize: 9 }, tblBase));
+          asTablo(s2, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [0.8, 2.4, 7.63, 1.5], rowH: 0.44, fontSize: 9 }, tblBase));
         }
       });
     }
@@ -6327,10 +5978,10 @@ function asBuildPresentation(D, M, kapsam, temaKey, A, ekSlayt, paramCols, tleSl
       const deg = D.olcek.bands.filter(x => x.col === p.col).some(x => x.bas > -Infinity && x.bas !== b[0].bas) || D.olcek.bands.filter(x => x.col === p.col).some(x => x.bit < Infinity);
       rows.push([td(p.param, { align: 'left', bold: true }), td((b[0] && b[0].aciklama) || '', { align: 'left', fontSize: 9 }), td(asBandText(D.olcek, p.col, M) + (deg ? `\n(ölçek ${asLabelOf(b[0].bas)} tarihinden beri geçerli)` : ''), { align: 'left', fontSize: 9 })]);
     });
-    s.addTable(rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.6, 4.1, 5.63], rowH: 0.38, fontSize: 9.5 }, tblBase));
+    asTablo(s, rows, Object.assign({ x: 0.5, y: 1.65, w: W - 1, colW: [2.6, 4.1, 5.63], rowH: 0.38, fontSize: 9.5 }, tblBase));
   });
   if (ekSlayt) ekler.forEach(f => f());
-  return pres;
+  return;
 }
 
 // Puanı önceki aya göre düşenler (kapsam M ayına göre).
@@ -14118,7 +13769,6 @@ async function hsSunumYakala(f){
   return await dosya.arrayBuffer();
 }
 function hsSecenek(secim, ad){ const s = secim.secenekler || {}; const k = Object.keys(s).find(x => x.toLocaleUpperCase('tr-TR') === ad); return k ? String(s[k]).toLocaleUpperCase('tr-TR') : ''; }
-function hsTema(secim){ return hsSecenek(secim, 'TEMA').includes('BANT') ? 'bantli' : 'beyaz'; }
 function hsEvet(secim, ad){ return hsSecenek(secim, ad) === 'EVET'; }
 // Personel Sunumu: kişi + dönem (en çok 12 ay), Kişiye gönderilecek / İç kullanım, tema; "Yıllık karne" seçilirse o yılların karne slaytları ek olarak girer.
 window.HAZIR_RAPOR_SECIM['sunum-personel'] = async () => {
@@ -14140,7 +13790,7 @@ window.HAZIR_RAPOR_URET['sunum-personel'] = async (secim) => {
   const eski = selectedSicil;
   try {
     selectedSicil = p.sicil;   // ek yıllık karne slaytları seçili personelden üretilir
-    return await hsSunumYakala(() => generateKisiSunum(p.sicil, A, B, mod, hsTema(secim), yillar.length > 0, yillar, () => {}));
+    return await hsSunumYakala(() => generateKisiSunum(p.sicil, A, B, mod, yillar.length > 0, yillar, () => {}));
   } finally { selectedSicil = eski; }
 };
 // Karne Analiz Sunumu: tek ay (başlangıç = bitiş) ya da dönem; Takım Lideri boşsa lokasyon geneli; Parametre seçilirse parametre odaklı.
@@ -14170,7 +13820,7 @@ window.HAZIR_RAPOR_URET['sunum-karne-analiz'] = async (secim) => {
   const kapsam = tl && tl !== 'all' ? { tip: 'takim', lider: tl } : { tip: 'lokasyon' };
   const pr = hrKarneFiltre(secim, 'PARAMETRE');
   const paramCols = Array.isArray(pr) && pr.length ? pr.slice() : null;
-  return hsSunumYakala(() => generateAnalizPresentation(B, kapsam, hsTema(secim), () => {}, A < B ? A : null, hsEvet(secim, 'EK SLAYTLAR'), paramCols, !paramCols && hsEvet(secim, 'TL ETKİSİ SLAYTI')));
+  return hsSunumYakala(() => generateAnalizPresentation(B, kapsam, () => {}, A < B ? A : null, hsEvet(secim, 'EK SLAYTLAR'), paramCols, !paramCols && hsEvet(secim, 'TL ETKİSİ SLAYTI')));
 };
 // Panel köprüsü: istekleri sırayla üretir (Dashboard'daki ile aynı)
 (function(){

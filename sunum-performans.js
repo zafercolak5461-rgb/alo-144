@@ -9,7 +9,7 @@ const A = window.AloSunum, B = A.BICIM, { sayi: S, sabit, yuzde, iyelik, iyelikt
 const GENEL = '1O9g3ik4k_vAeYL34DbovvrZB5KME3unQCgHqTLn0AHY', TALEP = '1l8-TNGbOg7pILG29Mu5p66-VyTaZBc9pqRIFwmeC7Fo';
 const SV = 'SUNUM VERİLERİ', SVB = ['YIL','AY','BİRİM','GELEN','CEVAPLANAN','KÖPÜK','HİZMET SEVİYESİ','GÖRÜŞME SÜRESİ','ÇALIŞAN','PERFORMANS','ANKET 1. SORU','ANKET 2. SORU','AÇIKLAMA'];
 const LOK = [['OSMANİYE','Osmaniye'],['GAZİANTEP','Gaziantep'],['AYDIN','Aydın'],['AFYON','Afyonkarahisar']], B144 = 'ALO 144', B183 = 'ALO 183';
-const HEDEF = 80;          // hizmet seviyesi hedefi (%)
+const HEDEF = A.HEDEF;         // hizmet seviyesi hedefi (%)
 const ISGUNU_EN_AZ = 1000; // bundan az çağrılı günler (tatilde açık kalan hat gibi) gün sayısına girmez
 const toplam = a => a.reduce((x, y) => x + (y || 0), 0);
 const ortal = a => { const l = a.filter(dolu); return l.length ? toplam(l) / l.length : null; };

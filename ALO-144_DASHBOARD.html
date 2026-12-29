@@ -16,7 +16,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js" defer></script>
+<script src="sunum-altyapi.js" defer></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
 /* ===== KABUK (Sol Menü + Genel Yerleşim) =====
@@ -1001,6 +1002,7 @@ html.gorunum-beyaz .nav-group-title::before, html.gorunum-beyaz .nav-group-title
         <button class="refresh-btn" id="presClearBtn">Temizle</button>
       </div>
       <div id="presMonthChips" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+      <label style="display:flex; align-items:center; gap:8px; margin-top:14px; cursor:pointer;"><input type="checkbox" id="presGunTablo"> Gün gün tabloları sunumun sonuna ekle</label>
     </div>
     <div class="modal-foot">
       <button class="refresh-btn" id="presCancelBtn">İptal</button>
@@ -5513,7 +5515,7 @@ document.getElementById('presConfirmBtn').addEventListener('click', async () => 
   btn.textContent = '⏳ Oluşturuluyor…';
   btn.disabled = true;
   try {
-    await presGenerate(selected);
+    await presGenerate(selected, document.getElementById('presGunTablo').checked);
   } catch (e){
     console.error(e);
     alert('Sunum oluşturulurken bir hata oluştu:\n' + e.message);
@@ -5556,175 +5558,83 @@ function presMonthTotal(def, selectedMonths){
   return def.agg === 'avg' ? avgForDef(vals, def) : sum(vals);
 }
 
-async function presGenerate(selectedMonths){
-  const NAVY = '1E2761', ACCENT = 'E8A53D', DARK = '141A44', WHITE = 'FFFFFF', DIM = '5D6572', LINE = 'E3E6EF', BLUE = '5B9CF6';
-  const pres = new PptxGenJS();
-  pres.layout = 'LAYOUT_WIDE';
-  pres.author = 'ZAFER ÇOLAK';
-  pres.company = 'ALO 144 Osmaniye';
-  pres.title = 'Gelen Arama Dağılımı Sunumu';
+// Görünüm ortak altyapıdan (sunum-altyapi.js, 29.12.2026). Sayılar sayfadaki aylık değerlerle aynı (oran ve süreler günlerin ortalaması).
+// Her ay tek slayt; gün gün tablolar yalnız istenirse sunumun sonuna eklenir.
+async function presGenerate(selectedMonths, gunTablo){
+  const A = AloSunum, B = A.BICIM, T = await A.ac({ baslik: 'Gelen Arama Dağılımı' });
+  const ayNo = mk => mk.split('-').map(Number);
+  const yillar = [...new Set(selectedMonths.map(mk => mk.slice(0, 4)))];
+  const uzunAd = mk => `${A.AY[ayNo(mk)[1] - 1]} ${mk.slice(0, 4)}`, kisaAd = mk => yillar.length === 1 ? (selectedMonths.length > 8 ? A.AY[ayNo(mk)[1] - 1] : uzunAd(mk).slice(0, -5)) : `${A.AY[ayNo(mk)[1] - 1].slice(0, 3)} ${mk.slice(2, 4)}`;
+  const n = selectedMonths.length, ilk = selectedMonths[0], son = selectedMonths[n - 1];
+  const donem = n === 1 ? uzunAd(ilk) : yillar.length === 1 ? `${A.AY[ayNo(ilk)[1] - 1]} – ${uzunAd(son)}` : `${uzunAd(ilk)} – ${uzunAd(son)}`;
+  const alt = `ALO 144 Sosyal Yardım Hattı, ${donem}`;
+  const baslikDef = ad => COLUMN_DEFS.find(d => String(d.name || '').trim().toLocaleUpperCase('tr-TR') === ad) || null;
+  // Slaytlarda gösterilen sütunlar: tablodaki başlık → slayttaki okunur ad
+  const tam = v => A.sayi(v), yz = v => A.yuzde(v), sn = v => A.dolu(v) ? A.sayi(v, 0) + ' sn' : '–';
+  const M = {
+    gelen: { ad: 'Gelen çağrı', d: presDefFor(COL.gelen), f: tam }, cevap: { ad: 'Cevaplanan çağrı', d: presDefFor(COL.cevap), f: tam }, kacan: { ad: 'Kaçan çağrı', d: presDefFor(COL.kacan), f: tam },
+    sl: { ad: 'Hizmet seviyesi', d: presDefFor(COL.sla), f: yz }, ar: { ad: 'Cevaplama oranı', d: baslikDef('AR'), f: yz }, asa: { ad: 'Bekleme süresi', d: baslikDef('ASA'), f: sn }, ach: { ad: 'Görüşme süresi', d: presDefFor(COL.ach), f: sn },
+    kopuk: { ad: 'Köpük çağrı', d: presFindKopukSayisiDef(), f: tam }, kopukO: { ad: 'Köpük çağrı oranı', d: presDefFor(COL.kopuk), f: yz }, talep: { ad: 'Talep', d: presDefFor(COL.talep), f: tam }, dis: { ad: 'Dış arama', d: baslikDef('DIŞ ARAMA'), f: tam }
+  };
+  if (!M.gelen.d) throw new Error('Tabloda "GELEN ÇAĞRI" sütunu bulunamadı.');
+  if (M.kopukO.d === M.kopuk.d) M.kopukO.d = null;
+  const ayDeger = (m, mk) => { if (!m.d) return null; const [y, a] = ayNo(mk); return aggregateForMonth(m.d, y, a - 1); };
+  const gunDeger = (m, r) => !m.d ? null : m.d.type === 'dur' ? parseDuration(cellRaw(r.raw, m.d.index)) : parseNum(cellRaw(r.raw, m.d.index));
+  const top = m => m.d ? presMonthTotal(m.d, selectedMonths) : null;
+  const dusuk = v => v < A.HEDEF, renk = l => l.map(v => A.dolu(v) && dusuk(v) ? B.kirmizi : B.koyu), var_ = l => l.filter(m => m.d);
+  const tr = d => `${d.getDate()} ${A.AY[d.getMonth()]}`, GUNLER = ['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
 
-  const defGelen = presDefFor(COL.gelen), defCevap = presDefFor(COL.cevap), defKacan = presDefFor(COL.kacan);
-  const defKopukSayi = presFindKopukSayisiDef(); // "Köpük Talep Sayısı" - ORAN değil, HAM SAYI
-  const monthLabels = selectedMonths.map(presMonthLabel);
-
-  // --- Kapak ---
-  {
-    const s = pres.addSlide();
-    s.background = { color: DARK };
-    s.addText('ALO 144', { x: 0.6, y: 2.7, w: 10, h: 0.4, fontFace: 'Consolas', fontSize: 13, color: ACCENT, bold: true, charSpacing: 2 });
-    s.addText('Gelen Arama Dağılımı', { x: 0.6, y: 3.15, w: 11.5, h: 0.9, fontFace: 'Georgia', fontSize: 32, color: WHITE, bold: true });
-    s.addText(`${monthLabels[0]} — ${monthLabels[monthLabels.length-1]}  ·  ${selectedMonths.length} ay seçili`, { x: 0.6, y: 3.95, w: 10, h: 0.4, fontFace: 'Arial', fontSize: 14, color: 'CADCFC' });
-    s.addText(`Hazırlanma tarihi: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.7, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 10, color: DIM });
-  }
-
-  // --- Özet: TÜM parametreler kutu olarak (dengeli ızgara) + Gelen/Cevap/Kaçan sütun + Köpük Talep Sayısı siyah çizgi ---
-  {
-    const s = pres.addSlide();
-    s.addText('Özet', { x: 0.5, y: 0.3, w: 10, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: NAVY, bold: true });
-
-    const boxDefs = COLUMN_DEFS;
-    const cols = boxDefs.length <= 4 ? boxDefs.length : (boxDefs.length <= 8 ? 4 : 5);
-    const gap = 0.15, areaW = 12.3, startX = 0.5, startY = 0.78;
-    const bw = (areaW - gap * (cols - 1)) / cols;
-    const bh = 0.95;
-    boxDefs.forEach((def, i) => {
-      const col = i % cols, row = Math.floor(i / cols);
-      const x = startX + col * (bw + gap);
-      const y = startY + row * (bh + gap);
-      s.addShape('roundRect', { x, y, w: bw, h: bh, rectRadius: 0.05, fill: { color: 'F4F5F9' }, line: { color: LINE, width: 0.5 } });
-      s.addText(def.name.toUpperCase(), { x: x+0.12, y: y+0.08, w: bw-0.24, h: 0.32, fontFace: 'Consolas', fontSize: 7.5, color: DIM, bold: true });
-      s.addText(presFmt(def, presMonthTotal(def, selectedMonths)), { x: x+0.12, y: y+0.38, w: bw-0.24, h: 0.5, fontFace: 'Georgia', fontSize: 15, color: NAVY, bold: true });
-    });
-    const boxRows = Math.ceil(boxDefs.length / cols);
-    const chartY = startY + boxRows * (bh + gap) + 0.2;
-
-    if (defGelen || defCevap || defKacan){
-      const barSeries = [defGelen, defCevap, defKacan].filter(Boolean).map(d => ({
-        name: d.name, labels: monthLabels,
-        values: selectedMonths.map(mk => { const [y,m]=mk.split('-'); return aggregateForMonth(d, +y, +m-1) || 0; })
-      }));
-      const barColors = [BLUE, '3ddc97', 'e85d5d'].slice(0, barSeries.length);
-      const chartBlocks = [{ type: 'bar', data: barSeries, options: { chartColors: barColors } }];
-      if (defKopukSayi){
-        chartBlocks.push({
-          type: 'line',
-          data: [{ name: defKopukSayi.name, labels: monthLabels, values: selectedMonths.map(mk => { const [y,m]=mk.split('-'); return aggregateForMonth(defKopukSayi, +y, +m-1) || 0; }) }],
-          options: { chartColors: ['000000'] }
-        });
-      }
-      s.addChart(chartBlocks, {
-        x: 0.5, y: chartY, w: 12.3, h: 6.9 - chartY,
-        showLegend: true, legendPos: 'b', legendFontSize: 9,
-        catAxisLabelFontSize: 9, valAxisLabelFontSize: 9,
-      });
+  // ---- Aylara göre (2 ay ve üzeri; 12 aydan uzunsa bölünür) ----
+  if (n > 1){
+    const v = selectedMonths.map(mk => ayDeger(M.gelen, mk) || 0), i = v.indexOf(Math.max(...v)), sl = selectedMonths.map(mk => ayDeger(M.sl, mk));
+    const s1 = M.sl.d ? sl[i] : null;
+    for (let p = 0; p < n; p += 12){
+      const K = selectedMonths.slice(p, p + 12), s = T.sayfa('Gelen Arama Dağılımı', alt, 144);
+      if (M.sl.d) T.kirmiziNot(s, A.HEDEF);
+      T.sonuc(s, `En yoğun ay ${uzunAd(selectedMonths[i])}: ${tam(v[i])} gelen çağrı` + (A.dolu(s1) ? `, hizmet seviyesi ${yz(s1)}` : ''));
+      T.ayBlok(s, { y: 1.8, h: 2.0, etiket: K.map(kisaAd), deger: A.bin(K.map(mk => ayDeger(M.gelen, mk))), renk: renk(K.map(mk => ayDeger(M.sl, mk))), ad: 'Gelen çağrı (bin)',
+        satir: var_([M.cevap, M.kacan, M.sl, M.ar, M.ach, M.asa]).map(m => ({ ad: m.ad, v: K.map(mk => ayDeger(m, mk)), f: m.f, k: m === M.sl ? dusuk : null })) });
+      T.cizgi(s, 6.05);
+      var_([M.gelen, M.cevap, M.kacan, M.sl, M.ach]).forEach((m, j) => T.buyukSayi(s, m.f(top(m)), m.ad, T.X + j * 2.45, 6.12, 2.3));
+    }
+    // ---- Köpük ve talep ----
+    if (M.kopuk.d && M.talep.d) for (let p = 0; p < n; p += 12){
+      const K = selectedMonths.slice(p, p + 12), s = T.sayfa('Köpük çağrı ve talep', alt, 144), kv = selectedMonths.map(mk => ayDeger(M.kopuk, mk) || 0), tv = selectedMonths.map(mk => ayDeger(M.talep, mk) || 0), a = kv.indexOf(Math.max(...kv)), b = tv.indexOf(Math.max(...tv));
+      T.sonuc(s, a === b ? `Köpük çağrı da talep de en çok ${A.de(uzunAd(selectedMonths[a]).replace(/ \d+$/, ''))}` : `Köpük çağrı en çok ${A.de(A.AY[ayNo(selectedMonths[a])[1] - 1])}, talep en çok ${A.de(A.AY[ayNo(selectedMonths[b])[1] - 1])}`);
+      T.ayBlok(s, { y: 1.8, h: 1.75, etiket: K.map(kisaAd), deger: A.bin(K.map(mk => ayDeger(M.kopuk, mk))), renk: [B.koyu], ad: 'Köpük çağrı (bin)', satir: var_([M.kopukO]).map(m => ({ ad: m.ad, v: K.map(mk => ayDeger(m, mk)), f: m.f })) });
+      T.ayBlok(s, { y: 4.35, h: 1.75, etiket: K.map(kisaAd), deger: A.bin(K.map(mk => ayDeger(M.talep, mk))), renk: [B.seri[2]], ad: 'Talep (bin)', satir: var_([M.dis]).map(m => ({ ad: m.ad, v: K.map(mk => ayDeger(m, mk)), f: m.f })) });
+      T.yaz(s, [{ text: 'Dönem toplamı: ', options: { bold: true, color: B.koyu } }, { text: `${tam(top(M.kopuk))} köpük çağrı, ${tam(top(M.talep))} talep` }], T.X, 6.75, T.CW, 0.3, { fontSize: 14 });
     }
   }
-
-  // --- Detaylı Liste: seçili HER ay için ayrı slayt(lar) - TÜM metrikler, veri olmayan günler elenir ---
+  // ---- Her ay tek slayt ----
+  const gunler = mk => { const [y, a] = ayNo(mk); return monthRows(y, a - 1).filter(r => [M.gelen, M.cevap, M.kacan].some(m => gunDeger(m, r) > 0)).sort((p, q) => p.date - q.date); };   // Gelen / Cevaplanan / Kaçan'ı olmayan günler elenir
   selectedMonths.forEach(mk => {
-    const [yStr, mStr] = mk.split('-');
-    const year = parseInt(yStr), month = parseInt(mStr) - 1;
-    const allRows = monthRows(year, month);
-    // Gelen/Cevaplanan/Kaçan'ın ÜÇÜ DE boş/0 olan günler, tabloyu kısaltmak için elenir.
-    const rows = allRows.filter(r => {
-      const g = defGelen ? parseNum(cellRaw(r.raw, defGelen.index)) : null;
-      const c = defCevap ? parseNum(cellRaw(r.raw, defCevap.index)) : null;
-      const k = defKacan ? parseNum(cellRaw(r.raw, defKacan.index)) : null;
-      return (g && g > 0) || (c && c > 0) || (k && k > 0);
-    });
-
-    const s = pres.addSlide();
-    s.addText(`Detaylı Liste — ${presMonthLabel(mk)}`, { x: 0.5, y: 0.3, w: 12, h: 0.4, fontFace: 'Georgia', fontSize: 18, color: NAVY, bold: true });
-    s.addText(`${rows.length} / ${allRows.length} gün gösteriliyor (veri olmayan günler elendi)`, { x: 0.5, y: 0.68, w: 12.3, h: 0.25, fontFace: 'Arial', fontSize: 9, color: DIM, italic: true });
-
-    const dailyCols = COLUMN_DEFS; // TÜM metrikler
-    const header = [{ text:'Tarih', options:{ bold:true, fill:{color:'4FC3F7'}, color:NAVY, fontSize:7.5 } },
-      ...dailyCols.map(d => ({ text: d.name, options:{ bold:true, fill:{color:'4FC3F7'}, color:NAVY, align:'center', fontSize:7.5 } }))];
-    const bodyRows = rows.map(r => [
-      { text: r.date.toLocaleDateString('tr-TR', {day:'2-digit', month:'2-digit'}), options:{ fontSize: 7.5, color: NAVY, bold:true } },
-      ...dailyCols.map(d => {
-        const v = d.type === 'dur' ? parseDuration(cellRaw(r.raw, d.index)) : parseNum(cellRaw(r.raw, d.index));
-        return { text: presFmt(d, v), options:{ align:'center', fontSize: 7.5 } };
-      })
-    ]);
-    if (bodyRows.length){
-      s.addTable([header, ...bodyRows], { x: 0.3, y: 1.0, w: 12.7, border: { type:'solid', color: LINE, pt: 0.4 }, fontFace: 'Consolas', autoPage: true, newSlideStartY: 0.6, rowH: 0.18 });
-    } else {
-      s.addText('Bu ay için (veri içeren) günlük kayıt bulunamadı.', { x: 0.5, y: 1.3, w: 8, h: 0.4, fontFace: 'Arial', fontSize: 12, color: DIM });
-    }
-
-    // --- Ayın günlük grafiği: tablonun HEMEN ARDINDAN, ayrı bir slaytta - o ayın HER
-    // GÜNÜNÜ (boş günler dahil, tam ay görünsün diye) gösterir, üstünde ay adı yazar. ---
-    if (allRows.length && (defGelen || defCevap || defKacan)){
-      const gs = pres.addSlide();
-      gs.addText(`${presMonthLabel(mk)} — Günlük Seyir`, { x: 0.5, y: 0.3, w: 12, h: 0.45, fontFace: 'Georgia', fontSize: 20, color: NAVY, bold: true });
-
-      const sortedRows = [...allRows].sort((a,b) => a.date - b.date);
-      const dayLabels = sortedRows.map(r => String(r.date.getDate()));
-      const dailyBarSeries = [defGelen, defCevap, defKacan].filter(Boolean).map(d => ({
-        name: d.name, labels: dayLabels,
-        values: sortedRows.map(r => parseNum(cellRaw(r.raw, d.index)) || 0)
-      }));
-      const dailyBarColors = [BLUE, '3ddc97', 'e85d5d'].slice(0, dailyBarSeries.length);
-      const dailyChartBlocks = [{ type: 'bar', data: dailyBarSeries, options: { chartColors: dailyBarColors } }];
-      if (defKopukSayi){
-        dailyChartBlocks.push({
-          type: 'line',
-          data: [{ name: defKopukSayi.name, labels: dayLabels, values: sortedRows.map(r => parseNum(cellRaw(r.raw, defKopukSayi.index)) || 0) }],
-          options: { chartColors: ['000000'] }
-        });
-      }
-      gs.addChart(dailyChartBlocks, {
-        x: 0.4, y: 0.9, w: 12.5, h: 6.0,
-        showLegend: true, legendPos: 'b', legendFontSize: 9,
-        catAxisLabelFontSize: 8, valAxisLabelFontSize: 8,
-        catAxisTitle: 'Gün', showCatAxisTitle: true,
-      });
-    }
+    const g = gunler(mk), s = T.sayfa(uzunAd(mk), n === 1 ? 'ALO 144 Sosyal Yardım Hattı, gelen arama dağılımı' : 'ALO 144 Sosyal Yardım Hattı', 144);
+    if (!g.length){ T.sonuc(s, 'Bu ay için günlük kayıt yok'); return; }
+    const sira = g.slice().sort((p, q) => (gunDeger(M.gelen, q) || 0) - (gunDeger(M.gelen, p) || 0)), en = sira[0], esl = gunDeger(M.sl, en);
+    if (M.sl.d) T.kirmiziNot(s, A.HEDEF);
+    T.sonuc(s, `En yoğun gün ${tr(en.date)} ${GUNLER[en.date.getDay()]}: ${tam(gunDeger(M.gelen, en))} gelen çağrı` + (A.dolu(esl) ? `, hizmet seviyesi ${yz(esl)}` : ''));
+    T.altBaslik(s, 'Güne göre gelen çağrı', T.X, 1.8, 6);
+    T.cubuk(s, g.map(r => String(r.date.getDate())), g.map(r => gunDeger(M.gelen, r) || 0), { ad: 'Gelen çağrı', x: T.X - 0.05, y: 2.1, w: T.CW + 0.1, h: 2.4, chartColors: renk(g.map(r => gunDeger(M.sl, r))), barGapWidthPct: 35, dataLabelFontSize: g.length > 24 ? 9 : 10.5, dataLabelFontBold: false });
+    T.altBaslik(s, 'Ayın özeti', T.X, 4.65, 4);
+    const oz = var_([M.gelen, M.cevap, M.kacan, M.sl, M.ar, M.ach, M.asa, M.kopuk, M.talep]).map(m => [m.ad, m.f(ayDeger(m, mk))]);
+    oz.splice(1, 0, ['Günlük ortalama gelen', tam(ayDeger(M.gelen, mk) / g.length)]);
+    T.deger(s, oz.slice(0, 5), T.X, 5.0, 2.95, { ad: 12, punto: 14, sag: 1.1, rowH: 0.36 }); T.deger(s, oz.slice(5), T.X + 3.2, 5.0, 2.75, { ad: 12, punto: 14, sag: 1.05, rowH: 0.36 });
+    T.altBaslik(s, 'En yoğun günler', 7.0, 4.65, 4);
+    const kol = var_([M.gelen, M.cevap, M.kacan, M.sl]);
+    T.tablo(s, [[T.baslikHucre('Gün'), ...kol.map(m => T.baslikHucre(m.ad.replace(' çağrı', ''), { align: 'right' }))]].concat(sira.slice(0, 5).map(r => [T.hucre(`${tr(r.date)} ${GUNLER[r.date.getDay()]}`), ...kol.map(m => { const v = gunDeger(m, r), k = m === M.sl && A.dolu(v) && dusuk(v); return T.hucre(m.f(v), { align: 'right', color: k ? B.kirmizi : B.metin, bold: k }); })])),
+      { x: 7.0, y: 5.0, w: 5.73, colW: [1.93, 0.9, 1.05, 0.75, 1.1], rowH: 0.31, fontSize: 12 });
   });
-
-  // --- Aylık Özet: seçili aylar için TÜM metrikler tablo + kombine grafik (Gelen/Cevap/Kaçan sütun, Köpük Talep Sayısı çizgi) ---
-  {
-    const s = pres.addSlide();
-    s.addText('Aylık Özet', { x: 0.5, y: 0.3, w: 10, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: NAVY, bold: true });
-
-    const summaryDefs = COLUMN_DEFS; // TÜM metrikler
-    const header = [{ text:'Ay', options:{ bold:true, fill:{color:'4FC3F7'}, color:NAVY, fontSize:8 } },
-      ...summaryDefs.map(d => ({ text: d.name, options:{ bold:true, fill:{color:'4FC3F7'}, color:NAVY, align:'center', fontSize:8 } }))];
-    const rows = selectedMonths.map(mk => {
-      const [y, m] = mk.split('-');
-      return [
-        { text: presMonthLabel(mk), options:{ bold:true, color:ACCENT, fontSize:8 } },
-        ...summaryDefs.map(d => ({ text: presFmt(d, aggregateForMonth(d, +y, +m-1)), options:{ align:'center', fontSize:8 } }))
-      ];
-    });
-    s.addTable([header, ...rows], { x: 0.3, y: 0.72, w: 12.7, border: { type:'solid', color: LINE, pt: 0.5 }, fontFace: 'Consolas', autoPage: false, rowH: 0.24 });
-
-    const chartY = 0.72 + 0.24 * (rows.length + 1) + 0.25;
-    if (defGelen || defCevap || defKacan){
-      const barSeries = [defGelen, defCevap, defKacan].filter(Boolean).map(d => ({
-        name: d.name, labels: monthLabels,
-        values: selectedMonths.map(mk => { const [y,m]=mk.split('-'); return aggregateForMonth(d, +y, +m-1) || 0; })
-      }));
-      const barColors = [BLUE, '3ddc97', 'e85d5d'].slice(0, barSeries.length);
-      const chartBlocks = [{ type: 'bar', data: barSeries, options: { chartColors: barColors } }];
-      if (defKopukSayi){
-        chartBlocks.push({
-          type: 'line',
-          data: [{ name: defKopukSayi.name, labels: monthLabels, values: selectedMonths.map(mk => { const [y,m]=mk.split('-'); return aggregateForMonth(defKopukSayi, +y, +m-1) || 0; }) }],
-          options: { chartColors: ['000000'] }
-        });
-      }
-      s.addChart(chartBlocks, {
-        x: 0.5, y: chartY, w: 12.3, h: Math.max(2.5, 6.9 - chartY),
-        showLegend: true, legendPos: 'b', legendFontSize: 9,
-        catAxisLabelFontSize: 9, valAxisLabelFontSize: 9,
-      });
-    }
-  }
-
-  await pres.writeFile({ fileName: `ALO144-Gelen-Arama-Sunum-${new Date().toISOString().slice(0,10)}.pptx` });
+  // ---- Ek: gün gün tablolar ----
+  if (gunTablo) selectedMonths.forEach(mk => {
+    const g = gunler(mk), kol = var_([M.gelen, M.cevap, M.kacan, M.sl, M.ach, M.kopuk]); if (!g.length) return;
+    const s = T.sayfa(`Ek: ${uzunAd(mk)} gün gün`, 'ALO 144 Sosyal Yardım Hattı', 144), h = Math.min(0.27, 5.7 / (g.length + 2)), w = (T.CW - 2.6) / kol.length;
+    if (M.sl.d) T.kirmiziNot(s, A.HEDEF, { y: 1.02, h: 0.22 });
+    const satir = (ad, f, o) => [T.hucre(ad, o)].concat(kol.map(m => { const v = f(m), k = m === M.sl && A.dolu(v) && dusuk(v); return T.hucre(m.f(v), Object.assign({ align: 'right', color: k ? B.kirmizi : B.metin, bold: k }, o)); }));
+    T.tablo(s, [[T.baslikHucre('Gün'), ...kol.map(m => T.baslikHucre(m.ad, { align: 'right' }))]].concat(g.map(r => satir(`${tr(r.date)} ${GUNLER[r.date.getDay()]}`, m => gunDeger(m, r)))).concat([satir('Ay', m => ayDeger(m, mk), { bold: true, color: B.koyu })]),
+      { x: T.X, y: 1.25, w: T.CW, colW: [2.6].concat(kol.map(() => w)), rowH: h, fontSize: g.length > 24 ? 10.5 : 12 });
+  });
+  await T.indir(`ALO144-Gelen-Arama-Sunum-${new Date().toISOString().slice(0,10)}.pptx`);
 }
 
 // ----- Hazır Sunumlar (Panel, 13.12.2026): "Sunum Oluştur"un aynısı; kartın ay aralığındaki veri olan aylar seçili sayılır. -----
@@ -5736,7 +5646,9 @@ window.HAZIR_RAPOR_URET['sunum-gelen'] = async (secim) => {
   const [k1, k2] = a <= b ? [a, b] : [b, a];
   const aylar = getAvailableMonths().filter(mk => mk >= k1 && mk <= k2);
   if (!aylar.length) throw new Error('Seçilen aylarda veri yok.');
-  return hsSunumYakala(() => presGenerate(aylar));
+  // Kartın "Gün gün tablo" seçeneği Evet ise günlük tablolar sunumun sonuna eklenir
+  const sc = secim.secenekler || {}, gk = Object.keys(sc).find(k => k.toLocaleUpperCase('tr-TR').startsWith('GÜN GÜN'));
+  return hsSunumYakala(() => presGenerate(aylar, !!gk && String(sc[gk]).toLocaleUpperCase('tr-TR') === 'EVET'));
 };
 
 // --- Events ---
@@ -8071,7 +7983,10 @@ function ihOneCikanlar(counts, total, beklenen, beklenenToplam, etiket){
 
 // Gelen Arama Dağılımı'ndan günlük çağrı (Cevaplanan) toplamlarını bir kere çeker,
 // tarihe göre bir Map'e koyar - İzin Haritası açıldığında lazy-load, sonra önbellekten kullanılır.
-async function ihEnsureCallsLoaded(){
+// Aynı anda iki yerden istenirse ikisi de aynı yüklemenin bitmesini bekler (29.12.2026: sunum çağrılar gelmeden üretilip 0 yazabiliyordu)
+let ihCallsYukleniyor = null;
+function ihEnsureCallsLoaded(){ return ihCallsYukleniyor = ihCallsYukleniyor || ihCallsYukle().finally(() => { ihCallsYukleniyor = null; }); }
+async function ihCallsYukle(){
   await ihAyarlariYukle();
   if (ihCallsByDate) return ihCallsByDate;
   ihCallsByDate = new Map();
@@ -8789,154 +8704,96 @@ document.getElementById('ih-personSelect').addEventListener('change', (e) => {
   ihRender();
 });
 
-// --- Madde 9: İzin Haritası Sunumu üretimi (pptxgenjs, tamamen tarayıcıda) ---
-// Analiz sayfasındaki presAnalizGenerate ile AYNI mimari/renk paleti.
-const IH_PRES_NAVY='1E2761', IH_PRES_ACCENT='E8A53D', IH_PRES_DARK='141A44', IH_PRES_WHITE='FFFFFF',
-      IH_PRES_DIM='5D6572', IH_PRES_LINE='E3E6EF', IH_PRES_BLUE='5B9CF6', IH_PRES_RED='E85D5D', IH_PRES_PURPLE='8B7FD8';
-
+// --- Madde 9: İzin Haritası Sunumu (görünüm: sunum-altyapi.js, 29.12.2026) ---
 function ihPresYearLabel(year){ return year === 'all' ? 'Tüm Yıllar' : String(year); }
-
+function ihPresTur(){ return ihMode === 'yillik' ? 'Yıllık İzin' : ihMode === 'rapor' ? 'Rapor' : 'Yıllık İzin ve Rapor'; }
+// Üstte ay ay izin (yığılmış çubuk), altında aynı aylarla hizalı satırlar
+function ihPresAyBlok(T, s, etiket, yillik, rapor, cagri, y, h){
+  const B = T.C, sol = 1.75, cw = T.CW - sol, seri = [];
+  if (ihMode !== 'rapor') seri.push({ name: 'Yıllık izin', labels: etiket, values: yillik }); if (ihMode !== 'yillik') seri.push({ name: 'Rapor', labels: etiket, values: rapor });
+  const toplam = etiket.map((_, i) => (ihMode !== 'rapor' ? yillik[i] : 0) + (ihMode !== 'yillik' ? rapor[i] : 0));
+  T.cubuk(s, null, null, { ad: 'Aylara göre izin ve rapor günü', seriler: seri, x: T.X + sol, y, w: cw, h, barGrouping: 'stacked', chartColors: ihMode === 'rapor' ? [B.kirmizi] : [B.gecen, B.kirmizi], catAxisHidden: true, showValue: false, barGapWidthPct: 45, layout: { x: 0, y: 0.02, w: 1, h: 0.97 } });
+  T.yaz(s, 'Gün sayısı', T.X, y + h - 0.55, sol - 0.1, 0.5, { fontSize: 12, bold: true, color: B.koyu, valign: 'bottom' });
+  const r = (ad, v, o) => [T.cizgisiz(ad, { bold: true, color: B.koyu })].concat(v.map(x => T.cizgisiz(x ? AloSunum.sayi(x) : '–', Object.assign({ align: 'center' }, o))));
+  const st = [[T.cizgisiz(''), ...etiket.map(a => T.cizgisiz(a, { bold: true, color: B.koyu, align: 'center' }))]];
+  if (ihMode !== 'rapor') st.push(r('Yıllık izin', yillik)); if (ihMode !== 'yillik') st.push(r('Rapor', rapor, { color: B.kirmizi }));
+  if (seri.length > 1) st.push(r('Toplam', toplam, { bold: true })); st.push(r('Gelen çağrı (bin)', AloSunum.bin(cagri)));
+  T.tablo(s, st, { x: T.X, y: y + h + 0.02, w: T.CW, colW: [sol].concat(etiket.map(() => cw / etiket.length)), rowH: 0.31, fontSize: 12, margin: 0 });
+}
 async function ihPresGenerateLocation(year){
-  const records = ihFilteredRecords();
-  const monthly = ihMonthlyView(records, year);
-  const ranking = ihOverlapRanking(records, year);
-  const raporRanking = ihRaporRanking(year);
-
-  const pres = new PptxGenJS();
-  pres.layout = 'LAYOUT_WIDE';
-  pres.author = 'ZAFER ÇOLAK';
-  pres.company = 'ALO 144 Osmaniye';
-  pres.title = 'İzin Haritası Sunumu — Lokasyon';
-
-  // 1) Kapak
+  const records = ihFilteredRecords(), monthly = ihMonthlyView(records, year), ranking = ihOverlapRanking(records, year), raporRanking = ihRaporRanking(year);
+  const A = AloSunum, B = A.BICIM, S = A.sayi, T = await A.ac({ baslik: 'İzin Haritası, Lokasyon' }), alt = `ALO 144 Osmaniye, ${ihPresYearLabel(year)}`;
+  const top = a => monthly.reduce((t, m) => t + (m[a] || 0), 0), Y = ihMode === 'rapor' ? 0 : top('yillik'), R = ihMode === 'yillik' ? 0 : top('rapor');
+  // Sonda verisi olmayan (henüz gelmemiş) aylar gösterilmez
+  let son = 11; while (son > 0 && !monthly[son].yillik && !monthly[son].rapor && !monthly[son].calls) son--;
+  const L = monthly.slice(0, son + 1), t = L.map(m => (ihMode !== 'rapor' ? m.yillik : 0) + (ihMode !== 'yillik' ? m.rapor : 0)), en = t.indexOf(Math.max(...t));
   {
-    const s = pres.addSlide();
-    s.background = { color: IH_PRES_DARK };
-    s.addText('ALO 144', { x: 0.6, y: 2.7, w: 10, h: 0.4, fontFace: 'Consolas', fontSize: 13, color: IH_PRES_ACCENT, bold: true, charSpacing: 2 });
-    s.addText('İzin Haritası — Lokasyon Genel Görünüm', { x: 0.6, y: 3.15, w: 11.5, h: 0.9, fontFace: 'Georgia', fontSize: 28, color: IH_PRES_WHITE, bold: true });
-    s.addText(`${ihPresYearLabel(year)}${ihMode !== 'birlikte' ? '  ·  ' + (ihMode === 'yillik' ? 'Yıllık İzin' : 'Rapor') : '  ·  Yıllık İzin + Rapor'}`, { x: 0.6, y: 3.95, w: 11.5, h: 0.4, fontFace: 'Arial', fontSize: 14, color: 'CADCFC' });
-    s.addText(`Hazırlanma tarihi: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.7, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 10, color: IH_PRES_DIM });
+    const s = T.sayfa(ihMode === 'birlikte' ? 'İzin ve rapor durumu' : ihPresTur(), alt, 144);
+    T.sonuc(s, Y + R ? `En çok izin ve rapor günü ${A.de(A.AY[en])}: ${S(t[en])} gün`.replace('izin ve rapor günü', ihMode === 'yillik' ? 'yıllık izin günü' : ihMode === 'rapor' ? 'rapor günü' : 'izin ve rapor günü') : 'Bu kapsamda izin ya da rapor kaydı yok');
+    if (ihMode === 'birlikte') T.yaz(s, [{ text: '■ ', options: { color: B.gecen } }, { text: 'Yıllık izin    ' }, { text: '■ ', options: { color: B.kirmizi } }, { text: 'Rapor' }], 9.2, 1.38, 3.53, 0.3, { align: 'right', color: B.gri });
+    ihPresAyBlok(T, s, L.map(m => m.label.length > 7 && L.length > 9 ? m.label.slice(0, 7) : m.label), L.map(m => m.yillik), L.map(m => m.rapor), L.map(m => m.calls), 1.85, 2.35);
+    T.cizgi(s, 6.0);
+    const kisaN = raporRanking.reduce((x, p) => x + p.kisaN, 0), bit = raporRanking.reduce((x, p) => x + p.bitisikN, 0), q = [];
+    if (ihMode !== 'rapor') q.push([S(Y), 'Yıllık izin günü']); if (ihMode !== 'yillik') q.push([S(R), 'Rapor günü'], [S(kisaN), 'Kısa rapor'], [kisaN ? A.yuzde(bit / kisaN * 100, 0) : '–', 'Tatile bitişik kısa rapor']);
+    q.push([S(ranking.filter(p => p.overlap > 0).length), 'Yoğun günde izin ya da raporu olan kişi']);
+    q.forEach((x, i) => T.buyukSayi(s, x[0], x[1], T.X + i * 2.45, 6.08, 2.3));
   }
-
-  // 2) Aylık İzin + Çağrı grafiği
-  // NOT (25.08.2026): pptxgenjs 3.12.0'ın combo-chart + secondaryValAxis özelliği KÜTÜPHANE
-  // HATASI içeriyor - ikincil eksen için axId REFERANS EDİYOR ama gerçek <c:catAx>/<c:valAx>
-  // TANIMINI hiç yazmıyor, bu da PowerPoint'in dosyayı bozuk sayıp "Onar" istemesine yol açıyor
-  // (gerçek pptx üretilip zip/XML seviyesinde doğrulanarak tespit edildi). Çözüm: İzin ve Çağrı'yı
-  // TEK grafik yerine İKİ AYRI grafik olarak alt alta koyuyoruz - her biri tek eksenli, kütüphanenin
-  // zaten sağlam çalışan tekli-grafik koduna dayanıyor, skala karışıklığı da otomatik önleniyor.
   {
-    const s = pres.addSlide();
-    s.addText('Aylık İzin Yoğunluğu ve Çağrı', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: IH_PRES_NAVY, bold: true });
-    const labels = monthly.map(m => m.label.slice(0,3));
-    s.addChart(pres.ChartType.bar, [
-      { name: 'Yıllık İzin', labels, values: monthly.map(m => m.yillik) },
-      { name: 'Rapor', labels, values: monthly.map(m => m.rapor) },
-    ], { x: 0.5, y: 0.8, w: 12.3, h: 2.95, showLegend: true, legendPos: 'b', legendFontSize: 9, catAxisLabelFontSize: 8.5, valAxisLabelFontSize: 9, barGrouping: 'stacked', chartColors: [IH_PRES_ACCENT, IH_PRES_PURPLE] });
-    s.addChart(pres.ChartType.line, [
-      { name: 'Çağrı', labels, values: monthly.map(m => m.calls) },
-    ], { x: 0.5, y: 3.9, w: 12.3, h: 2.6, showLegend: true, legendPos: 'b', legendFontSize: 9, catAxisLabelFontSize: 8.5, valAxisLabelFontSize: 9, chartColors: [IH_PRES_BLUE] });
+    const s = T.sayfa('Yoğun günlerde izin ve rapor', alt, 144), l = ranking.slice(0, 15);
+    if (l.length){
+      T.sonuc(s, `Çağrının yoğun olduğu günlere en çok denk gelen: ${l[0].personel}, ${l[0].total} günün ${l[0].overlap}’${A.iyelik(l[0].overlap)}`);
+      const o = { align: 'center' };
+      T.tablo(s, [[T.baslikHucre('Personel'), T.baslikHucre('Yıllık izin', o), T.baslikHucre('Rapor', o), T.baslikHucre('Toplam gün', o), T.baslikHucre('Yoğun güne denk gelen', o)]].concat(l.map(p => [T.hucre(String(p.personel).toLocaleUpperCase('tr-TR')), T.hucre(p.yillik, o), T.hucre(p.rapor, o), T.hucre(p.total, o), T.hucre(p.overlap, { align: 'center', bold: true, color: B.kirmizi })])),
+        { x: T.X, y: 1.85, w: T.CW, colW: [4.73, 1.7, 1.7, 1.8, 2.2], rowH: 0.31, fontSize: 13 });
+    } else T.sonuc(s, 'Yoğun çağrı günlerine denk gelen izin ya da rapor yok');
   }
-
-  // 3) Çağrı Yoğun Günlerde İzin Kullanma Eğilimi (ilk 15)
-  {
-    const s = pres.addSlide();
-    s.addText('Çağrı Yoğun Günlerde İzin Kullanma Eğilimi', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 18, color: IH_PRES_NAVY, bold: true });
-    const header = ['Personel','Yıllık İzin','Rapor','Toplam','Yoğun Günde'].map(t => ({ text: t, options: { bold:true, fill:{color:'4FC3F7'}, color:IH_PRES_NAVY, align:'center', fontSize:9 } }));
-    const bodyRows = ranking.slice(0, 15).map(p => [
-      { text: p.personel, options: { fontSize: 9 } },
-      { text: String(p.yillik), options: { align:'center', fontSize: 9 } },
-      { text: String(p.rapor), options: { align:'center', fontSize: 9 } },
-      { text: String(p.total), options: { align:'center', fontSize: 9 } },
-      { text: String(p.overlap), options: { align:'center', fontSize: 9, bold: true, color: IH_PRES_ACCENT } },
-    ]);
-    if (bodyRows.length){
-      s.addTable([header, ...bodyRows], { x: 0.5, y: 0.85, w: 12.3, border: { type:'solid', color: IH_PRES_LINE, pt: 0.4 }, fontFace: 'Consolas', rowH: 0.32 });
-    } else {
-      s.addText('Bu kapsamda çakışma tespit edilmedi.', { x: 0.5, y: 1, w: 10, h: 0.4, fontSize: 12, color: IH_PRES_DIM });
-    }
+  if (ihMode !== 'yillik'){
+    const s = T.sayfa('Kısa raporların düzeni', alt, 144), l = raporRanking.slice(0, 15), o = { align: 'center' };
+    if (l.length){
+      const hep = raporRanking.filter(p => p.bitisikN === p.kisaN).length;
+      T.sonuc(s, hep ? `${hep} kişinin kısa raporlarının tamamı tatile bitişik` : `Kısa raporu tatile en çok bitişik olan: ${l[0].personel}`);
+      T.tablo(s, [[T.baslikHucre('Personel'), T.baslikHucre('Rapor günü', o), T.baslikHucre('Kısa rapor', o), T.baslikHucre('Tatile bitişik', o), T.baslikHucre('En çok düştüğü gün'), T.baslikHucre('Uzun rapor', o)]].concat(l.map(p => [T.hucre(String(p.personel).toLocaleUpperCase('tr-TR')), T.hucre(p.raporGun, o), T.hucre(`${p.kisaN} (${p.kisaGun} gün)`, o),
+        T.hucre(`${p.bitisikN} / ${p.kisaN}`, { align: 'center', bold: true, color: p.bitisikN === p.kisaN ? B.kirmizi : B.koyu }), T.hucre(p.oneGun.length ? p.oneGun.map(x => `${x.label} (${x.count})`).join(', ') : '–'), T.hucre(p.uzunN ? `${p.uzunN} (${p.uzunGun} gün)` : '–', o)])),
+        { x: T.X, y: 1.85, w: T.CW, colW: [3.73, 1.4, 1.7, 1.5, 2.1, 1.7], rowH: 0.31, fontSize: 13 });
+      T.yaz(s, `Ardışık rapor günleri tek rapor sayılır; ${IH_KISA_SINIR} gün ve altı kısa rapordur.`, T.X, 6.88, 10, 0.25, { fontSize: 11, color: B.gri });
+    } else T.sonuc(s, 'Kısa rapor yok');
   }
-
-  // 4) Kısa rapor deseni (ilk 15) - ardışık rapor günleri tek rapor; desen yalnız kısa raporlarda
-  {
-    const s = pres.addSlide();
-    s.addText('Kısa Rapor Deseni', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 18, color: IH_PRES_NAVY, bold: true });
-    const header = ['Personel','Rapor Günü','Kısa Rapor','Tatile Bitişik','En Çok Düştüğü Gün','Uzun Rapor'].map(t => ({ text: t, options: { bold:true, fill:{color:'4FC3F7'}, color:IH_PRES_NAVY, align:'center', fontSize:9 } }));
-    const bodyRows = raporRanking.slice(0, 15).map(p => [
-      { text: p.personel, options: { fontSize: 9 } },
-      { text: String(p.raporGun), options: { align:'center', fontSize: 9 } },
-      { text: `${p.kisaN} (${p.kisaGun} gün)`, options: { align:'center', fontSize: 9 } },
-      { text: `${p.bitisikN}/${p.kisaN} · %${Math.round(p.bitisikN / p.kisaN * 100)}`, options: { align:'center', fontSize: 9, color: IH_PRES_NAVY } },
-      { text: p.oneGun.length ? p.oneGun.map(x => `${x.label} (${x.count})`).join(', ') : '—', options: { align:'center', fontSize: 9 } },
-      { text: p.uzunN ? `${p.uzunN} (${p.uzunGun} gün)` : '—', options: { align:'center', fontSize: 9 } },
-    ]);
-    if (bodyRows.length) s.addTable([header, ...bodyRows], { x: 0.5, y: 1.2, w: 12.3, border: { type:'solid', color: IH_PRES_LINE, pt: 0.4 }, fontFace: 'Consolas', rowH: 0.3 });
-    else s.addText('Belirgin bir kısa rapor deseni tespit edilmedi.', { x: 0.5, y: 1.3, w: 10, h: 0.4, fontSize: 12, color: IH_PRES_DIM });
-  }
-
-  const fname = `ALO144-IzinHaritasi-Lokasyon-Sunum-${fmtDate(new Date())}.pptx`;
-  await pres.writeFile({ fileName: fname });
+  await T.indir(`ALO144-IzinHaritasi-Lokasyon-Sunum-${fmtDate(new Date())}.pptx`);
 }
 
 async function ihPresGeneratePerson(sicil, year){
-  const records = ihFilteredRecords();
-  const pat = ihPersonPattern(records, sicil, year);
-  const personName = (PERSONS.find(p => p.sicil === sicil) || {}).personel || sicil;
-  const monthCalls = ihCallsMonthlyTotals(year);
-
-  const pres = new PptxGenJS();
-  pres.layout = 'LAYOUT_WIDE';
-  pres.author = 'ZAFER ÇOLAK';
-  pres.company = 'ALO 144 Osmaniye';
-  pres.title = `İzin Haritası Sunumu — ${personName}`;
-
-  // 1) Kapak
+  const pat = ihPersonPattern(ihFilteredRecords(), sicil, year), personName = (PERSONS.find(p => p.sicil === sicil) || {}).personel || sicil, monthCalls = ihCallsMonthlyTotals(year);
+  const A = AloSunum, B = A.BICIM, S = A.sayi, ad = String(personName).toLocaleUpperCase('tr-TR'), T = await A.ac({ baslik: `İzin Haritası, ${ad}` }), alt = `İzin ve rapor durumu, ${ihPresYearLabel(year)}`;
+  const yil = pat.byMonthTur.map(t => t.yillik), rap = pat.byMonthTur.map(t => t.rapor), Y = yil.reduce((a, b) => a + b, 0), R = rap.reduce((a, b) => a + b, 0), ra = pat.raporAnaliz;
+  let son = 11; while (son > 0 && !yil[son] && !rap[son] && !monthCalls[son]) son--;
+  const ay = A.AY.slice(0, son + 1), gunYaz = d => d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   {
-    const s = pres.addSlide();
-    s.background = { color: IH_PRES_DARK };
-    s.addText('ALO 144', { x: 0.6, y: 2.7, w: 10, h: 0.4, fontFace: 'Consolas', fontSize: 13, color: IH_PRES_ACCENT, bold: true, charSpacing: 2 });
-    s.addText('İzin Haritası — ' + personName, { x: 0.6, y: 3.15, w: 11.5, h: 0.9, fontFace: 'Georgia', fontSize: 28, color: IH_PRES_WHITE, bold: true });
-    s.addText(`${ihPresYearLabel(year)}  ·  Toplam ${pat.total} izin  ·  Yoğun günle çakışan: ${pat.overlapDays}`, { x: 0.6, y: 3.95, w: 11.5, h: 0.4, fontFace: 'Arial', fontSize: 14, color: 'CADCFC' });
-    s.addText(`Hazırlanma tarihi: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.7, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 10, color: IH_PRES_DIM });
+    const s = T.sayfa(ad, alt, 144);
+    T.sonuc(s, pat.total ? (ihMode === 'yillik' ? `${S(Y)} gün yıllık izin` : ihMode === 'rapor' ? `${S(R)} gün rapor` : `${S(Y)} gün yıllık izin, ${S(R)} gün rapor`) + `; ${pat.overlapDays ? `${S(pat.overlapDays)} gün yoğun çağrı gününe denk geldi` : 'yoğun çağrı gününe denk gelen yok'}` : 'Bu kapsamda izin ya da rapor kaydı yok');
+    if (ihMode === 'birlikte') T.yaz(s, [{ text: '■ ', options: { color: B.gecen } }, { text: 'Yıllık izin    ' }, { text: '■ ', options: { color: B.kirmizi } }, { text: 'Rapor' }], 9.2, 1.38, 3.53, 0.3, { align: 'right', color: B.gri });
+    ihPresAyBlok(T, s, ay.map(a => ay.length > 9 ? a.slice(0, 7) : a), yil.slice(0, son + 1), rap.slice(0, son + 1), monthCalls.slice(0, son + 1), 1.85, 2.35);
+    T.cizgi(s, 6.0);
+    const q = [[S(pat.total), 'Toplam gün']]; if (ihMode !== 'yillik' && ra && ra.raporGun) q.push([`${ra.kisaN}`, `Kısa rapor (${ra.kisaGun} gün)`], [`${ra.uzunN}`, `Uzun rapor (${ra.uzunGun} gün)`], [ra.kisaN ? `${ra.bitisikN} / ${ra.kisaN}` : '–', 'Tatile bitişik kısa rapor']);
+    q.push([S(pat.overlapDays), 'Yoğun güne denk gelen gün']); q.forEach((x, i) => T.buyukSayi(s, x[0], x[1], T.X + i * 2.45, 6.08, 2.3));
   }
-
-  // 2) Ay Bazlı grafik - Madde 8 (bkz. lokasyon sunumundaki NOT: combo+secondaryValAxis
-  // pptxgenjs 3.12.0'da bozuk dosya üretiyor, bu yüzden iki ayrı tek-eksenli grafik kullanılıyor)
   {
-    const s = pres.addSlide();
-    s.addText('Ay Bazlı İzin Deseni ve Çağrı', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: IH_PRES_NAVY, bold: true });
-    const labels = TR_MONTHS.map(m => m.slice(0,3));
-    s.addChart(pres.ChartType.bar, [
-      { name: 'Yıllık İzin', labels, values: pat.byMonthTur.map(t=>t.yillik) },
-      { name: 'Rapor', labels, values: pat.byMonthTur.map(t=>t.rapor) },
-    ], { x: 0.5, y: 0.8, w: 12.3, h: 2.95, showLegend: true, legendPos: 'b', legendFontSize: 9, catAxisLabelFontSize: 8.5, valAxisLabelFontSize: 9, barGrouping: 'stacked', chartColors: [IH_PRES_ACCENT, IH_PRES_PURPLE] });
-    s.addChart(pres.ChartType.line, [
-      { name: 'Çağrı', labels, values: monthCalls },
-    ], { x: 0.5, y: 3.9, w: 12.3, h: 2.6, showLegend: true, legendPos: 'b', legendFontSize: 9, catAxisLabelFontSize: 8.5, valAxisLabelFontSize: 9, chartColors: [IH_PRES_BLUE] });
-  }
-
-  // 3) Çarpıklık uyarıları + çakışan tarihler
-  {
-    const s = pres.addSlide();
-    s.addText('Desen Tespitleri', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: IH_PRES_NAVY, bold: true });
-    const bullets = [];
-    const ra = pat.raporAnaliz;
-    if (ihMode !== 'yillik' && ra && ra.raporGun){
-      bullets.push('Rapor: ' + ihRaporCumle(ra));
-      if (ra.bitisikOlaylar.length) bullets.push('Tatile bitişik kısa raporlar: ' + ra.bitisikOlaylar.map(e => fmtDate(e[0]) + (e.length > 1 ? '–' + fmtDate(e[e.length-1]) : '')).join(', '));
-      bullets.push(`Ardışık rapor günleri tek rapor sayılır; kısa rapor = ${IH_KISA_SINIR} gün ve altı; uzun raporlarda desen aranmaz.`);
+    const s = T.sayfa('Rapor düzeni ve yoğun günler', `${ad}, ${ihPresYearLabel(year)}`, 144);
+    const kr = ihMode !== 'yillik' && ra && ra.kisaN;
+    T.sonuc(s, kr ? `${ra.kisaN} kısa raporun ${ra.bitisikN}’${A.iyelik(ra.bitisikN)} tatile bitişik` : ihMode !== 'yillik' && ra && ra.raporGun ? 'Raporların tamamı uzun rapor; gün düzeni aranmaz' : 'Bu kapsamda rapor yok');
+    const n = kr ? 6.0 : 0;
+    if (kr){
+      T.altBaslik(s, 'Tatile bitişik kısa raporlar', T.X, 1.9, 5.5);
+      T.yaz(s, ra.bitisikOlaylar.length ? ra.bitisikOlaylar.map(e => gunYaz(e[0]) + (e.length > 1 ? ' – ' + gunYaz(e[e.length - 1]) : '')).join('\n') : 'Yok', T.X, 2.3, 5.5, 3.6, { fontSize: 13, paraSpaceAfter: 3, fit: 'shrink' });
+      if (ra.oneGun.length) T.yaz(s, [{ text: 'En çok düştüğü gün: ', options: { bold: true, color: B.koyu } }, { text: ra.oneGun.map(x => `${x.label} (${x.count})`).join(', ') }], T.X, 2.55 + Math.min(3.6, 0.27 * Math.max(1, ra.bitisikOlaylar.length)), 5.5, 0.35, { fontSize: 14 });
     }
-    if (!bullets.length) bullets.push('Bu kapsamda rapor deseni yok (yıllık izinde gün deseni aranmaz).');
-    s.addText(bullets.map(t => ({ text: t, options: { bullet: { code: '2022' }, breakLine: true, fontSize: 13, color: IH_PRES_NAVY, paraSpaceAfter: 8 } })), { x: 0.5, y: 0.85, w: 12.3, h: 2.2 });
-
-    s.addText('ÇAĞRI-YOĞUN GÜNLERLE ÇAKIŞAN TARİHLER', { x: 0.5, y: 3.2, w: 10, h: 0.3, fontFace: 'Consolas', fontSize: 10, color: IH_PRES_ACCENT, bold: true, charSpacing: 1 });
-    const dateText = pat.overlapDetails.length ? pat.overlapDetails.map(e => `${fmtDate(e.tarih)} (${e.tur})`).join('   ·   ') : 'Yok.';
-    s.addText(dateText, { x: 0.5, y: 3.6, w: 12.3, h: 3.2, fontFace: 'Arial', fontSize: 10.5, color: IH_PRES_DIM });
+    const x = kr ? 6.7 : T.X, w = T.X + T.CW - x, l = pat.overlapDetails, kol = kr ? 3 : 6, sig = kol * 14;
+    T.altBaslik(s, `Yoğun çağrı günlerine denk gelenler (${l.length} gün)`, x, 1.9, w);
+    if (!l.length) T.yaz(s, 'Yok', x, 2.3, w, 0.3);
+    for (let k = 0; k * 14 < Math.min(l.length, sig); k++) T.tablo(s, l.slice(k * 14, k * 14 + 14).map(e => [T.hucre(gunYaz(e.tarih)), T.hucre(e.tur === 'Yıllık İzin' ? 'İzin' : e.tur, { align: 'right', color: e.tur === 'Rapor' ? B.kirmizi : B.gri })]), { x: x + k * (w / kol), y: 2.3, w: w / kol - 0.2, colW: [1.05, w / kol - 1.25], rowH: 0.29, fontSize: 12, margin: 0 });
+    if (l.length > sig) T.yaz(s, `ve ${l.length - sig} gün daha`, x, 6.5, w, 0.3, { color: B.gri });
   }
-
   const safeName = personName.replace(/[^a-zA-Z0-9ÇçĞğİıÖöŞşÜü ]/g, '').trim().replace(/\s+/g, '-');
-  const fname = `ALO144-IzinHaritasi-${safeName}-Sunum-${fmtDate(new Date())}.pptx`;
-  await pres.writeFile({ fileName: fname });
+  await T.indir(`ALO144-IzinHaritasi-${safeName}-Sunum-${fmtDate(new Date())}.pptx`);
 }
 
 // ----- Hazır Sunumlar (Panel, 13.12.2026): İzin Haritası "📊 Sunum"unun iki kapsamı (Lokasyon / Personel), aynı kodla.
@@ -13049,208 +12906,105 @@ function monthsInRangeAsc(from, to){
   return months;
 }
 
+// Görünüm ortak altyapıdan (sunum-altyapi.js, 29.12.2026); hesaplar Analiz sayfasındaki ile aynı fonksiyonlardan.
 async function presAnalizGenerate(from, to){
-  const NAVY='1E2761', ACCENT='E8A53D', DARK='141A44', WHITE='FFFFFF', DIM='5D6572', LINE='E3E6EF', BLUE='5B9CF6', RED='E85D5D', PURPLE='8B7FD8', GREEN='3DDC97';
   if (!from || !to) throw new Error('Geçerli bir tarih aralığı seçili değil.');
-  const fromLabel = from.toLocaleDateString('tr-TR');
-  const toLabel = to.toLocaleDateString('tr-TR');
+  const A = AloSunum, B = A.BICIM, S = A.sayi, T = await A.ac({ baslik: 'Çağrı ve Talep Analizi' });
+  const kisaAy = (y, m) => `${A.AY[m - 1].slice(0, 3)} ${String(y).slice(2)}`, tr = d => d.toLocaleDateString('tr-TR');
+  const tamAylar = (a, b) => a.getDate() === 1 && b.getDate() === new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
+  const aralik = (a, b) => { if (!tamAylar(a, b)) return `${tr(a)} – ${tr(b)}`; const x = A.AY[a.getMonth()], y = A.AY[b.getMonth()], p = a.getFullYear(), q = b.getFullYear(); return p === q ? (x === y ? `${x} ${p}` : `${x} – ${y} ${p}`) : `${x} ${p} – ${y} ${q}`; };
+  const suzgec = currentIl !== 'all' || currentKat.length > 0, ilAd = s => String(s).replace(/^zz/, ''), konuAd = s => String(s).trim();
+  const tAd = (currentKat.length ? (currentKat.length === 1 ? GTD_CATEGORIES[currentKat[0]].name : 'Seçili konuların talebi') : 'Talep') + (currentIl !== 'all' ? `, ${ilAd(currentIl)}` : '');
+  const alt = `ALO 144 Sosyal Yardım Hattı, ${aralik(from, to)}`, orta = { align: 'center' };
+  const { prevFrom, prevTo } = getPrevRange(from, to), onceki = aralik(prevFrom, prevTo);
+  const degis = p => p === null || p === undefined || !isFinite(p) ? '–' : Math.abs(p) >= 100 ? `${S(1 + p / 100, 1)} katı` : `%${S(Math.abs(p), 1)} ${p >= 0 ? 'arttı' : 'azaldı'}`;
+  const ok = (p, kotuArtis) => p === null || p === undefined || !isFinite(p) ? { t: '–', c: B.gri } : { t: `${p >= 0 ? '▲' : '▼'} %${S(Math.abs(p), 1)}`, c: kotuArtis && p > 0 ? B.kirmizi : p >= 0 ? B.koyu : B.gri };
+  let aylar = monthsInRangeAsc(from, to); if (aylar.length > 24) aylar = aylar.slice(-24);
+  const al = map => aylar.map(m => { const e = map.get(monthKey(m.year, m.month)); return e ? e.value : 0; });
+  const cev = al(buildMonthlySumsFromRows(CALLS_ROWS, 'cevap')), kac = al(buildMonthlySumsFromRows(CALLS_ROWS, 'kacan')), gel = al(buildMonthlySumsFromRows(CALLS_ROWS, 'gelen')), gtd = al(buildMonthlySumsFromSeries(gtdSeries));
+  const etk = aylar.length > 12 || new Set(aylar.map(m => m.year)).size > 1 ? aylar.map(m => kisaAy(m.year, m.month)) : aylar.map(m => A.AY[m.month - 1]);
 
-  const pres = new PptxGenJS();
-  pres.layout = 'LAYOUT_WIDE';
-  pres.author = 'ZAFER ÇOLAK';
-  pres.company = 'ALO 144 Osmaniye';
-  pres.title = 'ALO-144 Analiz Sunumu';
-
-  // --- 1) Kapak ---
+  // --- 1) Özet: çağrı ve talep, önceki dönemle ---
   {
-    const s = pres.addSlide();
-    s.background = { color: DARK };
-    s.addText('ALO 144', { x: 0.6, y: 2.7, w: 10, h: 0.4, fontFace: 'Consolas', fontSize: 13, color: ACCENT, bold: true, charSpacing: 2 });
-    s.addText('Analiz — Çağrı × Talep Korelasyonu', { x: 0.6, y: 3.15, w: 11.5, h: 0.9, fontFace: 'Georgia', fontSize: 30, color: WHITE, bold: true });
-    s.addText(`${fromLabel} — ${toLabel}${currentIl !== 'all' ? '  ·  İl: ' + currentIl : ''}${currentKat.length ? '  ·  Kategori: ' + gtdLabel() : ''}`, { x: 0.6, y: 3.95, w: 11.5, h: 0.4, fontFace: 'Arial', fontSize: 14, color: 'CADCFC' });
-    s.addText(`Hazırlanma tarihi: ${new Date().toLocaleDateString('tr-TR')}`, { x: 0.6, y: 6.7, w: 6, h: 0.3, fontFace: 'Arial', fontSize: 10, color: DIM });
+    const s = T.sayfa('Çağrı ve talep analizi', alt, 144), top = (f, a, b) => sumField(CALLS_ROWS, f, a, b), var0 = CALLS_ROWS.some(r => r.date >= prevFrom && r.date <= prevTo);
+    const c1 = top('cevap', from, to), c0 = top('cevap', prevFrom, prevTo), t1 = top('talep', from, to), t0 = top('talep', prevFrom, prevTo), k1 = top('kacan', from, to), k0 = top('kacan', prevFrom, prevTo), g1 = top('gelen', from, to), g0 = top('gelen', prevFrom, prevTo);
+    const p1 = sumSeriesInRange(kopukSeries, from, to), p0 = sumSeriesInRange(kopukSeries, prevFrom, prevTo), o1 = g1 ? k1 / g1 * 100 : null, o0 = g0 ? k0 / g0 * 100 : null;
+    const dC = var0 ? pctChange(c1, c0) : null, dT = var0 ? pctChange(t1, t0) : null;
+    T.sonuc(s, dC === null ? `${S(c1)} çağrı cevaplandı, ${S(t1)} talep alındı` : `Önceki döneme göre cevaplanan çağrı ${degis(dC).replace('katı', 'katına çıktı')}, talep ${degis(dT).replace('katı', 'katına çıktı')}`);
+    T.altBaslik(s, suzgec ? `Aylara göre talep: ${tAd}` : 'Aylara göre cevaplanan çağrı ve talep (bin)', T.X, 1.85, 9);   // il / konu seçiliyse yalnız onun talebi, tam sayıyla
+    T.cubuk(s, null, null, { ad: 'Cevaplanan çağrı ve talep', seriler: suzgec ? [{ name: tAd, labels: etk, values: gtd }] : [{ name: 'Cevaplanan çağrı', labels: etk, values: A.bin(cev) }, { name: tAd, labels: etk, values: A.bin(gtd) }], x: T.X - 0.05, y: 2.1, w: T.CW + 0.1, h: 2.6, barGrouping: 'clustered', chartColors: suzgec ? [B.koyu] : [B.koyu, B.seri[2]], barGapWidthPct: etk.length === 1 ? 400 : 40, showLegend: !suzgec, legendPos: 't', legendFontFace: B.yazi, legendFontSize: 13, legendColor: B.metin, dataLabelFontSize: etk.length > 14 ? 8 : 11, dataLabelFontBold: false, dataLabelFormatCode: '#,##0', catAxisLabelFontSize: etk.length > 14 ? 9 : 12 });
+    const fp = o1 !== null && o0 !== null ? +(o1 - o0).toFixed(1) : null, var1 = kopukSeries.some(p => p.date >= prevFrom && p.date <= prevTo);
+    [['Cevaplanan çağrı', S(c1), S(c0), degis(dC)], [suzgec ? 'Talep (genel)' : 'Talep', S(t1), S(t0), degis(dT)], ['Köpük çağrı', S(p1), var1 ? S(p0) : '–', var1 ? degis(pctChange(p1, p0)) : '–', p0 && p1 >= 2 * p0], ['Kaçan çağrı', S(k1), S(k0), var0 ? degis(pctChange(k1, k0)) : '–', k0 && k1 >= 2 * k0], ['Kaçan çağrı oranı', A.yuzde(o1), A.yuzde(o0), !fp ? (fp === 0 ? 'değişmedi' : '–') : `${S(Math.abs(fp), 1)} puan ${fp > 0 ? 'arttı' : 'azaldı'}`]].forEach((q, i) => {
+      const x = T.X + i * 2.476, w = 2.22, c = q[4] ? B.kirmizi : B.koyu; T.cizgi(s, 4.88, x, w); T.yaz(s, q[0], x, 4.98, w, 0.3, { fontSize: 14, bold: true }); T.yaz(s, q[1], x, 5.28, w, 0.55, { fontSize: 27, bold: true, color: c, valign: 'middle' });
+      if (var0){ T.yaz(s, `Önceki dönem: ${q[2]}`, x, 5.86, w, 0.28, { color: B.gri }); T.yaz(s, q[3], x, 6.16, w, 0.35, { fontSize: 15, bold: true, color: c, valign: 'middle' }); } });
+    if (var0) T.yaz(s, `Önceki dönem: aynı uzunluktaki ${onceki} dönemi`, T.X, 6.72, 9, 0.28, { fontSize: 12, color: B.gri });
   }
-
-  // --- 2) Yönetici Özeti: KPI kutuları + otomatik içgörü ---
-  {
-    const s = pres.addSlide();
-    s.addText('Yönetici Özeti', { x: 0.5, y: 0.3, w: 10, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: NAVY, bold: true });
-
-    const cards = computeKpiCards(from, to);
-    const cols = cards.length <= 4 ? cards.length : Math.ceil(cards.length / 2);
-    const gap = 0.15, areaW = 12.3, startX = 0.5, startY = 0.78, bh = 0.95;
-    const bw = (areaW - gap * (cols - 1)) / cols;
-    cards.forEach((c, i) => {
-      const col = i % cols, row = Math.floor(i / cols);
-      const x = startX + col * (bw + gap), y = startY + row * (bh + gap);
-      s.addShape('roundRect', { x, y, w: bw, h: bh, rectRadius: 0.05, fill: { color: 'F4F5F9' }, line: { color: LINE, width: 0.5 } });
-      s.addText(c.label.toUpperCase(), { x: x+0.12, y: y+0.08, w: bw-0.24, h: 0.3, fontFace: 'Consolas', fontSize: 7, color: DIM, bold: true });
-      const valText = c.opts.isText ? String(c.value) : (c.opts.isPct ? (c.value===null?'—':c.value.toFixed(1)+'%') : (c.value===null||c.value===undefined||isNaN(c.value) ? '—' : Math.round(c.value).toLocaleString('tr-TR')));
-      s.addText(valText, { x: x+0.12, y: y+0.36, w: bw-0.24, h: 0.4, fontFace: 'Georgia', fontSize: 14, color: NAVY, bold: true });
-      if (c.deltaPct !== null && c.deltaPct !== undefined && !isNaN(c.deltaPct)){
-        const up = c.deltaPct >= 0;
-        s.addText(`${up?'▲':'▼'} %${Math.abs(c.deltaPct).toFixed(1)}`, { x: x+0.12, y: y+0.72, w: bw-0.24, h: 0.2, fontFace: 'Arial', fontSize: 8.5, color: up?GREEN:RED, bold: true });
-      }
-    });
-
-    const boxRows = Math.ceil(cards.length / cols);
-    const textY = startY + boxRows * (bh + gap) + 0.25;
-    const sentences = computeInsightSentences(from, to);
-    s.addText('OTOMATİK İÇGÖRÜ', { x: 0.5, y: textY, w: 10, h: 0.3, fontFace: 'Consolas', fontSize: 10, color: ACCENT, bold: true, charSpacing: 1 });
-    s.addText(sentences.map(t => ({ text: t, options: { bullet: { code: '2022' }, breakLine: true, fontSize: 11.5, color: NAVY, paraSpaceAfter: 6 } })), { x: 0.5, y: textY + 0.35, w: 12.3, h: 6.9 - (textY + 0.35) });
+  // --- 2) Kaçan çağrı ---
+  if (aylar.length > 1){
+    const s = T.sayfa('Kaçan çağrı', alt, 144), t = kac.reduce((a, b) => a + b, 0), sira = kac.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, Math.min(3, Math.ceil(kac.length / 3))), pay = t ? sira.reduce((a, x) => a + x[0], 0) / t * 100 : 0;
+    T.sonuc(s, `Kaçan çağrıların ${A.yuzde(pay, 0)}’${A.iyelik(pay)} ${sira.length === 1 ? 'tek ayda' : `${sira.length} ayda`}: ${A.ve(sira.map(x => etk[x[1]]))}`);
+    const buyuk_ = new Set(sira.map(x => x[1]));
+    T.ayBlok(s, { y: 1.9, h: 3.0, etiket: etk, deger: kac, renk: kac.map((_, i) => buyuk_.has(i) ? B.kirmizi : B.koyu), ad: 'Kaçan çağrı', satir: [{ ad: 'Kaçan oranı', v: kac.map((v, i) => gel[i] ? v / gel[i] * 100 : null), f: v => A.yuzde(v) }].concat(etk.length > 12 ? [] : [{ ad: 'Gelen çağrı', v: gel, f: v => S(v) }, { ad: 'Cevaplanan', v: cev, f: v => S(v) }]) });
   }
-
-  // --- 3) Korelasyon: aylık Çağrı/Talep (sütun) + Kaçan (çizgi) ---
+  // --- 3) Aylık karşılaştırma (son 12 ay) ---
   {
-    const s = pres.addSlide();
-    s.addText('Korelasyon — Çağrı, Talep, Kaçan (Aylık)', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: NAVY, bold: true });
-
-    let months = monthsInRangeAsc(from, to);
-    if (months.length > 24) months = months.slice(-24); // son 2 yıl - slaytta okunaklı kalsın diye
-    const callsMap = buildMonthlySumsFromRows(CALLS_ROWS, 'cevap');
-    const kacanMap = buildMonthlySumsFromRows(CALLS_ROWS, 'kacan');
-    const gtdMap = buildMonthlySumsFromSeries(gtdSeries);
-    const labels = months.map(m => monthLabel(m.year, m.month).slice(0,3) + ' ' + String(m.year).slice(2));
-    const getV = (map, m) => { const e = map.get(monthKey(m.year, m.month)); return e ? e.value : 0; };
-
-    const barSeries = [
-      { name: 'Çağrı (Cevaplanan)', labels, values: months.map(m => getV(callsMap, m)) },
-      { name: gtdLabel(), labels, values: months.map(m => getV(gtdMap, m)) }
-    ];
-    const chartBlocks = [
-      { type: 'bar', data: barSeries, options: { chartColors: [BLUE, ACCENT] } },
-      { type: 'line', data: [{ name: 'Kaçan Çağrı', labels, values: months.map(m => getV(kacanMap, m)) }], options: { chartColors: [RED] } }
-    ];
-    s.addChart(chartBlocks, {
-      x: 0.5, y: 0.85, w: 12.3, h: 6.0,
-      showLegend: true, legendPos: 'b', legendFontSize: 9,
-      catAxisLabelFontSize: 8.5, valAxisLabelFontSize: 9
-    });
-    s.addText('Not: Köpük Talep bu grafikte gösterilmiyor — detaylı görünüm dashboard\'daki Analiz sayfasında.', { x: 0.5, y: 6.85, w: 12, h: 0.25, fontFace: 'Arial', fontSize: 8.5, italic: true, color: DIM });
+    const sonAy = `${A.AY[to.getMonth()]} ${to.getFullYear()}`, hep = computeMonthlyRows(), b0 = Math.max(0, hep.findIndex(m => m.label === sonAy)), L = hep.slice(b0, b0 + 12).reverse(), s = T.sayfa('Aylık karşılaştırma', `ALO 144 Sosyal Yardım Hattı, ${L.length ? `${L[0].label} – ${L[L.length - 1].label}` : ''}`, 144);   // seçilen dönemin son ayında biten 12 ay
+    const yv = L.filter(m => m.calls.yoy !== null && isFinite(m.calls.yoy)), art = yv.filter(m => m.calls.yoy > 0).length;
+    T.sonuc(s, yv.length ? `${yv.length} ayın ${art}’${A.iyelikte(art)} cevaplanan çağrı geçen yılın aynı ayının üzerinde` : 'Son 12 ayın çağrı ve talep seyri');
+    const pc = (v, k) => { const o = ok(v, k); return T.hucre(o.t, { align: 'center', color: o.c, bold: o.c === B.kirmizi }); }, sy = v => T.hucre(v === null ? '–' : S(v), { align: 'center', bold: true, color: B.koyu });
+    const gb = t => T.cizgisiz(t, { colspan: 3, align: 'center', bold: true, color: B.koyu, fontSize: 15 }), bh = t => T.baslikHucre(t, Object.assign({}, orta, { fontSize: 11 }));
+    T.tablo(s, [[T.cizgisiz(''), gb('Cevaplanan çağrı'), gb('Kaçan çağrı'), gb(tAd)], [T.baslikHucre('Ay'), ...[1, 2, 3].flatMap(() => [bh('Sayı'), bh('Önceki aya göre'), bh('Geçen yıla göre')])]].concat(L.map(m => [T.hucre(m.label, { bold: true }), sy(m.calls.v), pc(m.calls.mom), pc(m.calls.yoy), sy(m.kacan.v), pc(m.kacan.mom, true), pc(m.kacan.yoy, true), sy(m.gtd.v), pc(m.gtd.mom), pc(m.gtd.yoy)])),
+      { x: T.X, y: 1.85, w: T.CW, colW: [1.6].concat(Array(9).fill(1.17)), rowH: 0.35, fontSize: 12 });
   }
-
-  // --- 4) Aylık Karşılaştırma tablosu (son 12 ay, MoM/YoY renkli) ---
+  // --- 4) Aylara göre yoğunluk (yıl × ay) ---
   {
-    const s = pres.addSlide();
-    s.addText('Aylık Karşılaştırma — MoM / YoY', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 20, color: NAVY, bold: true });
-
-    const allMonths = computeMonthlyRows(); // en yeni önce
-    const monthsForSlide = allMonths.slice(0, 12).reverse(); // eskiden yeniye, tabloda okunması daha doğal
-    const pctCell = (v) => {
-      if (v === null || v === undefined || isNaN(v)) return { text: '—', options: { align:'center', fontSize: 8, color: DIM } };
-      const up = v >= 0;
-      return { text: `${up?'▲':'▼'} %${Math.abs(v).toFixed(1)}`, options: { align:'center', fontSize: 8, color: up?'2E7D32':'C62828', bold: true } };
-    };
-    const numCell = (v) => ({ text: v === null ? '—' : Math.round(v).toLocaleString('tr-TR'), options: { align:'center', fontSize: 8 } });
-
-    const header = ['Ay','Çağrı','MoM','YoY','Kaçan','MoM','YoY', gtdLabel(),'MoM','YoY'].map(t => ({ text: t, options: { bold:true, fill:{color:'4FC3F7'}, color:NAVY, align:'center', fontSize:7.5 } }));
-    const bodyRows = monthsForSlide.map(m => [
-      { text: m.label, options: { fontSize: 8, color: NAVY, bold: true } },
-      numCell(m.calls.v), pctCell(m.calls.mom), pctCell(m.calls.yoy),
-      numCell(m.kacan.v), pctCell(m.kacan.mom), pctCell(m.kacan.yoy),
-      numCell(m.gtd.v), pctCell(m.gtd.mom), pctCell(m.gtd.yoy)
-    ]);
-    s.addTable([header, ...bodyRows], { x: 0.3, y: 0.85, w: 12.7, border: { type:'solid', color: LINE, pt: 0.4 }, fontFace: 'Consolas', autoPage: true, newSlideStartY: 0.6, rowH: 0.28 });
-  }
-
-  // --- 5) Mevsimsellik: Yıl x Ay ısı haritası (renkli tablo) ---
-  {
-    const s = pres.addSlide();
-    s.addText(gtdLabel() + ' — Aylık Yoğunluk (Yıl × Ay)', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 18, color: NAVY, bold: true });
-
-    const { years, matrix, maxVal } = computeHeatmapMatrix(gtdSeries);
-    const heatColorsHex = HEATMAP_COLORS.map(c => c.replace('#','').toUpperCase()); // HEATMAP_COLORS ile aynı, # olmadan
-    function colorFor(v){ if (!v || !maxVal) return 'FFFFFF'; return heatColorsHex[Math.min(4, Math.floor((v/maxVal)*5))]; }
-    function textColorFor(v){ return (!v || !maxVal) ? '5D6572' : heatTextColor(colorFor(v)).replace('#',''); }
-
+    const { years, matrix, maxVal } = computeHeatmapMatrix(gtdSeries), s = T.sayfa('Aylara göre talep yoğunluğu', `ALO 144 Sosyal Yardım Hattı, ${tAd.toLocaleLowerCase('tr-TR') === 'talep' ? 'bütün konular' : tAd}`, 144), pk = peakMonthOverall(gtdSeries);
     if (years.length){
-      const header = ['Yıl', ...DATE_FILTER_MONTH_NAMES.map(m => m.slice(0,3))].map(t => ({ text: t, options: { bold:true, fill:{color:'4FC3F7'}, color:NAVY, align:'center', fontSize:8 } }));
-      const bodyRows = years.slice(0, 6).map(y => [
-        { text: String(y), options: { bold: true, fontSize: 9, color: NAVY } },
-        ...matrix[y].map(v => ({ text: v ? Math.round(v).toLocaleString('tr-TR') : '—', options: { align:'center', fontSize: 8, bold: true, fill: { color: colorFor(v) }, color: textColorFor(v) } }))
-      ]);
-      s.addTable([header, ...bodyRows], { x: 0.3, y: 0.9, w: 12.7, border: { type:'solid', color: LINE, pt: 0.4 }, fontFace: 'Consolas', rowH: 0.45 });
-    } else {
-      s.addText('Bu kategori/il için yeterli geçmiş veri yok.', { x: 0.5, y: 1.2, w: 8, h: 0.4, fontFace: 'Arial', fontSize: 12, color: DIM });
+      T.sonuc(s, pk ? `Talep yıllar ortalamasında en çok ${pk.monthName} ayında: ${S(pk.avg)}` : 'Yıllara göre aylık talep');
+      const pal = ['F3F5FB'].concat(B.harita.slice().reverse().slice(1)), y5 = years.slice(0, 6), renkNo = v => Math.min(4, Math.floor(v / maxVal * 5)), kn = { type: 'solid', color: B.beyaz, pt: 2 };
+      T.tablo(s, [[T.cizgisiz(''), ...A.AY.map(a => T.cizgisiz(a, { align: 'center', bold: true, color: B.koyu }))]].concat(y5.map(y => [T.cizgisiz(String(y), { bold: true, color: B.koyu, fontSize: 16 }), ...matrix[y].map(v => { const n = v ? renkNo(v) : 0; return { text: v ? S(v) : '–', options: { align: 'center', bold: true, fontSize: 13, fill: { color: v ? pal[n] : B.beyaz }, color: v && n >= 2 ? B.beyaz : B.koyu, border: [kn, kn, kn, kn] } }; })])),
+        { x: T.X, y: 1.95, w: T.CW, colW: [0.85].concat(Array(12).fill(0.94)), rowH: [0.35].concat(y5.map(() => y5.length <= 3 ? 0.55 : Math.min(0.8, 4.4 / y5.length))), fontSize: 12, margin: 0 });
+      if (years.length > 1 && y5.length <= 3){ const y0 = 2.55 + 0.55 * y5.length; T.altBaslik(s, `${years[1]} ve ${years[0]}${suzgec ? '' : ' (bin)'}`, T.X, y0, 6); T.cubuk(s, null, null, { ad: 'Yıllara göre aylık talep', seriler: [years[1], years[0]].map(y => ({ name: String(y), labels: A.AY, values: matrix[y].map(v => v ? (suzgec ? v : Math.round(v / 1000)) : null) })), x: T.X + 0.75, y: y0 + 0.2, w: T.CW - 0.7, h: 6.85 - y0 - 0.2, barGrouping: 'clustered', chartColors: [B.gecen, B.koyu], barGapWidthPct: 40, showLegend: true, legendPos: 't', legendFontFace: B.yazi, legendFontSize: 13, legendColor: B.metin, dataLabelFontSize: 11, dataLabelFontBold: false, dataLabelFormatCode: '#,##0' }); }
+    } else T.sonuc(s, 'Bu konu ya da il için yeterli geçmiş veri yok');
+  }
+  // --- 5) Kaçan çağrının arttığı aylar: o ay talebi en çok artan konu ve iller ---
+  {
+    const L = findElevatedKacanMonths(20), PER = 5;
+    if (!L.length) T.sonuc(T.sayfa('Kaçan çağrının arttığı aylar', 'ALO 144 Sosyal Yardım Hattı', 144), 'Kaçan çağrının yıl ortalamasının belirgin üzerinde kaldığı ay yok');
+    for (let p = 0; p < L.length; p += PER){
+      const en = L.slice(p, p + PER).sort((a, b) => b.pctAboveAvg - a.pctAboveAvg)[0], s = T.sayfa('Kaçan çağrının arttığı aylar' + (L.length > PER ? ` (${p / PER + 1}/${Math.ceil(L.length / PER)})` : ''), 'Günlük kaçan çağrısı kendi yılının ortalamasını en az %20 aşan aylar', 144);
+      T.sonuc(s, `En yüksek artış ${A.AY[en.month - 1]} ${en.year}: günde ${S(en.gunluk)} kaçan çağrı, yıl ortalaması ${S(en.yearAvg)}`);
+      const yz = l => l.length ? l.map(k => `${ilAd(konuAd(k.name))} (${k.delta !== undefined ? '+' + S(k.delta) : S(k.value)})`).join('\n') : 'Artış yok';
+      T.tablo(s, [[T.baslikHucre('Ay'), T.baslikHucre('Günlük kaçan', orta), T.baslikHucre('Yıl ortalaması', orta), T.baslikHucre('Fark', orta), T.baslikHucre('Talebi en çok artan konular'), T.baslikHucre('Talebi en çok artan iller')]].concat(L.slice(p, p + PER).map(m => { const r = rootCauseForMonth(m.year, m.month, 3);
+        return [T.hucre(`${A.AY[m.month - 1]} ${m.year}`, { bold: true, color: B.koyu, fontSize: 15 }), T.hucre(S(m.gunluk), { align: 'center', bold: true, color: B.kirmizi, fontSize: 18 }), T.hucre(S(m.yearAvg), orta), T.hucre('+%' + S(m.pctAboveAvg, 0), orta), T.hucre(r.status === 'no-data' ? 'Talep verisi yok' : yz(r.topKat), { fontSize: 12 }), T.hucre(r.status === 'no-data' ? '' : yz(r.topIl), { fontSize: 12 })]; })),
+        { x: T.X, y: 1.85, w: T.CW, colW: [1.75, 1.35, 1.4, 0.95, 4.4, 2.28], rowH: [0.35].concat(L.slice(p, p + PER).map(() => 0.86)), fontSize: 13 });
+      if (L.slice(p, p + PER).some(m => rootCauseForMonth(m.year, m.month, 1).status === 'no-prev-data')) T.yaz(s, 'Önceki ay verisi olmayan ayda artış yerine en yüksek konu ve iller yazılıdır.', T.X, 6.8, 9, 0.25, { fontSize: 11, color: B.gri });
     }
   }
-
-  // --- 6) Kaçan Çağrının Yıl Ortalamasının Üzerinde Kaldığı Aylar — Kök Neden (bir slayt / ay) ---
+  // --- 6) Konular ---
   {
-    const elevatedMonths = findElevatedKacanMonths(20);
-    if (!elevatedMonths.length){
-      const s = pres.addSlide();
-      s.addText('Kaçan Çağrının Yıl Ortalamasının Üzerinde Kaldığı Aylar', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 18, color: NAVY, bold: true });
-      s.addText('Kaçan çağrının yıl ortalamasının belirgin üzerinde kaldığı bir ay tespit edilemedi.', { x: 0.5, y: 1.1, w: 9, h: 0.4, fontFace: 'Arial', fontSize: 12, color: DIM });
-    }
-    elevatedMonths.forEach((m, idx) => {
-      const s = pres.addSlide();
-      s.addText('Kaçan Çağrı — Kök Neden' + (elevatedMonths.length > 1 ? ` (${idx+1}/${elevatedMonths.length})` : ''), { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 18, color: NAVY, bold: true });
-      s.addText(monthLabel(m.year, m.month), { x: 0.5, y: 0.78, w: 8, h: 0.4, fontFace: 'Georgia', fontSize: 22, color: RED, bold: true });
-      s.addText(`Bu ay günde ortalama kaçan çağrı, ${m.year} yılı günlük ortalamasının %${m.pctAboveAvg.toFixed(1)} üzerinde (yıl: ${Math.round(m.yearAvg).toLocaleString('tr-TR')}/gün, bu ay: ${Math.round(m.gunluk).toLocaleString('tr-TR')}/gün; ${m.gun} günde toplam ${Math.round(m.value).toLocaleString('tr-TR')}).`, { x: 0.5, y: 1.28, w: 11.5, h: 0.35, fontFace: 'Arial', fontSize: 13, color: DIM });
-
-      const rc = rootCauseForMonth(m.year, m.month, 5);
-      if (rc.status === 'no-data'){
-        s.addText('Bu ay için talep verisi bulunmadığından kök neden analizi yapılamıyor.', { x: 0.5, y: 2.0, w: 11, h: 0.4, fontFace: 'Arial', fontSize: 12, italic: true, color: DIM });
-        return;
-      }
-
-      const katLabel = rc.status === 'no-prev-data' ? 'EN YÜKSEK KATEGORİLER' : 'EN ÇOK ARTAN KATEGORİLER (ÖNCEKİ AYA GÖRE)';
-      const ilLabel = rc.status === 'no-prev-data' ? 'EN YÜKSEK İLLER' : 'EN ÇOK ARTAN İLLER (ÖNCEKİ AYA GÖRE)';
-      let bodyStartY = 1.9;
-      if (rc.status === 'no-prev-data'){
-        s.addText('Önceki ay verisi eksik olduğu için artış hesaplanamadı — bu ayın en yüksek talep gösteren kalemleri (ham değer) gösteriliyor.', { x: 0.5, y: 1.68, w: 11.5, h: 0.35, fontFace: 'Arial', fontSize: 10, italic: true, color: DIM });
-        bodyStartY = 2.15;
-      }
-      const fmtKat = rc.status === 'no-prev-data'
-        ? (k => ({ text: `${k.name}  (${Math.round(k.value).toLocaleString('tr-TR')})`, options: { bullet: { code: '2022' }, breakLine: true, fontSize: 12, color: NAVY, paraSpaceAfter: 5 } }))
-        : (k => ({ text: `${k.name}  (+${Math.round(k.delta).toLocaleString('tr-TR')})`, options: { bullet: { code: '2022' }, breakLine: true, fontSize: 12, color: NAVY, paraSpaceAfter: 5 } }));
-
-      s.addText(katLabel, { x: 0.5, y: bodyStartY, w: 6, h: 0.3, fontFace: 'Consolas', fontSize: 10, color: ACCENT, bold: true, charSpacing: 1 });
-      s.addText(rc.topKat.length ? rc.topKat.map(fmtKat) : [{ text: 'Kalem yok.', options: { fontSize: 12, color: DIM } }], { x: 0.5, y: bodyStartY + 0.35, w: 5.8, h: 3.6 });
-
-      s.addText(ilLabel, { x: 6.7, y: bodyStartY, w: 6, h: 0.3, fontFace: 'Consolas', fontSize: 10, color: ACCENT, bold: true, charSpacing: 1 });
-      s.addText(rc.topIl.length ? rc.topIl.map(fmtKat) : [{ text: 'Kalem yok.', options: { fontSize: 12, color: DIM } }], { x: 6.7, y: bodyStartY + 0.35, w: 5.8, h: 3.6 });
-    });
+    const L = computeKatRanking(from, to).filter(r => r.curr > 0).slice(0, 10), top = computeKatRanking(from, to).reduce((a, r) => a + r.curr, 0), s = T.sayfa('Talep konuları', alt + (currentIl !== 'all' ? `, ${ilAd(currentIl)}` : ''), 144);
+    if (L.length){
+      T.sonuc(s, `En çok talep ${konuAd(L[0].name)}: ${A.yuzde(L[0].curr / top * 100, 0)}`);
+      T.altBaslik(s, 'Konulara göre talep', T.X, 1.85, 6); const h = 0.42 * L.length;
+      T.tablo(s, [[T.baslikHucre('Konu'), T.baslikHucre('Talep', { align: 'right' }), T.baslikHucre('Pay', { align: 'right' }), T.baslikHucre('Önceki döneme göre', { align: 'right' })]].concat(L.map(r => { const o = ok(pctChange(r.curr, r.prev)); return [T.hucre(konuAd(r.name), { fontSize: 13 }), T.hucre(S(r.curr), { align: 'right', bold: true, color: B.koyu, fontSize: 14 }), T.hucre(A.yuzde(r.curr / top * 100), { align: 'right' }), T.hucre(r.prev ? o.t : '–', { align: 'right', color: o.c })]; })), { x: T.X, y: 2.2, w: 7.4, colW: [3.9, 1.2, 0.8, 1.5], rowH: 0.42, fontSize: 13 });
+      T.yatay(s, L.map((_, i) => ' '.repeat(i + 1)), L.map(r => r.curr), { ad: 'Konulara göre talep', x: 8.2, y: 2.62, w: 4.53, h, showValue: false, catAxisHidden: true, layout: { x: 0, y: 0, w: 1, h: 1 }, barGapWidthPct: 60, chartColors: L.map((_, i) => i < 3 ? B.koyu : B.gecen) });
+    } else T.sonuc(s, 'Seçilen dönemde talep verisi yok');
   }
-
-  // --- 7) Kategori / İl Sıralaması (ilk 10, tablo) ---
+  // --- 7) İller: harita + ilk 10 ---
   {
-    const s = pres.addSlide();
-    s.addText(gtdLabel() + ' — Sıralamalar (İlk 10)', { x: 0.5, y: 0.3, w: 11, h: 0.4, fontFace: 'Georgia', fontSize: 18, color: NAVY, bold: true });
-
-    const katRows = computeKatRanking(from, to).slice(0, 10);
-    const { entries: ilEntries } = computeIlRanking(from, to, 10);
-
-    const katHeader = ['#','Kategori','Bu Dönem','Değişim'].map(t => ({ text: t, options: { bold:true, fill:{color:'4FC3F7'}, color:NAVY, align:'center', fontSize:8 } }));
-    const katBody = katRows.map((r,i) => {
-      const pct = pctChange(r.curr, r.prev);
-      const up = pct !== null && pct >= 0;
-      return [
-        { text: String(i+1), options: { align:'center', fontSize: 8 } },
-        { text: r.name, options: { fontSize: 8 } },
-        { text: Math.round(r.curr).toLocaleString('tr-TR'), options: { align:'center', fontSize: 8 } },
-        { text: pct === null ? '—' : `${up?'▲':'▼'} %${Math.abs(pct).toFixed(1)}`, options: { align:'center', fontSize: 8, color: pct===null?DIM:(up?'2E7D32':'C62828'), bold: true } }
-      ];
-    });
-    s.addTable([katHeader, ...katBody], { x: 0.3, y: 0.85, w: 6.1, border: { type:'solid', color: LINE, pt: 0.4 }, fontFace: 'Consolas', rowH: 0.3 });
-
-    const ilHeader = ['#','İl','Bu Dönem','Değişim'].map(t => ({ text: t, options: { bold:true, fill:{color:'4FC3F7'}, color:NAVY, align:'center', fontSize:8 } }));
-    const ilBody = ilEntries.map((e,i) => {
-      const pct = pctChange(e.curr, e.prev);
-      const up = pct !== null && pct >= 0;
-      return [
-        { text: String(i+1), options: { align:'center', fontSize: 8 } },
-        { text: e.il, options: { fontSize: 8 } },
-        { text: Math.round(e.curr).toLocaleString('tr-TR'), options: { align:'center', fontSize: 8 } },
-        { text: pct === null ? '—' : `${up?'▲':'▼'} %${Math.abs(pct).toFixed(1)}`, options: { align:'center', fontSize: 8, color: pct===null?DIM:(up?'2E7D32':'C62828'), bold: true } }
-      ];
-    });
-    s.addTable([ilHeader, ...ilBody], { x: 6.6, y: 0.85, w: 6.1, border: { type:'solid', color: LINE, pt: 0.4 }, fontFace: 'Consolas', rowH: 0.3 });
+    const E = computeIlRanking(from, to, 200).entries.filter(e => e.curr > 0), L = E.filter(e => !/^zz/.test(e.il)).slice(0, 10), top = E.reduce((a, e) => a + e.curr, 0), s = T.sayfa('İllere göre talep', alt + (currentKat.length ? `, ${currentKat.length === 1 ? GTD_CATEGORIES[currentKat[0]].name : 'seçili konular'}` : ''), 144);
+    if (L.length){
+      const ilk5 = L.slice(0, 5), pay = ilk5.reduce((a, e) => a + e.curr, 0) / top * 100, M = new Map(E.map(e => [e.il.toLocaleUpperCase('tr-TR'), e.curr])), mx = L[0].curr, pal = B.harita;
+      T.sonuc(s, `Talebin ${A.yuzde(pay, 0)}’${A.iyelik(pay)} ${ilk5.length} ilden: ${A.ve(ilk5.map(e => e.il))}`);
+      const esik = [0.5, 0.25, 0.1, 0.04], sinif = v => { const i = esik.findIndex(q => v >= mx * q); return i < 0 ? 4 : i; }, mw = 7.4, my = 1.95;
+      const { k } = await T.harita(s, { renk: il => { const v = M.get(il.toLocaleUpperCase('tr-TR')); return v ? pal[sinif(v)] : B.beyaz; }, yuk: 665, x: T.X, y: my, w: mw, ad: 'İllere göre talep haritası' });
+      const yuv = v => S(Math.round(v / 1000)) + ' bin', ly = my + 665 * k + 0.25; T.yaz(s, 'Koyu renk daha çok talep', T.X, ly, 2.2, 0.25, { fontSize: 12, color: B.gri, valign: 'middle' });
+      if (mx > 50000) pal.forEach((c, i) => { const x = T.X + 2.3 + i * 1.02; s.addShape('rect', { x, y: ly, w: 0.95, h: 0.14, fill: { color: c }, line: { type: 'none' } }); T.yaz(s, i === 0 ? `${yuv(mx * esik[0])}+` : i === 4 ? `${yuv(mx * esik[3])} altı` : `${yuv(mx * esik[i])}+`, x, ly + 0.17, 0.95, 0.2, { fontSize: 10, color: B.gri, align: 'center' }); });
+      T.tablo(s, [[T.baslikHucre('İl'), T.baslikHucre('Talep', { align: 'right' }), T.baslikHucre('Önceki döneme göre', { align: 'right' })]].concat(L.map((e, i) => { const o = ok(pctChange(e.curr, e.prev)); return [T.hucre(`${i + 1}. ${e.il}`, { fontSize: 14 }), T.hucre(S(e.curr), { align: 'right', bold: true, color: B.koyu, fontSize: 15 }), T.hucre(e.prev ? o.t : '–', { align: 'right', color: o.c })]; })), { x: 8.35, y: 1.95, w: 4.38, colW: [1.6, 1.13, 1.65], rowH: 0.42, fontSize: 13 });
+    } else T.sonuc(s, 'Seçilen dönemde talep verisi yok');
   }
-
-  const fname = `ALO144-Analiz-Sunum-${fmtDate(new Date())}.pptx`;
-  await pres.writeFile({ fileName: fname });
+  await T.indir(`ALO144-Analiz-Sunum-${fmtDate(new Date())}.pptx`);
 }
 
 // ----- Hazır Sunumlar (Panel, 13.12.2026): Analiz "Sunum Oluştur"un aynısı. Ay aralığı = seçilen ayların ilk günü – son günü.
@@ -13278,8 +13032,9 @@ window.HAZIR_RAPOR_URET['sunum-analiz'] = async (secim) => {
   try {
     currentIl = il && il !== 'all' ? il : 'all';
     currentKat = Array.isArray(kat) && kat.length ? GTD_CATEGORIES.map((c, i) => kat.includes(c.name) ? i : -1).filter(i => i >= 0) : [];
+    rebuildTalepSeries();   // aylık talep de seçilen il / konuya göre (29.12.2026: eskiden Türkiye geneli kalıyordu)
     return await hsSunumYakala(() => presAnalizGenerate(monthBounds(y1, m1).from, monthBounds(y2, m2).to));
-  } finally { currentIl = eskiIl; currentKat = eskiKat; }
+  } finally { currentIl = eskiIl; currentKat = eskiKat; rebuildTalepSeries(); }
 };
 
 // ================= Sunum: Yıl/Ay Seçim Modalı =================
