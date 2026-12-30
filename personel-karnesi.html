@@ -3401,20 +3401,28 @@ async function prBosSablonIndir(){
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 // Toplu rapor (03.12.2026): takım liderlerinin GÜNCEL ekibi (Personel Listesi C sütunu) — her personel ayrı dosya.
-// Klasör: hepsi tek klasöre ya da her takım lideri için ayrı klasör. Seçilen klasörler bu bilgisayarda hatırlanır (IndexedDB).
+// Klasör (30.12.2026, Zafer): bir ana klasör seçilir; hepsi oraya ya da içinde takım liderinin adıyla açılan klasöre (varsa o) yazılır.
+// Ana klasör ('tek'), düzen ve seçili liderler ('ayar') Panel › Hazır Raporlar ile ORTAK kayıttır (IndexedDB karne-personel-raporu);
+// değişiklik BroadcastChannel 'alo144-klasor' ile diğer tarafa hemen geçer.
 let prKapsam = 'tek';
-const PRT = { secili: new Set(), mod: 'tek', tek: null, klasor: new Map(), yuklendi: false };
+const PRT = { secili: new Set(), mod: 'tek', tek: null };
+const prKanal = window.BroadcastChannel ? new BroadcastChannel('alo144-klasor') : null;
+if (prKanal) prKanal.onmessage = () => prKlasorlerYukle().then(prTlCiz);
 function prIdb(){ return new Promise((ok, no) => { const r = indexedDB.open('karne-personel-raporu', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
 async function prIdbAl(k){ try { const db = await prIdb(); return await new Promise(ok => { const q = db.transaction('h').objectStore('h').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch (e){ return null; } }
-async function prIdbYaz(k, v){ try { const db = await prIdb(); await new Promise(ok => { const t = db.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch (e){} }
+async function prIdbYaz(k, v){ try { const db = await prIdb(); await new Promise(ok => { const t = db.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; t.onerror = ok; }); if (prKanal) prKanal.postMessage('degisti'); } catch (e){} }
 function prLiderler(){ const sayac = {}; PERSONNEL.forEach(p => { const t = tlFiltreAnahtar(p.takimLideri); if (t) sayac[t] = (sayac[t] || 0) + 1; }); return Object.keys(sayac).sort((a, b) => a.localeCompare(b, 'tr')).map(l => ({ l, n: sayac[l] })); }
 function prEkip(tl){ return PERSONNEL.filter(p => tlFiltreAnahtar(p.takimLideri) === tl).sort((a, b) => asUp(a.adSoyad).localeCompare(asUp(b.adSoyad), 'tr')); }
 const prDosyaAdiTemiz = t => String(t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-async function prKlasorlerYukle(){
-  if (PRT.yuklendi) return; PRT.yuklendi = true;
-  const kay = await prIdbAl('ayar'); if (kay){ PRT.mod = kay.mod || 'tek'; (kay.secili || []).forEach(t => PRT.secili.add(t)); }
+async function prKlasorlerYukle(){   // her açılışta yeniden okunur (Hazır Raporlar'da değişmiş olabilir)
+  const kay = (await prIdbAl('ayar')) || {};
+  PRT.mod = kay.mod === 'ayri' ? 'ayri' : 'tek'; PRT.secili = new Set(kay.secili || []);
   PRT.tek = await prIdbAl('tek');
-  for (const { l } of prLiderler()){ const h = await prIdbAl('tl:' + l); if (h) PRT.klasor.set(l, h); }
+}
+// Liderin klasörü: ana klasörde aynı adlı klasör (büyük/küçük harf farkı önemsiz) varsa o, yoksa liderin adıyla açılır
+async function prLiderKlasoru(ana, tl){
+  for await (const h of ana.values()) if (h.kind === 'directory' && tlFiltreAnahtar(h.name) === tl) return h;
+  return ana.getDirectoryHandle(prDosyaAdiTemiz(tl), { create: true });
 }
 function prAyarKaydet(){ prIdbYaz('ayar', { mod: PRT.mod, secili: [...PRT.secili] }); }
 function prTlCiz(){
@@ -3428,12 +3436,12 @@ function prTlCiz(){
     <div style="border:1px solid var(--line); border-radius:8px; padding:6px 10px; max-height:230px; overflow:auto;">` +
     L.map(({ l, n }, i) => `<div style="display:flex; align-items:center; gap:10px; padding:4px 0; ${i ? 'border-top:1px solid var(--line);' : ''}">
       <label style="display:flex; align-items:center; gap:8px; cursor:pointer; flex:1; font-size:13px;"><input type="checkbox" class="prt-cb" data-tl="${tlFiltreEsc(l)}" ${PRT.secili.has(l) ? 'checked' : ''}> <span>${tlFiltreEsc(l)} <span class="hint">(${n} kişi)</span></span></label>
-      ${PRT.mod === 'ayri' ? `<span style="font-size:12px;">${kAd(PRT.klasor.get(l))}</span><button class="refresh-btn prt-klasor" data-tl="${tlFiltreEsc(l)}" style="padding:4px 10px; font-size:12px;">Klasör seç</button>` : ''}
     </div>`).join('') + `</div>
     <div class="search-label" style="margin-top:12px;">Dosyalar nereye yazılsın?</div>
     <div style="display:flex; gap:8px; margin:4px 0 8px 0;"><button class="refresh-btn" id="prtModTek" style="${PRT.mod === 'tek' ? on : ''}">Hepsi tek klasöre</button><button class="refresh-btn" id="prtModAyri" style="${PRT.mod === 'ayri' ? on : ''}">Her takım lideri ayrı klasöre</button></div>
-    ${PRT.mod === 'tek' ? `<div style="display:flex; align-items:center; gap:10px; font-size:12.5px;"><button class="refresh-btn" id="prtTekKlasor" style="padding:4px 10px; font-size:12px;">Klasör seç</button>${kAd(PRT.tek)}</div>` : '<div class="hint" style="font-size:12px;">Her takım liderinin yanındaki "Klasör seç" ile klasörünü belirle.</div>'}
-    <div class="hint" style="font-size:12px; margin-top:6px;">Her personelin raporu ayrı dosya olarak yazılır. Seçilen klasörler bu bilgisayarda hatırlanır (Chrome / Edge).</div>`;
+    <div style="display:flex; align-items:center; gap:10px; font-size:12.5px;"><button class="refresh-btn" id="prtTekKlasor" style="padding:4px 10px; font-size:12px;">${PRT.tek ? 'Klasörü değiştir' : 'Klasör seç'}</button>${kAd(PRT.tek)}</div>
+    ${PRT.mod === 'ayri' ? '<div class="hint" style="font-size:12px; margin-top:6px;">Seçilen klasörün içinde her takım liderinin adıyla klasör açılır; varsa o kullanılır.</div>' : ''}
+    <div class="hint" style="font-size:12px; margin-top:6px;">Her personelin raporu ayrı dosya olarak yazılır. Klasör bu bilgisayarda hatırlanır ve Hazır Raporlar ile ortaktır (Chrome / Edge).</div>`;
   document.getElementById('prtTumu').onclick = () => { L.forEach(x => PRT.secili.add(x.l)); prAyarKaydet(); prTlCiz(); };
   document.getElementById('prtTemizle').onclick = () => { PRT.secili.clear(); prAyarKaydet(); prTlCiz(); };
   el.querySelectorAll('.prt-cb').forEach(cb => cb.onchange = () => { const t = cb.dataset.tl; cb.checked ? PRT.secili.add(t) : PRT.secili.delete(t); prAyarKaydet(); });
@@ -3445,7 +3453,6 @@ function prTlCiz(){
     catch (e){ if (e && e.name !== 'AbortError') alert('Klasör seçilemedi: ' + e.message); }
   };
   const tk = document.getElementById('prtTekKlasor'); if (tk) tk.onclick = () => sec('tek', h => { PRT.tek = h; });
-  el.querySelectorAll('.prt-klasor').forEach(b => b.onclick = () => { const t = b.dataset.tl; sec('tl:' + t, h => { PRT.klasor.set(t, h); PRT.secili.add(t); prAyarKaydet(); }); });
 }
 function prKapsamAyarla(k){
   prKapsam = k;
@@ -3458,13 +3465,17 @@ function prKapsamAyarla(k){
 }
 // Dışa aktarma tıklamasında: izinleri (kullanıcı hareketi sürerken) iste, sonra sırayla yaz
 async function prTopluIndir(A, B){
-  const isler = [...PRT.secili].sort((a, b) => a.localeCompare(b, 'tr')).map(tl => ({ tl, ekip: prEkip(tl), dir: PRT.mod === 'tek' ? PRT.tek : PRT.klasor.get(tl) })).filter(x => x.ekip.length);
+  const isler = [...PRT.secili].sort((a, b) => a.localeCompare(b, 'tr')).map(tl => ({ tl, ekip: prEkip(tl) })).filter(x => x.ekip.length);
   const btn = document.getElementById('openExportModalBtn');
   const eski = btn ? btn.textContent : '';
   const sonuc = [];
   try {
-    for (const h of new Set(isler.map(x => x.dir))){
-      if ((await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error(`"${h.name}" klasörüne yazma izni verilmedi.`);
+    const h = PRT.tek, ayri = PRT.mod === 'ayri';
+    if ((await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error(`"${h.name}" klasörüne yazma izni verilmedi.`);
+    for (const is of isler){
+      try { is.dir = ayri ? await prLiderKlasoru(h, is.tl) : h; }
+      catch (e){ throw new Error(e.name === 'NotFoundError' ? `"${h.name}" klasörü bulunamadı (taşınmış ya da silinmiş olabilir); klasörü yeniden seçin.` : e.message); }
+      is.yer = ayri ? `${h.name} › ${is.dir.name}` : h.name;
     }
     if (btn) btn.disabled = true;
     const toplam = isler.reduce((s, x) => s + x.ekip.length, 0); let say = 0;
@@ -3481,7 +3492,7 @@ async function prTopluIndir(A, B){
           yazilan++;
         } catch (e){ console.error('Personel raporu hatası:', p.sicil, e); hata.push(`${asUp(p.adSoyad)}: ${e.message}`); }
       }
-      sonuc.push(`${is.tl}: ${yazilan} / ${is.ekip.length} dosya → "${is.dir.name}"` + (hata.length ? `\n   Yazılamayan: ${hata.join('; ')}` : ''));
+      sonuc.push(`${is.tl}: ${yazilan} / ${is.ekip.length} dosya → "${is.yer}"` + (hata.length ? `\n   Yazılamayan: ${hata.join('; ')}` : ''));
     }
     try { sendLog({ type: 'indir', dashboard: 'Personel Karnesi', page: "Excel'e Aktar", detail: `Personel Raporu (toplu): ${isler.map(x => x.tl).join(', ')} ${asKeyOf(A)}–${asKeyOf(B)}` }); } catch (e){}
     alert('Personel raporları yazıldı:\n\n' + sonuc.join('\n'));
@@ -3632,8 +3643,7 @@ document.getElementById('exportConfirmBtn').addEventListener('click', () => {
     if (B - A > 11){ alert('Aralık en fazla 12 ay olabilir.'); return; }
     if (prKapsam === 'tl'){
       if (!PRT.secili.size){ alert('En az bir takım lideri seçin.'); return; }
-      const eksik = [...PRT.secili].filter(t => !(PRT.mod === 'tek' ? PRT.tek : PRT.klasor.get(t)));
-      if (eksik.length){ alert(PRT.mod === 'tek' ? 'Önce dosyaların yazılacağı klasörü seçin.' : 'Klasörü seçilmemiş takım lideri var: ' + eksik.join(', ')); return; }
+      if (!PRT.tek){ alert('Önce dosyaların yazılacağı klasörü seçin.'); return; }
       exportModalOverlay.style.display = 'none';
       prTopluIndir(A, B);
       return;
@@ -13738,6 +13748,11 @@ window.HAZIR_RAPOR_URET['tl-etkisi'] = async (secim) => {
   if (B - A > 11) throw new Error('İki ay arası en fazla 12 ay olabilir.');
   const k = String((secim.secenekler || {})['Kapsam'] || '').toLocaleUpperCase('tr-TR');
   return hrIndirmeYakala(() => exportTleToExcel(A, B, k.includes('DEĞİŞEN')));
+};
+// Panelin toplu alması için güncel ekipler (Personel Listesi): kişi → takım lideri (30.12.2026)
+window.HAZIR_RAPOR_SECIM['ekipler'] = async () => {
+  await hrPersonelHazir();
+  return PERSONNEL.slice().sort((a, b) => asUp(a.adSoyad).localeCompare(asUp(b.adSoyad), 'tr')).map(p => ({ sicil: String(p.sicil), ad: asUp(p.adSoyad), tl: tlFiltreAnahtar(p.takimLideri) }));
 };
 // Personel Raporu (tek): Karne'deki 8 sayfalık rapor (kendi biçim şablonuyla).
 window.HAZIR_RAPOR_SECIM['personel-raporu'] = async () => {

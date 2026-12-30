@@ -313,6 +313,10 @@ html.gorunum-beyaz .hr-grup > summary{ color:#FFFFFF; }
 .hr-filtre{ display:flex; gap:6px; align-items:center; }
 .hr-filtre select{ background:var(--bg); border:1px solid var(--line); border-radius:8px; color:var(--text); padding:5px 8px; font-size:12.5px; font-family:'Inter', sans-serif; max-width:240px; }
 .hr-coklu{ position:relative; }
+.hr-toplu{ flex-basis:100%; display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center; }
+.hr-toplu .y-btn{ padding:4px 10px; font-size:11.5px; }
+.hr-toplu-grup{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.hr-toplu-klasor{ color:#2e9d5b; font-weight:600; }
 .hr-coklu > summary{ list-style:none; cursor:pointer; background:var(--bg); border:1px solid var(--line); border-radius:8px; color:var(--text); padding:5px 10px; min-width:180px; }
 .hr-coklu > summary::-webkit-details-marker{ display:none; }
 .hr-coklu[open]{ z-index:20; }
@@ -1718,7 +1722,10 @@ function hrFiltreDegerleri(r){ return Object.assign({}, hrTercih(r['ÜRETİCİ']
 function hrFiltreOzet(r){
   const adlar = hrFiltreAdlari(r); if (!adlar.length) return '';
   const deg = hrFiltreDegerleri(r), sec = HR.filtreSec[r['ÜRETİCİ']] || [];
+  const kf = hrKisiFiltre(r), tp = hrToplu(r);
   return adlar.map(ad => {
+    if (ad === kf && tp.mod === 'tl') return `${HR.ekip ? hrLiderler().filter(x => HRK.secili.includes(x.ad)).length : HRK.secili.length} takım liderinin ekibi`;
+    if (ad === kf && tp.mod === 'cok') return `${tp.kisiler.length} ${ad.toLocaleLowerCase('tr-TR')} (ayrı dosyalar)`;
     const t = sec.find(x => hrAnahtar(x.ad) === hrAnahtar(ad)), v = deg[ad];
     if (Array.isArray(v)){
       if (!v.length) return (t && t.bos) || `${ad}: tümü`;
@@ -1731,9 +1738,9 @@ function hrFiltreOzet(r){
   }).filter(Boolean).join(' · ');
 }
 // Dosya adı / başlık eki: yalnız varsayılandan farklı seçimler
-function hrFiltreEk(r){
-  const deg = hrFiltreDegerleri(r), sec = HR.filtreSec[r['ÜRETİCİ']] || [];
-  return hrFiltreAdlari(r).map(ad => {
+function hrFiltreEk(r, deg0, haric){   // deg0: verilmişse hatırlanan yerine bu seçimler; haric: ada yazılmayacak filtre (toplu almada kişi)
+  const deg = deg0 || hrFiltreDegerleri(r), sec = HR.filtreSec[r['ÜRETİCİ']] || [];
+  return hrFiltreAdlari(r).filter(ad => ad !== haric).map(ad => {
     const t = sec.find(x => hrAnahtar(x.ad) === hrAnahtar(ad)), v = deg[ad];
     if (Array.isArray(v)){
       if (!v.length) return '';
@@ -1751,9 +1758,10 @@ function hrFiltreOzetYaz(kart){
 function hrFiltreCiz(kart){
   const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'], el = kart.querySelector('[data-hrfiltreler]'); if (!el) return;
   const sec = HR.filtreSec[u]; if (!sec) return;
-  const deg = hrFiltreDegerleri(r);
-  el.innerHTML = hrFiltreAdlari(r).map(ad => {
+  const deg = hrFiltreDegerleri(r), kf = hrKisiFiltre(r), tp = hrToplu(r);
+  el.innerHTML = (kf ? hrTopluModHtml(kf, tp) : '') + hrFiltreAdlari(r).map(ad => {
     const t = sec.find(x => hrAnahtar(x.ad) === hrAnahtar(ad));
+    if (t && ad === kf && tp.mod !== 'tek') return hrTopluListeHtml(ad, t, tp);
     if (!t) return `<div class="hr-filtre">${esc(ad)}: <span class="hr-soluk">programda tanımlı değil</span></div>`;
     if (t.tur === 'coklu'){
       const v = Array.isArray(deg[ad]) ? deg[ad] : [];
@@ -1765,7 +1773,8 @@ function hrFiltreCiz(kart){
     const secili = t.secenekler.find(o => o.deger === v) || t.secenekler[0] || { ad: '' };
     return `<div class="hr-filtre">${esc(ad)}: <details class="hr-coklu hr-tek" data-hrfiltre="${esc(ad)}"><summary title="${esc(secili.ad)}">${esc(secili.ad)} ▾</summary>
       <div class="hr-coklu-liste"><input class="hr-coklu-ara" data-hrcokluara placeholder="${esc(ad)} ara…">${t.secenekler.map(o => `<label data-hrtekdeger="${esc(o.deger)}"${o.deger === v ? ' class="secili"' : ''}>${esc(o.ad)}</label>`).join('')}</div></details></div>`;
-  }).join('');
+  }).join('') + (kf && tp.mod !== 'tek' ? hrTopluKlasorHtml(kf) : '');
+  if (kf && tp.mod !== 'tek' && !HR.ekip && hrAnahtar(kf) === 'PERSONEL') hrEkipYukle(kart).then(() => hrTopluYenile(), e => hrKartDurum(kart, '✗ Takım liderleri alınamadı: ' + e.message, 'hata'));
   hrFiltreOzetYaz(kart);
 }
 function hrFiltreYukle(kart){   // süren yükleme varsa aynı söz döner (Excel Al liste gelene kadar bekleyebilsin)
@@ -1791,15 +1800,16 @@ function hrFiltreKaydet(kart, ad, deger){
   hrFiltreOzetYaz(kart);
 }
 
-async function hrUret(kart){
-  const r = HR.liste[+kart.dataset.hr];
+// deg0 (toplu alma): hatırlanan filtreler yerine bu seçimler kullanılır.
+async function hrUret(kart, deg0){
+  const r = kart.__rapor || HR.liste[+kart.dataset.hr];
   const secim = { bas: kart.querySelector('[data-hrbas]').value, bit: kart.querySelector('[data-hrbit]').value };
   if (hrDunMu(r)){ secim.bit = hrDunBit(secim.bit); secim.bas = hrAyBasi(secim.bit); }
   if (!secim.bas || !secim.bit) throw new Error(hrDunMu(r) ? 'Tarih seçin.' : 'Başlangıç ve bitiş seçin.');
   const secenekler = {};
   kart.querySelectorAll('[data-hrsecad]').forEach(g => { const b = g.querySelector('.ana-btn'); if (b) secenekler[g.dataset.hrsecad] = b.dataset.hrsec; });
   if (Object.keys(secenekler).length) secim.secenekler = secenekler;
-  if (hrFiltreAdlari(r).length) secim.filtreler = hrFiltreDegerleri(r);
+  if (hrFiltreAdlari(r).length) secim.filtreler = (deg0 || hrFiltreDegerleri(r));
   const sab = hrSeciliSablon(r, kart);
   const kutu = x => { const k = kart.querySelector(x); return !!(k && k.checked && k.closest('label').style.display !== 'none'); };
   const donemYaz = kutu('[data-hrdonem]'), tablo = kutu('[data-hrtablo]');
@@ -1814,7 +1824,7 @@ async function hrUret(kart){
     hrKartDurum(kart, 'Filtre listeleri alınıyor…');
     await hrFiltreYukle(kart);
     if (!HR.filtreSec[r['ÜRETİCİ']]) throw new Error('Filtre listeleri alınamadı; biraz sonra tekrar deneyin.');
-    secim.filtreler = hrFiltreDegerleri(r);
+    secim.filtreler = (deg0 || hrFiltreDegerleri(r));
   }
   for (const t of (HR.filtreSec[r['ÜRETİCİ']] || [])){
     const ad = hrFiltreAdlari(r).find(a => hrAnahtar(a) === hrAnahtar(t.ad)); if (!ad || t.tur !== 'tek') continue;
@@ -1844,7 +1854,7 @@ async function hrUret(kart){
     }
   }
   if (sab && !sayfali){ hrKartDurum(kart, 'Şablon uygulanıyor…'); buf = await hrSablonUygula(buf, sab.veri, { donem, donemler, rapor: r['RAPOR'] }); }
-  const ek = [secim.secenekler ? Object.values(secim.secenekler).join(' ') : '', hrFiltreEk(r)].filter(Boolean).join(' ');
+  const ek = [secim.secenekler ? Object.values(secim.secenekler).join(' ') : '', hrFiltreEk(r, deg0)].filter(Boolean).join(' ');
   const baslik = d => donemYaz ? `${r['RAPOR']}${ek ? ' ' + ek : ''} — ${d}` : '';
   if (!sayfali) buf = await hrSonIslem(buf, aySayisi ? { baslik: donemler.map(baslik), tablo, tumSayfalar: true, tabloAdi: r['RAPOR'] } : { baslik: baslik(donem), tablo, tabloAdi: r['RAPOR'] });
   kart.__onbellek = { anahtar, zaman: Date.now(), buf, donem, sablonlu: !!sab, sablonAd: sab ? sab.ad : '', r, ek, tablo, aySayisi, bosAylar };
@@ -1858,6 +1868,7 @@ function hrOzelAd(u){   // {AYLAR} (28.12.2026) = kapsanan aylar, yılsız: "Oca
 }
 async function hrExcelAl(kart){
   const btn = kart.querySelector('[data-hrexcel]');
+  if (hrTopluMu(kart)) return hrTopluAl(kart);
   try {
     btn.disabled = true;
     const u = await hrUret(kart);
@@ -1866,6 +1877,157 @@ async function hrExcelAl(kart){
     sendLog('indir', { page: 'Hazır Raporlar', detail: `${u.r['RAPOR']} ${u.donem}` });
   } catch(e){ hrKartDurum(kart, '✗ ' + e.message, 'hata'); }
   finally { btn.disabled = false; }
+}
+
+// ===== Toplu alma ve klasör (30.12.2026, Zafer): ORTAK KURAL =====
+// "Personel" ya da "Değerlendiren" filtresi TEK seçimli olan her raporda kendiliğinden çıkar (yeni eklenenlerde de): Tek kişi (indirilir) ·
+// Birden çok kişi · Takım lideri (tüm ekip). Toplu almada her kişinin dosyası ayrı ayrı seçilen ana klasöre yazılır; "Her takım lideri ayrı
+// klasöre" seçiliyse ana klasörde liderin adıyla klasör açılır (varsa o kullanılır). Ekip = Karne'deki Personel Listesi (güncel ekip).
+// Klasör, düzen ve seçili liderler Personel Karnesi › Excel'e Aktar › Personel Raporu ile ORTAK kayıttır (IndexedDB karne-personel-raporu:
+// 'tek' = ana klasör, 'ayar' = { mod, secili }); değişiklik BroadcastChannel 'alo144-klasor' ile diğer tarafa hemen geçer.
+const HRK = { mod: 'tek', secili: [], ana: null };
+let hrTopluSuren = null;   // { u, dur }
+function hrkIdb(){ return new Promise((ok, no) => { const r = indexedDB.open('karne-personel-raporu', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+async function hrkAl(k){ try { const db = await hrkIdb(); return await new Promise(ok => { const q = db.transaction('h').objectStore('h').get(k); q.onsuccess = () => { db.close(); ok(q.result || null); }; q.onerror = () => { db.close(); ok(null); }; }); } catch(e){ return null; } }
+async function hrkYaz(k, v){ const db = await hrkIdb(); await new Promise((ok, no) => { const t = db.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); db.close(); if (hrkKanal) hrkKanal.postMessage('degisti'); }
+async function hrkOku(){ const a = (await hrkAl('ayar')) || {}; HRK.mod = a.mod === 'ayri' ? 'ayri' : 'tek'; HRK.secili = a.secili || []; HRK.ana = await hrkAl('tek'); }
+function hrkAyarYaz(){ return hrkYaz('ayar', { mod: HRK.mod, secili: HRK.secili }).catch(() => {}); }
+const hrkKanal = window.BroadcastChannel ? new BroadcastChannel('alo144-klasor') : null;
+if (hrkKanal) hrkKanal.onmessage = () => hrkOku().then(hrTopluYenile);
+hrkOku().then(() => hrTopluYenile());
+function hrTopluYenile(){ if (HR.liste) document.querySelectorAll('#hrListe .hr-kart').forEach(k => { const r = HR.liste[+k.dataset.hr]; if (r && hrKisiFiltre(r) && !k.querySelector('.hr-filtreler details[open]')) { hrFiltreCiz(k); hrFiltreOzetYaz(k); } }); }
+
+function hrKisiFiltre(r){   // toplu almaya uygun kişi filtresi (liste programdan gelince belli olur)
+  const sec = HR.filtreSec[r['ÜRETİCİ']]; if (!sec) return '';
+  return hrFiltreAdlari(r).find(ad => /^(PERSONEL|DEĞERLENDİREN)$/.test(hrAnahtar(ad)) && sec.some(t => hrAnahtar(t.ad) === hrAnahtar(ad) && t.tur === 'tek')) || '';
+}
+function hrToplu(r){
+  const t = hrTercih(r['ÜRETİCİ']).toplu || {}, kf = hrKisiFiltre(r);
+  const mod = t.mod === 'cok' ? 'cok' : t.mod === 'tl' && hrAnahtar(kf) === 'PERSONEL' ? 'tl' : 'tek';
+  return { mod, kisiler: t.kisiler || [] };
+}
+function hrTopluMu(kart){
+  const r = HR.liste[+kart.dataset.hr];   // liste henüz gelmemişse hatırlanan seçim yeterli
+  return hrKisiFiltre(r) ? hrToplu(r).mod !== 'tek' : !HR.filtreSec[r['ÜRETİCİ']] && ['cok', 'tl'].includes((hrTercih(r['ÜRETİCİ']).toplu || {}).mod);
+}
+function hrTopluKaydet(r, yeni){ const t = hrToplu(r); hrTercih(r['ÜRETİCİ'], { toplu: Object.assign({ mod: t.mod, kisiler: t.kisiler }, yeni) }); }
+function hrTlAnahtar(t){ return String(t || '').trim().replace(/\s+/g, ' ').toLocaleUpperCase('tr-TR'); }
+async function hrEkipYukle(kart){   // [{ sicil, tl }] — Personel Listesi'ndeki güncel ekip, Karne'den
+  if (HR.ekipSoz) return HR.ekipSoz;
+  HR.ekipSoz = (async () => {
+    const { prog, kimlik } = await hrProgramHazir(kart, { 'ÜRETİCİ': 'karne|ekipler' });
+    hrKartDurum(kart, 'Takım liderleri alınıyor…');
+    HR.ekip = (await hrIste(prog, kimlik, {}, 'rapor-secim')).secimler || [];
+    hrKartDurum(kart, '');
+  })().finally(() => { HR.ekipSoz = null; });
+  return HR.ekipSoz;
+}
+function hrLiderler(){ const s = {}; (HR.ekip || []).forEach(x => { const t = hrTlAnahtar(x.tl); if (t) s[t] = (s[t] || 0) + 1; }); return Object.keys(s).sort((a, b) => a.localeCompare(b, 'tr')).map(ad => ({ ad, n: s[ad] })); }
+function hrTopluModHtml(kf, tp){
+  const d = [['tek', 'Tek kişi'], ['cok', 'Birden çok kişi']].concat(hrAnahtar(kf) === 'PERSONEL' ? [['tl', 'Takım lideri (tüm ekip)']] : []);
+  return `<div class="hr-toplu"><span class="hr-toplu-grup">${d.map(([k, a]) => `<button class="y-btn${tp.mod === k ? ' ana-btn' : ''}" data-hrtoplumod="${k}">${a}</button>`).join('')}</span></div>`;
+}
+function hrTopluListeHtml(ad, t, tp){
+  const tl = tp.mod === 'tl', baslik = tl ? 'Takım Lideri' : ad, sec = tl ? HRK.secili : tp.kisiler;
+  if (tl && !HR.ekip) return `<div class="hr-filtre">${baslik}: <span class="hr-soluk">liste alınıyor…</span></div>`;
+  const l = tl ? hrLiderler().map(x => ({ deger: x.ad, ad: `${x.ad} (${x.n} kişi)` })) : t.secenekler.filter(o => o.deger !== '');
+  const n = l.filter(o => sec.includes(o.deger)).length;
+  return `<div class="hr-filtre">${esc(baslik)}: <details class="hr-coklu" data-hrtopluliste="${tp.mod}"><summary>${n ? `${n} seçili` : 'Seçin'} ▾</summary>
+    <div class="hr-coklu-liste"><div class="hr-coklu-dug"><button class="y-btn" data-hrtoplutumu="1">Hepsini Seç</button><button class="y-btn" data-hrtoplutumu="0">Hepsini Sil</button></div><input class="hr-coklu-ara" data-hrcokluara placeholder="${esc(baslik)} ara…">${l.map(o => `<label><input type="checkbox" value="${esc(o.deger)}"${sec.includes(o.deger) ? ' checked' : ''}> ${esc(o.ad)}</label>`).join('')}</div></details></div>`;
+}
+function hrTopluKlasorHtml(kf){
+  const p = hrAnahtar(kf) === 'PERSONEL';
+  return `<div class="hr-toplu">${p ? `<span class="hr-toplu-grup"><button class="y-btn${HRK.mod === 'tek' ? ' ana-btn' : ''}" data-hrklasormod="tek">Hepsi tek klasöre</button><button class="y-btn${HRK.mod === 'ayri' ? ' ana-btn' : ''}" data-hrklasormod="ayri" title="Ana klasörün içinde liderin adıyla klasör açılır">Her takım lideri ayrı klasöre</button></span>` : ''}
+    <span class="hr-toplu-grup">${HRK.ana ? `<span class="hr-toplu-klasor">📁 ${esc(HRK.ana.name)}</span>` : '<span class="hr-soluk">Klasör seçilmedi</span>'}<button class="y-btn" data-hrklasorsec>${HRK.ana ? 'Klasörü değiştir' : 'Klasör seç'}</button></span></div>`;
+}
+async function hrKlasorSec(){
+  if (!window.showDirectoryPicker) throw new Error('Bu tarayıcı klasöre doğrudan yazmayı desteklemiyor; Chrome ya da Edge kullanın.');
+  const h = await window.showDirectoryPicker({ id: 'karne-pr', mode: 'readwrite' });
+  HRK.ana = h; await hrkYaz('tek', h); hrTopluYenile();
+  return h;
+}
+async function hrTopluSecimDegisti(kart, d){   // işaretler → kayıt (liste açık kalır)
+  const r = HR.liste[+kart.dataset.hr], v = [...d.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value);
+  d.querySelector('summary').textContent = (v.length ? `${v.length} seçili` : 'Seçin') + ' ▾';
+  if (d.dataset.hrtopluliste === 'tl'){ HRK.secili = v; hrkAyarYaz(); hrTopluYenile(); } else hrTopluKaydet(r, { kisiler: v });
+  hrFiltreOzetYaz(kart);
+}
+function hrTopluDeg(r, kisi){ return Object.assign({}, hrFiltreDegerleri(r), { [hrKisiFiltre(r)]: kisi.deger }); }
+// Yazılacak kişiler: { liste: [{ deger, ad, tl }], yok: [ad] } — yok: ekipte olup raporun kişi listesinde hiç olmayanlar
+async function hrTopluHedef(kart){
+  const r = HR.liste[+kart.dataset.hr];
+  await hrFiltreYukle(kart);
+  const kf = hrKisiFiltre(r), sec = HR.filtreSec[r['ÜRETİCİ']]; if (!sec) throw new Error('Filtre listeleri alınamadı; biraz sonra tekrar deneyin.');
+  const tp = hrToplu(r), t = sec.find(x => hrAnahtar(x.ad) === hrAnahtar(kf)), kisi = hrAnahtar(kf) === 'PERSONEL';
+  if (tp.mod === 'tl' && !HRK.secili.length) throw new Error('En az bir takım lideri seçin.');
+  if (tp.mod === 'cok' && !tp.kisiler.length) throw new Error(`En az bir ${kf.toLocaleLowerCase('tr-TR')} seçin.`);
+  if (kisi && (tp.mod === 'tl' || HRK.mod === 'ayri')) await hrEkipYukle(kart);
+  const tlOf = new Map((HR.ekip || []).map(x => [String(x.sicil).trim(), hrTlAnahtar(x.tl)]));
+  const duz = o => o.ad.replace(/\s*·\s*çalışmıyor\s*$/i, '').replace(/\s*\([^()]*\)\s*$/, '').trim().toLocaleUpperCase('tr-TR');
+  const secenek = t.secenekler.filter(o => o.deger !== ''), say = {};
+  secenek.forEach(o => { const a = duz(o); say[a] = (say[a] || 0) + 1; });   // aynı ad iki kişide varsa dosya adına sicil eklenir (biri diğerini ezmesin)
+  const yap = o => ({ deger: o.deger, ad: say[duz(o)] > 1 ? `${duz(o)} (${o.deger})` : duz(o), tl: kisi ? tlOf.get(String(o.deger).trim()) || '' : '' });
+  if (tp.mod === 'cok') return { liste: secenek.filter(o => tp.kisiler.includes(o.deger)).map(yap), yok: [] };
+  const liste = [], yok = [];
+  hrLiderler().filter(x => HRK.secili.includes(x.ad)).forEach(({ ad }) => HR.ekip.filter(x => hrTlAnahtar(x.tl) === ad).forEach(x => {
+    const o = secenek.find(y => String(y.deger).trim() === String(x.sicil).trim());
+    if (o) liste.push(Object.assign(yap(o), { tl: ad })); else yok.push(hrTlAnahtar(x.ad));
+  }));
+  if (!liste.length && !yok.length) throw new Error('Seçilen takım liderlerinin ekibi Personel Listesi\'nde bulunamadı.');
+  return { liste, yok };
+}
+// Liderin klasörü: ana klasörde aynı adlı klasör (büyük/küçük harf farkı önemsiz) varsa o, yoksa liderin adıyla açılır
+async function hrLiderKlasoru(ana, tl){
+  for await (const h of ana.values()) if (h.kind === 'directory' && hrTlAnahtar(h.name) === tl) return h;
+  return ana.getDirectoryHandle(hrDosyaAdi(tl), { create: true });
+}
+async function hrTopluAl(kart){
+  const r = HR.liste[+kart.dataset.hr], u = r['ÜRETİCİ'];
+  if (hrTopluSuren){ if (hrTopluSuren.u === u) hrTopluSuren.dur = true; else hrKartDurum(kart, '✗ Başka bir toplu alma sürüyor; bitince tekrar deneyin.', 'hata'); return; }
+  const is = hrTopluSuren = { u, dur: false };
+  // Liste yeniden çizilse de (sıralama vb.) durum doğru kartta görünür
+  const canli = () => [...document.querySelectorAll('#hrListe .hr-kart')].find(k => (HR.liste[+k.dataset.hr] || {})['ÜRETİCİ'] === u);
+  const durumYaz = (m, tur) => { const k = canli(); if (k) hrKartDurum(k, m, tur); };
+  const dugme = m => { const k = canli(), b = k && k.querySelector('[data-hrexcel]'); if (b) b.textContent = m; };
+  try {
+    // Klasör ve yazma izni en başta: tarayıcı bunları yalnız tıklamanın hemen ardından sorabilir
+    const tp0 = hrToplu(r); if ((tp0.mod === 'cok' && !tp0.kisiler.length) || (tp0.mod === 'tl' && !HRK.secili.length)) await hrTopluHedef(kart);   // seçim yoksa klasör sormadan uyarır
+    const ana = HRK.ana || await hrKlasorSec();
+    if ((await ana.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await ana.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error(`"${ana.name}" klasörüne yazma izni verilmedi.`);
+    dugme('⏹ Durdur');
+    // Kartın o anki seçimleri kopyalanır: iş sürerken kartta yapılan değişiklik yarıdan sonraki dosyaları etkilemez
+    const kopya = kart.cloneNode(true); kopya.__rapor = r;
+    const s1 = kart.querySelectorAll('select'); kopya.querySelectorAll('select').forEach((s, i) => { s.value = s1[i].value; });
+    const { liste, yok } = await hrTopluHedef(kart);
+    const kf = hrKisiFiltre(r), deg = hrFiltreDegerleri(r), ayri = HRK.mod === 'ayri' && hrAnahtar(kf) === 'PERSONEL';
+    const klasor = new Map(), yazilan = new Map(), veriYok = yok.slice(), hata = [];
+    let n = 0;
+    for (const k of liste){
+      if (is.dur) break;
+      n++; durumYaz(`${n} / ${liste.length} · ${k.ad}`); dugme('⏹ Durdur');
+      let x;
+      try { x = await hrUret(kopya, Object.assign({}, deg, { [kf]: k.deger })); }
+      catch(e){ if (/(veri|kayıt|kaydı|değerlendirme|değerlendirmesi) yok/i.test(e.message)) veriYok.push(k.ad); else hata.push(`${k.ad}: ${e.message}`); continue; }
+      const tl = ayri ? k.tl : '';
+      try {
+        if (!klasor.has(tl)) klasor.set(tl, tl ? await hrLiderKlasoru(ana, tl) : ana);
+        const ek = [x.r['DOSYA ADI'] ? hrOzelAd(x) : r['RAPOR'], hrFiltreEk(r, deg, kf)].filter(Boolean).join(' ');
+        const ad = hrDosyaAdi(`${k.ad} - ${ek}${x.r['DOSYA ADI'] ? '' : ' - ' + x.donem.replace(/ – /g, ' - ')}`) + '.xlsx';
+        const w = await (await klasor.get(tl).getFileHandle(ad, { create: true })).createWritable();
+        await w.write(new Blob([x.buf])); await w.close();
+        const yer = tl ? `${ana.name} › ${klasor.get(tl).name}` : ana.name;
+        yazilan.set(yer, (yazilan.get(yer) || 0) + 1);
+      } catch(e){
+        if (e.name === 'NotFoundError') throw new Error(`"${ana.name}" klasörü bulunamadı (taşınmış ya da silinmiş olabilir). "Klasörü değiştir" ile yeniden seçin.`);
+        hata.push(`${k.ad}: yazılamadı, dosya Excel'de açık olabilir (${e.message})`);
+      }
+    }
+    const top = [...yazilan.values()].reduce((a, b) => a + b, 0);
+    durumYaz([`${is.dur ? '⏹ Durduruldu' : hata.length || !top ? '⚠ Bitti' : '✓ Bitti'}: ${top} dosya yazıldı.`].concat([...yazilan].map(([y, c]) => `📁 ${y}: ${c} dosya`),
+      veriYok.length ? [`Bu dönemde verisi olmayan: ${veriYok.join(', ')}`] : [], hata.length ? [`Alınamayan: ${hata.join('; ')}`] : []).join('\n'), hata.length || !top ? 'hata' : 'tamam');
+    if (top) sendLog('indir', { page: 'Hazır Raporlar', detail: `${r['RAPOR']} (toplu, ${top} dosya)` });
+  } catch(e){ durumYaz(e.name === 'AbortError' ? '' : '✗ ' + e.message, 'hata'); }
+  finally { hrTopluSuren = null; dugme('📥 Excel Al'); }
 }
 
 // ----- Önizleme: üretilen Excel'in ilk satırları, Excel'deki biçimiyle (şablon varsa şablonlu) -----
@@ -1912,7 +2074,9 @@ async function hrOnizle(kart){
   const btn = kart.querySelector('[data-hronizle]'), alan = kart.querySelector('.hr-onizleme');
   try {
     btn.disabled = true;
-    const u = await hrUret(kart);
+    let ilk;   // toplu almada ilk kişinin dosyası önizlenir
+    if (hrTopluMu(kart)){ const h = await hrTopluHedef(kart); if (!h.liste.length) throw new Error('Seçilen kişilerin bu raporda verisi yok.'); ilk = hrTopluDeg(HR.liste[+kart.dataset.hr], h.liste[0]); }
+    const u = await hrUret(kart, ilk);
     await hrKutuphaneler();
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(u.buf.slice(0));
     const ws = wb.worksheets[0]; if (!ws) throw new Error('Excel boş.');
@@ -2409,6 +2573,12 @@ document.getElementById('hrListe').addEventListener('click', e => {
   const kart = e.target.closest('.hr-kart'); if (!kart) return;
   const kt = e.target.closest('[data-hrkarttasi]'); if (kt){ if (!kt.disabled) hrKartTasi(kart, +kt.dataset.hrkarttasi); return; }
   if (e.target.closest('[data-hrkatla]')){ const acik = kart.classList.toggle('acik'); hrTercih(HR.liste[+kart.dataset.hr]['ÜRETİCİ'], { acik }); if (acik) hrFiltreYukle(kart); return; }
+  const tm = e.target.closest('[data-hrtoplumod]');
+  if (tm){ hrTopluKaydet(HR.liste[+kart.dataset.hr], { mod: tm.dataset.hrtoplumod }); hrFiltreCiz(kart); return; }
+  const km = e.target.closest('[data-hrklasormod]'); if (km){ HRK.mod = km.dataset.hrklasormod; hrkAyarYaz(); hrTopluYenile(); return; }
+  if (e.target.closest('[data-hrklasorsec]')){ hrKlasorSec().catch(x => { if (x.name !== 'AbortError') hrKartDurum(kart, '✗ ' + x.message, 'hata'); }); return; }
+  const tt = e.target.closest('[data-hrtoplutumu]');
+  if (tt){ const d = tt.closest('[data-hrtopluliste]'); d.querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = tt.dataset.hrtoplutumu === '1'; }); hrTopluSecimDegisti(kart, d); return; }
   const tk = e.target.closest('[data-hrtekdeger]');
   if (tk){ const d = tk.closest('[data-hrfiltre]'); hrFiltreKaydet(kart, d.dataset.hrfiltre, tk.dataset.hrtekdeger); hrFiltreCiz(kart); return; }
   if (e.target.closest('[data-hrcokluhepsi]')){ const d = e.target.closest('[data-hrfiltre]'); const v = [...d.querySelectorAll('input[type=checkbox]')].map(x => { x.checked = true; return x.value; }); hrFiltreKaydet(kart, d.dataset.hrfiltre, v); hrFiltreCiz(kart); kart.querySelector(`details[data-hrfiltre="${CSS.escape(d.dataset.hrfiltre)}"]`).open = true; return; }
@@ -2450,6 +2620,7 @@ document.getElementById('hrListe').addEventListener('change', e => {
   if (e.target.closest('[data-hrsablonsec]')){ hrTercih(u, { sablon: e.target.value }); hrKartKutulari(kart); return; }
   const fs = e.target.closest('select[data-hrfiltre]'); if (fs){ hrFiltreKaydet(kart, fs.dataset.hrfiltre, fs.value); return; }
   if (e.target.closest('[data-hrcokluara]')) return;   // arama kutusu seçim değil
+  const tl = e.target.closest('[data-hrtopluliste]'); if (tl){ hrTopluSecimDegisti(kart, tl); return; }
   const fc = e.target.closest('details[data-hrfiltre]');
   if (fc){ const v = [...fc.querySelectorAll('input:checked')].map(x => x.value); hrFiltreKaydet(kart, fc.dataset.hrfiltre, v);
     const sec = (HR.filtreSec[u] || []).find(x => hrAnahtar(x.ad) === hrAnahtar(fc.dataset.hrfiltre));
